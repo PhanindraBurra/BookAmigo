@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { db } from '@/lib/db';
+import { requireApprovedAgent } from '@/lib/auth';
 
 export async function updateBaseLocation(
   agentId: string,
@@ -11,6 +12,11 @@ export async function updateBaseLocation(
   lng: number,
   coverageRadius = 10
 ): Promise<{ error?: string }> {
+  const session = await requireApprovedAgent();
+  const profile = await db.agentProfile.findUnique({ where: { id: agentId } });
+  if (!profile || profile.userId !== session.sub) {
+    return { error: 'Forbidden: cannot modify another professional profile.' };
+  }
   await db.agentProfile.update({
     where: { id: agentId },
     data: { baseLat: lat, baseLng: lng, coverageRadius },

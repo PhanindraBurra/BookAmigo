@@ -99,3 +99,34 @@ export async function getSession(): Promise<SessionPayload | null> {
     return null;
   }
 }
+
+export async function requireAuthenticatedUser(): Promise<SessionPayload> {
+  const session = await getSession();
+  if (!session) {
+    throw new Error('Unauthorized: authentication required.');
+  }
+  const { db } = await import('./db');
+  const user = await db.user.findUnique({
+    where: { id: session.sub },
+    include: { agentProfile: true },
+  });
+  if (!user || user.isSuspended) {
+    throw new Error('Unauthorized: account is inactive or suspended.');
+  }
+  return {
+    sub: user.id,
+    role: user.role,
+    isSuspended: user.isSuspended,
+    agentStatus: user.agentProfile?.status,
+  };
+}
+
+export async function requireAdmin(): Promise<SessionPayload> {
+  const user = await requireAuthenticatedUser();
+  return assertRole(user, ['ADMIN']);
+}
+
+export async function requireApprovedAgent(): Promise<SessionPayload> {
+  const user = await requireAuthenticatedUser();
+  return assertRole(user, ['AGENT']);
+}

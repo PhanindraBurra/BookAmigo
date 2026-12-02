@@ -2,8 +2,10 @@
 
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
+import { requireAdmin } from '@/lib/auth';
 
 export async function toggleServiceActive(serviceId: string, isActive: boolean): Promise<void> {
+  await requireAdmin();
   await db.service.update({
     where: { id: serviceId },
     data: { isActive },
@@ -12,6 +14,7 @@ export async function toggleServiceActive(serviceId: string, isActive: boolean):
 }
 
 export async function createService(formData: FormData): Promise<{ error?: string }> {
+  await requireAdmin();
   const name = String(formData.get('name') ?? '').trim();
   const categoryId = String(formData.get('categoryId') ?? '').trim();
   const basePrice = Number(formData.get('basePrice') ?? 0);

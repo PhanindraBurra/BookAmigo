@@ -2,8 +2,13 @@
 
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
+import { requireAuthenticatedUser, assertOwnershipOrAdmin } from '@/lib/auth';
 
 export async function cancelBooking(bookingId: string): Promise<{ error?: string }> {
+  const session = await requireAuthenticatedUser();
+  const booking = await db.booking.findUnique({ where: { id: bookingId } });
+  if (!booking) return { error: 'Booking not found.' };
+  assertOwnershipOrAdmin(session, booking.customerId);
   await db.booking.update({ where: { id: bookingId }, data: { status: 'CANCELLED' } });
   revalidatePath(`/customer/bookings/${bookingId}`);
   return {};
