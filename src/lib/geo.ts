@@ -3,6 +3,16 @@ export interface Coordinates {
   lng: number;
 }
 
+export type LatLng = Coordinates;
+
+export interface GeocodeResult {
+  lat: number;
+  lng: number;
+  label: string;
+  city?: string;
+  pincode?: string;
+}
+
 export const RAJAHMUNDRY_CENTER: Coordinates = {
   lat: 17.0005,
   lng: 81.804,

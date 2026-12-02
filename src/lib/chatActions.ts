@@ -29,3 +29,11 @@ export function validateChatMessageBody(body: string): string {
   }
   return trimmed;
 }
+
+export async function sendChatMessage(params: {
+  bookingId: string;
+  body: string;
+}): Promise<{ error?: string }> {
+  validateChatMessageBody(params.body);
+  return { error: 'Real-time chat requires an active database connection.' };
+}

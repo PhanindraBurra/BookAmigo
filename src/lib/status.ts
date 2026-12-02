@@ -30,3 +30,19 @@ export function getStatusMeta(status: string | null | undefined): StatusMeta {
 export function statusLabel(status: string | null | undefined): string {
   return getStatusMeta(status).label;
 }
+
+export function statusColor(status: string | null | undefined): string {
+  const tone = getStatusMeta(status).tone;
+  switch (tone) {
+    case 'success':
+      return 'bg-emerald-100 text-emerald-800';
+    case 'warning':
+      return 'bg-amber-100 text-amber-800';
+    case 'danger':
+      return 'bg-red-100 text-red-800';
+    case 'info':
+      return 'bg-blue-100 text-blue-800';
+    default:
+      return 'bg-stone-100 text-stone-800';
+  }
+}

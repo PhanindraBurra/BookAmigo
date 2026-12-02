@@ -20,6 +20,7 @@ export const BUSINESS = {
   email: 'support@bookamigo.in',
   address: 'Rajahmundry, Andhra Pradesh, India',
   grievanceOfficer: 'Grievance Officer, BookAmigo Home Services',
+  jurisdiction: 'Rajahmundry, Andhra Pradesh, India',
   lastUpdated: '2026-12-02',
 } as const;
 
