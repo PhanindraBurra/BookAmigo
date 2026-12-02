@@ -45,3 +45,31 @@ export function assertAdminCanManagePayout(session: SessionPayload): void {
 export function assertAgentCanViewPayout(session: SessionPayload, agentUserId: string): void {
   assertOwnershipOrAdmin(session, agentUserId);
 }
+
+export const PAYOUT_HOLD_DAYS = 0;
+export const COMPLETED_AT = 'updatedAt';
+
+export function changedRecently(date: Date | null | undefined): boolean {
+  if (!date) return false;
+  return Date.now() - date.getTime() < 24 * 60 * 60 * 1000;
+}
+
+export function payoutDestination(account: string | null | undefined): string {
+  return maskPayoutAccount(account);
+}
+
+export function payoutTotals(payouts: Array<{ amount: number; status: string }>): {
+  totalPaise: number;
+  paidPaise: number;
+  pendingPaise: number;
+} {
+  let totalPaise = 0;
+  let paidPaise = 0;
+  let pendingPaise = 0;
+  for (const p of payouts) {
+    totalPaise += p.amount;
+    if (p.status === 'PAID') paidPaise += p.amount;
+    else if (p.status === 'PENDING' || p.status === 'PROCESSING') pendingPaise += p.amount;
+  }
+  return { totalPaise, paidPaise, pendingPaise };
+}

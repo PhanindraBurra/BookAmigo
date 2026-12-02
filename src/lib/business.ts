@@ -11,11 +11,16 @@ export const BUSINESS_INFO = {
 
 export const BUSINESS = {
   ...BUSINESS_INFO,
+  brand: 'BookAmigo',
   legalName: 'BookAmigo Home Services',
   city: 'Rajahmundry',
   phone: '+91-0000000000',
+  supportPhone: '+91-0000000000',
+  supportHours: '9:00 AM – 8:00 PM IST',
   email: 'support@bookamigo.in',
   address: 'Rajahmundry, Andhra Pradesh, India',
+  grievanceOfficer: 'Grievance Officer, BookAmigo Home Services',
+  lastUpdated: '2026-12-02',
 } as const;
 
 /**

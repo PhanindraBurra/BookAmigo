@@ -35,3 +35,14 @@ export function computeCouponDiscountPaise(params: {
 
   return Math.min(assertValidPaise(rawDiscount, false), amount);
 }
+
+export function couponBenefit(coupon: { discount: number; isPercent: boolean }): string {
+  return coupon.isPercent ? `${coupon.discount}% off` : `₹${Math.round(coupon.discount / 100)} off`;
+}
+
+export function couponTerms(coupon: { maxUses?: number | null; expiresAt?: Date | null }): string {
+  const parts: string[] = [];
+  if (coupon.maxUses) parts.push(`Max ${coupon.maxUses} uses`);
+  if (coupon.expiresAt) parts.push(`Valid until ${coupon.expiresAt.toISOString().slice(0, 10)}`);
+  return parts.join(' · ') || 'Standard terms apply';
+}

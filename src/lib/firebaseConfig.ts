@@ -18,3 +18,7 @@ export function getFirebasePublicConfig(): FirebasePublicConfig {
     projectId: env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? '',
   };
 }
+
+export function isFirebasePhoneAuthEnabled(): boolean {
+  return false; // Disabled per architecture decision D16 until separate owner approval
+}
