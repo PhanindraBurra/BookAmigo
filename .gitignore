@@ -1,0 +1,41 @@
+# Internal AI development resources (never push to client-facing repo)
+/.agent/
+/.agents/
+/.gemini/
+/.claude/
+/AGENTS.md
+/openspec/
+/graphify-out/
+/docs/BookAmigo_Project_Documents/
+
+# Secrets and environment configuration
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Node.js dependencies and generated builds
+/node_modules/
+/.next/
+/out/
+/dist/
+/coverage/
+
+# Kotlin and Gradle generated files
+.gradle/
+**/build/
+.kotlin/
+local.properties
+
+# Private mobile signing material
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.p8
+*.mobileprovision
+
+# Local IDE and system-generated files
+.DS_Store
+Thumbs.db
+*.log

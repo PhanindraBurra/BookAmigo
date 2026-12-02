@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "in.bookamigo.app",
+      "sha256_cert_fingerprints": [
+        "4C:BC:81:CA:8E:DA:50:FA:71:5C:2D:A0:8A:D6:CD:67:7D:2D:76:1C:46:DA:88:1E:5B:DB:EF:B2:C2:D6:DA:55"
+      ]
+    }
+  }
+]

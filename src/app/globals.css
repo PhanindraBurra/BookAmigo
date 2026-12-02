@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+
+  /* BookAmigo navy (#173B67 at 600: primary buttons, navigation, headings,
+     key icons). It replaces the placeholder teal palette used throughout
+     the app, so every existing teal-* utility renders on-brand without
+     touching each call site. */
+  --color-teal-50: #eef3f9;
+  --color-teal-100: #d6e2f0;
+  --color-teal-200: #aec4df;
+  --color-teal-300: #7f9fc7;
+  --color-teal-400: #4f78aa;
+  --color-teal-500: #2c5689;
+  --color-teal-600: #173b67;
+  --color-teal-700: #112e51;
+  --color-teal-800: #0d243f;
+  --color-teal-900: #091a2e;
+  --color-teal-950: #05101d;
+
+  /* BookAmigo golden orange (#F4A62A at 500): highlights, selected states
+     and promotional accents. Text on it is navy (teal-700+) for contrast. */
+  --color-gold-50: #fff8eb;
+  --color-gold-100: #feedc8;
+  --color-gold-200: #fcda90;
+  --color-gold-300: #f9c55c;
+  --color-gold-400: #f6b43f;
+  --color-gold-500: #f4a62a;
+  --color-gold-600: #d98a12;
+  --color-gold-700: #b06c0b;
+  --color-gold-800: #87520c;
+  --color-gold-900: #5e3a0b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
