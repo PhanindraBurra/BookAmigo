@@ -1,0 +1,36 @@
+const MAX_SAFE_PAISE = 1_000_000_000; // ₹1,00,00,000 (1 Crore INR)
+
+export function assertValidPaise(paise: number, allowNegative = false): number {
+  if (!Number.isInteger(paise) || !Number.isFinite(paise)) {
+    throw new Error('Amount must be a finite integer in paise.');
+  }
+  if (!allowNegative && paise < 0) {
+    throw new Error('Amount cannot be negative.');
+  }
+  if (Math.abs(paise) > MAX_SAFE_PAISE) {
+    throw new Error('Amount exceeds maximum safe limit.');
+  }
+  return paise;
+}
+
+export function toPaise(rupees: number): number {
+  if (!Number.isFinite(rupees)) {
+    throw new Error('Rupee amount must be finite.');
+  }
+  return assertValidPaise(Math.round(rupees * 100), rupees < 0);
+}
+
+export function toRupees(paise: number): number {
+  assertValidPaise(paise, true);
+  return paise / 100;
+}
+
+export function formatINR(paise: number): string {
+  assertValidPaise(paise, true);
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: paise % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(paise / 100);
+}

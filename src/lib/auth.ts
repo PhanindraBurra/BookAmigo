@@ -1,0 +1,89 @@
+import { SignJWT, jwtVerify } from 'jose';
+import bcrypt from 'bcryptjs';
+import { requireServerSecret } from './env';
+
+export type AppRole = 'CUSTOMER' | 'AGENT' | 'ADMIN';
+
+export interface SessionPayload {
+  sub: string;
+  role: AppRole;
+  isSuspended?: boolean;
+  agentStatus?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
+}
+
+const SESSION_TTL = '7d';
+
+function getJwtKey(): Uint8Array {
+  const secret = requireServerSecret('JWT_SECRET');
+  return new TextEncoder().encode(secret);
+}
+
+export async function hashPassword(plain: string): Promise<string> {
+  if (!plain || plain.length < 8) {
+    throw new Error('Password must be at least 8 characters.');
+  }
+  return bcrypt.hash(plain, 12);
+}
+
+export async function verifyPassword(plain: string, hash: string): Promise<boolean> {
+  if (!plain || !hash) return false;
+  return bcrypt.compare(plain, hash);
+}
+
+export async function signSessionToken(payload: SessionPayload): Promise<string> {
+  return new SignJWT({
+    role: payload.role,
+    isSuspended: Boolean(payload.isSuspended),
+    agentStatus: payload.agentStatus,
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(payload.sub)
+    .setIssuedAt()
+    .setExpirationTime(SESSION_TTL)
+    .sign(getJwtKey());
+}
+
+export async function verifySessionToken(token: string): Promise<SessionPayload> {
+  if (!token) {
+    throw new Error('Authentication token is required.');
+  }
+  const { payload } = await jwtVerify(token, getJwtKey(), {
+    algorithms: ['HS256'],
+  });
+  if (!payload.sub || !payload.role) {
+    throw new Error('Invalid session payload.');
+  }
+  return {
+    sub: payload.sub,
+    role: payload.role as AppRole,
+    isSuspended: Boolean(payload.isSuspended),
+    agentStatus: payload.agentStatus as SessionPayload['agentStatus'],
+  };
+}
+
+export function assertActiveSession(session: SessionPayload): SessionPayload {
+  if (session.isSuspended) {
+    throw new Error('Account is suspended.');
+  }
+  return session;
+}
+
+export function assertRole(session: SessionPayload, allowed: AppRole[]): SessionPayload {
+  assertActiveSession(session);
+  if (!allowed.includes(session.role)) {
+    throw new Error('Forbidden: insufficient role.');
+  }
+  if (session.role === 'AGENT' && session.agentStatus !== 'APPROVED') {
+    throw new Error('Forbidden: professional account is not approved.');
+  }
+  return session;
+}
+
+export function assertOwnershipOrAdmin(session: SessionPayload, ownerId: string): SessionPayload {
+  assertActiveSession(session);
+  if (session.role === 'ADMIN') return session;
+  if (session.sub !== ownerId) {
+    throw new Error('Forbidden: resource ownership mismatch.');
+  }
+  return session;
+}
