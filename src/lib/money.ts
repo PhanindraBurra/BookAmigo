@@ -46,3 +46,8 @@ export function formatRsShort(paise: number): string {
   if (rs >= 1_000) return `₹${(rs / 1_000).toFixed(1)}k`;
   return `₹${Math.round(rs)}`;
 }
+
+export function formatHours(hours: number): string {
+  if (!Number.isFinite(hours) || hours <= 0) return '0 hrs';
+  return hours === 1 ? '1 hr' : `${hours} hrs`;
+}

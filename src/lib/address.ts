@@ -23,3 +23,12 @@ export function validateAddressInput(input: unknown): AddressInput {
   }
   return parsed;
 }
+
+export function formatAddress(addr: {
+  line1: string;
+  landmark?: string | null;
+  city: string;
+  pincode: string;
+}): string {
+  return [addr.line1, addr.landmark, addr.city, addr.pincode].filter(Boolean).join(', ');
+}

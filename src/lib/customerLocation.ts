@@ -21,3 +21,7 @@ export function validateCustomerLocation(loc: CustomerLocation): CustomerLocatio
     lng: loc.lng,
   };
 }
+
+export async function getCustomerLocation(): Promise<CustomerLocation | null> {
+  return null;
+}

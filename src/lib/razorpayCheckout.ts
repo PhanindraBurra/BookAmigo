@@ -27,3 +27,13 @@ export function buildRazorpayCheckoutConfig(params: {
     description: params.description,
   };
 }
+
+export async function openRazorpayCheckout(
+  options: RazorpayCheckoutOptions
+): Promise<{ status: 'UNAVAILABLE'; message: string }> {
+  void options;
+  return {
+    status: 'UNAVAILABLE',
+    message: 'Razorpay browser checkout SDK is not loaded in this environment.',
+  };
+}

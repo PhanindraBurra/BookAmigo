@@ -28,3 +28,14 @@ export function buildActivityRecord(input: ActivityRecordInput): ActivityRecordI
     summary: input.summary.trim().slice(0, 300),
   };
 }
+
+export async function logActivity(input: ActivityRecordInput): Promise<void> {
+  const record = buildActivityRecord(input);
+  const { db } = await import('./db');
+  await db.userActivity.create({
+    data: {
+      userId: record.actorId,
+      action: `${record.type}: ${record.summary}`,
+    },
+  });
+}

@@ -58,3 +58,20 @@ export function haversineDistanceKm(a: Coordinates, b: Coordinates): number {
       sinLng;
   return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
+
+export const distanceKm = haversineDistanceKm;
+
+export function formatKm(km: number): string {
+  if (!Number.isFinite(km) || km < 0) return '0 km';
+  return `${km.toFixed(1)} km`;
+}
+
+export function agentCoverage(
+  agentBase: Coordinates | null | undefined,
+  radiusKm: number,
+  target: Coordinates | null | undefined
+): { withinCoverage: boolean; distanceKm: number | null } {
+  if (!agentBase || !target) return { withinCoverage: false, distanceKm: null };
+  const dist = haversineDistanceKm(agentBase, target);
+  return { withinCoverage: dist <= radiusKm, distanceKm: dist };
+}

@@ -1,39 +1,36 @@
-import { assertActiveSession, type SessionPayload } from './auth';
+'use server';
 
-const MAX_MESSAGE_LENGTH = 2000;
-
-export function assertCanAccessBookingChat(params: {
-  session: SessionPayload;
-  customerId: string;
-  assignedAgentUserId: string | null;
-}): void {
-  assertActiveSession(params.session);
-  if (params.session.role === 'ADMIN') {
-    return; // Admin support access (must be audit-logged by caller)
-  }
-  const isCustomer = params.session.sub === params.customerId;
-  const isAssignedAgent =
-    params.assignedAgentUserId !== null && params.session.sub === params.assignedAgentUserId;
-  if (!isCustomer && !isAssignedAgent) {
-    throw new Error('Forbidden: you are not a participant in this booking chat.');
-  }
-}
-
-export function validateChatMessageBody(body: string): string {
-  const trimmed = body.trim();
-  if (!trimmed) {
-    throw new Error('Message body cannot be empty.');
-  }
-  if (trimmed.length > MAX_MESSAGE_LENGTH) {
-    throw new Error(`Message body exceeds ${MAX_MESSAGE_LENGTH} characters.`);
-  }
-  return trimmed;
-}
+import { db } from './db';
+import { requireAuthenticatedUser } from './auth';
+import { assertCanAccessBookingChat, validateChatMessageBody } from './chatGuards';
 
 export async function sendChatMessage(params: {
   bookingId: string;
   body: string;
-}): Promise<{ error?: string }> {
-  validateChatMessageBody(params.body);
-  return { error: 'Real-time chat requires an active database connection.' };
+}): Promise<{ id?: string; error?: string }> {
+  const session = await requireAuthenticatedUser();
+  const body = validateChatMessageBody(params.body);
+
+  const booking = await db.booking.findUnique({
+    where: { id: params.bookingId },
+    include: { agent: true },
+  });
+  if (!booking) {
+    return { error: 'Booking not found.' };
+  }
+
+  assertCanAccessBookingChat({
+    session,
+    customerId: booking.customerId,
+    assignedAgentUserId: booking.agent?.userId ?? null,
+  });
+
+  const msg = await db.chatMessage.create({
+    data: {
+      bookingId: booking.id,
+      senderId: session.sub,
+      body,
+    },
+  });
+  return { id: msg.id };
 }

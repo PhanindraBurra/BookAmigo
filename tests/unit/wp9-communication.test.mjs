@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 test('WP9: booking chat authorization and message validation', async () => {
-  const { assertCanAccessBookingChat, validateChatMessageBody } = await import('../../src/lib/chatActions.ts');
+  const { assertCanAccessBookingChat, validateChatMessageBody } = await import('../../src/lib/chatGuards.ts');
 
   assert.doesNotThrow(() =>
     assertCanAccessBookingChat({ session: { sub: 'c1', role: 'CUSTOMER' }, customerId: 'c1', assignedAgentUserId: 'p1' })

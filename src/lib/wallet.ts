@@ -25,3 +25,20 @@ export function computeNextWalletBalancePaise(params: {
 export function assertWalletAccess(session: SessionPayload, ownerUserId: string): void {
   assertOwnershipOrAdmin(session, ownerUserId);
 }
+
+export async function getWalletBalance(userId: string): Promise<number> {
+  const { requireAuthenticatedUser } = await import('./auth');
+  const session = await requireAuthenticatedUser();
+  assertWalletAccess(session, userId);
+
+  const { db } = await import('./db');
+  const entries = await db.walletTransaction.findMany({
+    where: { userId },
+    select: { amount: true, type: true },
+  });
+  let balance = 0;
+  for (const e of entries) {
+    balance += e.type === 'CREDIT' ? e.amount : -e.amount;
+  }
+  return Math.max(0, balance);
+}

@@ -1,3 +1,5 @@
+export const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+
 export interface WeeklyHourEntry {
   dayOfWeek: number; // 0 = Sunday .. 6 = Saturday
   startTime: string; // HH:mm

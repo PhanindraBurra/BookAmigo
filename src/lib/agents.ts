@@ -37,6 +37,11 @@ export function assertAgentProfileAccess(session: SessionPayload, ownerUserId: s
   assertOwnershipOrAdmin(session, ownerUserId);
 }
 
+export const BOOKABLE_AGENT = {
+  status: 'APPROVED' as const,
+  user: { isSuspended: false },
+};
+
 export function isInternalTestAgent(emailOrPhone?: string | null): boolean {
   if (!emailOrPhone) return false;
   return emailOrPhone.toLowerCase().includes('test') || emailOrPhone.endsWith('@bookamigo.local');

@@ -14,3 +14,5 @@ export function getCategoryIconName(slug: string | null | undefined): string {
   if (!slug) return 'Wrench';
   return SERVICE_CATEGORY_ICONS[slug.toLowerCase()] ?? 'Wrench';
 }
+
+export const getServiceIcon = getCategoryIconName;
