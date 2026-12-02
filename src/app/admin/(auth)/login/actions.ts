@@ -32,3 +32,19 @@ export async function adminLogin(
   });
   redirect('/admin/dashboard');
 }
+
+export async function startReviewerPhoneLogin(): Promise<{ error: string }> {
+  return { error: 'Phone OTP authentication is disabled. Use administrator email/password login.' };
+}
+
+export async function finishReviewerPhoneLogin(): Promise<{ error: string }> {
+  return { error: 'Phone OTP authentication is disabled.' };
+}
+
+export async function requestReviewerOtp(): Promise<{ error: string }> {
+  return { error: 'OTP provider is not configured.' };
+}
+
+export async function verifyReviewerOtp(): Promise<{ error: string }> {
+  return { error: 'OTP verification is disabled.' };
+}
