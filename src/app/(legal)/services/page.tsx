@@ -13,7 +13,7 @@ const pct = (rate: number) => `${Math.round(rate * 100)}%`;
 
 export default async function ServicesPricingPage() {
   const services = await db.serviceCategory.findMany({
-    where: { active: true },
+    where: { isActive: true },
     orderBy: [{ group: "asc" }, { sortOrder: "asc" }],
   });
   const groups = [...new Set(services.map((s) => s.group))];
