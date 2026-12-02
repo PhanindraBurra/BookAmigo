@@ -26,3 +26,7 @@ export function getStatusMeta(status: string | null | undefined): StatusMeta {
   if (!status) return { label: 'Unknown', tone: 'neutral' };
   return STATUS_META[status.toUpperCase()] ?? { label: status, tone: 'neutral' };
 }
+
+export function statusLabel(status: string | null | undefined): string {
+  return getStatusMeta(status).label;
+}

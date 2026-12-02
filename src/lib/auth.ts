@@ -87,3 +87,15 @@ export function assertOwnershipOrAdmin(session: SessionPayload, ownerId: string)
   }
   return session;
 }
+
+export async function getSession(): Promise<SessionPayload | null> {
+  try {
+    const { cookies } = await import('next/headers');
+    const jar = await cookies();
+    const token = jar.get('ba_session')?.value;
+    if (!token) return null;
+    return await verifySessionToken(token);
+  } catch {
+    return null;
+  }
+}

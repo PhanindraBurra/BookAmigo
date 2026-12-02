@@ -34,3 +34,15 @@ export function formatINR(paise: number): string {
     maximumFractionDigits: 2,
   }).format(paise / 100);
 }
+
+export function formatRs(paise: number): string {
+  return formatINR(paise);
+}
+
+export function formatRsShort(paise: number): string {
+  assertValidPaise(paise, true);
+  const rs = paise / 100;
+  if (rs >= 100_000) return `₹${(rs / 100_000).toFixed(1)}L`;
+  if (rs >= 1_000) return `₹${(rs / 1_000).toFixed(1)}k`;
+  return `₹${Math.round(rs)}`;
+}

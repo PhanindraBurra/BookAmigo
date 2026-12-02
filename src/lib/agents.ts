@@ -36,3 +36,8 @@ export function assertAdminCanReviewAgent(session: SessionPayload): void {
 export function assertAgentProfileAccess(session: SessionPayload, ownerUserId: string): void {
   assertOwnershipOrAdmin(session, ownerUserId);
 }
+
+export function isInternalTestAgent(emailOrPhone?: string | null): boolean {
+  if (!emailOrPhone) return false;
+  return emailOrPhone.toLowerCase().includes('test') || emailOrPhone.endsWith('@bookamigo.local');
+}
