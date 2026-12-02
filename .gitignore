@@ -7,6 +7,7 @@
 /openspec/
 /graphify-out/
 /docs/BookAmigo_Project_Documents/
+/docs/stitch_bookamigo_marketplace_design_system/
 
 # Secrets and environment configuration
 .env
