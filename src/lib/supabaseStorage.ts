@@ -1,0 +1,83 @@
+import { getPublicEnv, getServerEnv } from './env';
+
+export const ALLOWED_MEDIA_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+]);
+
+export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
+
+export type StorageBucket = 'public-media' | 'verification-docs';
+
+export class StorageProviderUnavailableError extends Error {
+  constructor(message = 'Supabase Storage is not configured.') {
+    super(message);
+    this.name = 'StorageProviderUnavailableError';
+  }
+}
+
+export function isSupabaseStorageConfigured(): boolean {
+  const pub = getPublicEnv();
+  const srv = getServerEnv();
+  return Boolean(pub.NEXT_PUBLIC_SUPABASE_URL && srv.SUPABASE_SERVICE_ROLE_KEY);
+}
+
+export function validateUploadInput(params: {
+  bucket: StorageBucket;
+  mimeType: string;
+  sizeBytes: number;
+}): { ok: true } | { ok: false; error: string } {
+  if (!ALLOWED_MEDIA_MIME_TYPES.has(params.mimeType)) {
+    return { ok: false, error: 'Unsupported file type.' };
+  }
+  if (params.bucket === 'public-media' && params.mimeType === 'application/pdf') {
+    return { ok: false, error: 'PDF files are only allowed in private verification-docs.' };
+  }
+  if (params.sizeBytes <= 0 || params.sizeBytes > MAX_UPLOAD_BYTES) {
+    return { ok: false, error: 'File size must be between 1 byte and 5 MB.' };
+  }
+  return { ok: true };
+}
+
+/**
+ * Creates a short-lived signed upload URL via Supabase Storage REST API.
+ */
+export async function createSignedUploadUrl(params: {
+  bucket: StorageBucket;
+  objectPath: string;
+}): Promise<{ signedUrl: string; path: string }> {
+  if (!isSupabaseStorageConfigured()) {
+    throw new StorageProviderUnavailableError();
+  }
+  const baseUrl = getPublicEnv().NEXT_PUBLIC_SUPABASE_URL!;
+  const serviceKey = getServerEnv().SUPABASE_SERVICE_ROLE_KEY!;
+
+  const res = await fetch(
+    `${baseUrl}/storage/v1/object/upload/sign/${params.bucket}/${params.objectPath}`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${serviceKey}`,
+        apikey: serviceKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ expiresIn: 300 }),
+    }
+  );
+
+  if (!res.ok) {
+    throw new Error(`Supabase Storage signed upload failed (${res.status}).`);
+  }
+
+  const json = (await res.json()) as { url?: string };
+  if (!json.url) {
+    throw new Error('Supabase Storage response missing signed url.');
+  }
+
+  return {
+    signedUrl: `${baseUrl}/storage/v1${json.url}`,
+    path: params.objectPath,
+  };
+}

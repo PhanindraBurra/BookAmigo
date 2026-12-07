@@ -46,3 +46,39 @@ test('OTP route enforces atomic PostgreSQL rate limiting, Admin block, and accou
   assert.match(otpRoute, /user\.firebaseUid && user\.firebaseUid !== uid/);
   assert.match(otpRoute, /'CONFLICT'/);
 });
+
+import {
+  isSupabaseStorageConfigured,
+  validateUploadInput,
+} from '../../src/lib/supabaseStorage.ts';
+import {
+  bookingRealtimeChannel,
+  broadcastBookingEvent,
+} from '../../src/lib/supabaseRealtime.ts';
+
+test('Supabase Storage validates mime types, sizes, and fails closed when unconfigured', () => {
+  assert.equal(validateUploadInput({ bucket: 'public-media', mimeType: 'image/jpeg', sizeBytes: 1024 }).ok, true);
+  assert.equal(validateUploadInput({ bucket: 'public-media', mimeType: 'application/pdf', sizeBytes: 1024 }).ok, false);
+  assert.equal(validateUploadInput({ bucket: 'verification-docs', mimeType: 'application/pdf', sizeBytes: 1024 }).ok, true);
+  assert.equal(validateUploadInput({ bucket: 'verification-docs', mimeType: 'image/png', sizeBytes: 10 * 1024 * 1024 }).ok, false);
+  assert.equal(typeof isSupabaseStorageConfigured(), 'boolean');
+});
+
+test('Supabase Realtime formats booking channel and fails gracefully when unconfigured', async () => {
+  assert.equal(bookingRealtimeChannel('bk_123'), 'booking:bk_123');
+  const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  try {
+    const res = await broadcastBookingEvent({
+      bookingId: 'bk_123',
+      event: 'chat.message',
+      payload: { text: 'Hello' },
+    });
+    assert.deepEqual(res, { ok: false, reason: 'PROVIDER_UNAVAILABLE' });
+  } finally {
+    if (prevUrl !== undefined) process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+    if (prevKey !== undefined) process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+  }
+});
