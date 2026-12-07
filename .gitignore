@@ -21,6 +21,9 @@
 /out/
 /dist/
 /coverage/
+/src/generated/
+next-env.d.ts
+tsconfig.tsbuildinfo
 
 # Kotlin and Gradle generated files
 .gradle/

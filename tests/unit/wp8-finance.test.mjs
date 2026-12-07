@@ -27,6 +27,13 @@ test('WP8: Razorpay signature, webhook, and payment lifecycle', async () => {
   assert.throws(() => assertValidPaymentTransition('FAILED', 'PAID'));
   assert.equal(validatePaymentOrderAmount(49900, 'INR'), 49900);
   assert.throws(() => validatePaymentOrderAmount(49900, 'USD'));
+
+  const { selectVerifiedOrLatestPayment } = await import('../../src/lib/razorpay.ts');
+  const selected = selectVerifiedOrLatestPayment([
+    { id: 'p1', status: 'FAILED', amount: 49900, createdAt: new Date('2026-12-01T10:00:00Z') },
+    { id: 'p2', status: 'PAID', amount: 49900, createdAt: new Date('2026-12-01T09:00:00Z') },
+  ]);
+  assert.equal(selected?.id, 'p2');
 });
 
 test('WP8: wallet ledger, coupons, and payouts', async () => {

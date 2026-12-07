@@ -4,7 +4,7 @@ import { toggleServiceActive, createService } from "./actions";
 export default async function AdminServicesPage() {
   const services = await db.serviceCategory.findMany({
     orderBy: [{ group: "asc" }, { sortOrder: "asc" }],
-    include: { _count: { select: { agentServices: true, bookings: true } } },
+    include: { _count: { select: { services: true } } },
   });
 
   return (
@@ -28,21 +28,21 @@ export default async function AdminServicesPage() {
               <tr key={s.id} className="border-t border-slate-100">
                 <td className="px-4 py-2.5">{s.name}</td>
                 <td className="px-4 py-2.5 text-slate-500">{s.group}</td>
-                <td className="px-4 py-2.5">{s._count.agentServices}</td>
-                <td className="px-4 py-2.5">{s._count.bookings}</td>
+                <td className="px-4 py-2.5">{s._count.services}</td>
+                <td className="px-4 py-2.5">—</td>
                 <td className="px-4 py-2.5">
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs ${
-                      s.active ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"
+                      s.isActive ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"
                     }`}
                   >
-                    {s.active ? "Active" : "Inactive"}
+                    {s.isActive ? "Active" : "Inactive"}
                   </span>
                 </td>
                 <td className="px-4 py-2.5">
                   <form action={toggleServiceActive.bind(null, s.id)}>
                     <button className="text-xs font-medium text-teal-600 hover:underline">
-                      {s.active ? "Deactivate" : "Activate"}
+                      {s.isActive ? "Deactivate" : "Activate"}
                     </button>
                   </form>
                 </td>

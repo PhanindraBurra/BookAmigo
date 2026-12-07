@@ -1,0 +1,205 @@
+package com.bookamigo.shared.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class UserRole {
+    CUSTOMER,
+    AGENT,
+}
+
+@Serializable
+data class ApiErrorDetail(
+    val code: String,
+    val message: String,
+)
+
+@Serializable
+data class ApiEnvelope<T>(
+    val ok: Boolean,
+    val data: T? = null,
+    val error: ApiErrorDetail? = null,
+)
+
+@Serializable
+data class AuthUser(
+    val id: String,
+    val email: String? = null,
+    val name: String? = null,
+    val role: UserRole,
+    val agentStatus: String? = null,
+)
+
+@Serializable
+data class LoginRequest(
+    val email: String,
+    val password: String,
+)
+
+@Serializable
+data class RegisterRequest(
+    val email: String,
+    val password: String,
+    val name: String,
+    val role: UserRole = UserRole.CUSTOMER,
+)
+
+@Serializable
+data class AuthResponse(
+    val token: String,
+    val user: AuthUser,
+)
+
+@Serializable
+data class RoleSwitchRequest(
+    val role: UserRole,
+)
+
+@Serializable
+data class RoleSwitchResponse(
+    val token: String,
+    val role: UserRole,
+)
+
+@Serializable
+data class ServiceCategoryDto(
+    val id: String,
+    val name: String,
+    val slug: String,
+    val group: String? = null,
+)
+
+@Serializable
+data class CategoriesResponse(
+    val categories: List<ServiceCategoryDto> = emptyList(),
+)
+
+@Serializable
+data class ServiceDto(
+    val id: String,
+    val name: String,
+    val slug: String,
+    val basePrice: Int,
+)
+
+@Serializable
+data class ServicesResponse(
+    val services: List<ServiceDto> = emptyList(),
+)
+
+@Serializable
+data class BookingSummaryDto(
+    val id: String,
+    val status: String,
+    val totalAmount: Int,
+    val scheduledAt: String,
+)
+
+@Serializable
+data class BookingsResponse(
+    val bookings: List<BookingSummaryDto> = emptyList(),
+)
+
+@Serializable
+data class JobsResponse(
+    val jobs: List<BookingSummaryDto> = emptyList(),
+)
+
+@Serializable
+data class PayoutTotalsDto(
+    val totalPaise: Int = 0,
+    val paidPaise: Int = 0,
+    val pendingPaise: Int = 0,
+)
+
+@Serializable
+data class EarningsResponse(
+    val totals: PayoutTotalsDto = PayoutTotalsDto(),
+)
+
+@Serializable
+data class AddressDto(
+    val id: String,
+    val label: String,
+    val line1: String,
+    val city: String,
+    val pincode: String,
+)
+
+@Serializable
+data class AddressesResponse(
+    val addresses: List<AddressDto> = emptyList(),
+)
+
+@Serializable
+data class CreateAddressRequest(
+    val label: String,
+    val line1: String,
+    val city: String,
+    val pincode: String,
+)
+
+@Serializable
+data class CreateAddressResponse(
+    val address: AddressDto,
+)
+
+@Serializable
+data class CreateBookingRequest(
+    val serviceId: String,
+    val addressId: String,
+    val scheduledAt: String,
+    val durationMins: Int = 60,
+)
+
+@Serializable
+data class CreateBookingResponse(
+    val booking: BookingSummaryDto,
+)
+
+@Serializable
+data class JobStatusRequest(
+    val status: String,
+)
+
+@Serializable
+data class JobActionResponse(
+    val job: BookingSummaryDto? = null,
+    val booking: BookingSummaryDto? = null,
+)
+
+@Serializable
+data class WalletResponse(
+    val balancePaise: Int = 0,
+)
+
+@Serializable
+data class ChatMessageDto(
+    val id: String,
+    val senderId: String,
+    val body: String,
+    val createdAt: String,
+)
+
+@Serializable
+data class MessagesResponse(
+    val messages: List<ChatMessageDto> = emptyList(),
+)
+
+@Serializable
+data class SendMessageRequest(
+    val body: String,
+)
+
+@Serializable
+data class NotificationDto(
+    val id: String,
+    val title: String,
+    val body: String,
+    val isRead: Boolean = false,
+)
+
+@Serializable
+data class NotificationsResponse(
+    val notifications: List<NotificationDto> = emptyList(),
+)

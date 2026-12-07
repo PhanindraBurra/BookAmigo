@@ -31,3 +31,13 @@ export function validateWeeklyHourEntry(entry: WeeklyHourEntry): WeeklyHourEntry
   }
   return entry;
 }
+
+export function daysFromRows(rows: WeeklyHourEntry[]): number[] {
+  return rows.filter((r) => !r.isClosed).map((r) => r.dayOfWeek);
+}
+
+export function describeWeek(rows: WeeklyHourEntry[]): string {
+  const open = rows.filter((r) => !r.isClosed);
+  if (open.length === 0) return 'Closed';
+  return `${open.length} days/week`;
+}

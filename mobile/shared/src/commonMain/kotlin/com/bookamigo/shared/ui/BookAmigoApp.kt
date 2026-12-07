@@ -1,0 +1,204 @@
+package com.bookamigo.shared.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.bookamigo.shared.model.*
+import com.bookamigo.shared.network.ApiResult
+import com.bookamigo.shared.network.BookAmigoApiClient
+import com.bookamigo.shared.platform.AppConfig
+import com.bookamigo.shared.platform.createPlatformTokenStorage
+import com.bookamigo.shared.theme.BookAmigoColors
+import com.bookamigo.shared.theme.BookAmigoTheme
+import com.bookamigo.shared.ui.components.*
+import com.bookamigo.shared.ui.screens.*
+import kotlinx.coroutines.launch
+
+sealed class Screen {
+    data object Login : Screen()
+    data object Register : Screen()
+    data object CustomerHome : Screen()
+    data class CustomerServices(val categoryId: String, val categoryName: String) : Screen()
+    data class CustomerBook(val service: ServiceDto) : Screen()
+    data object CustomerBookings : Screen()
+    data object AgentDashboard : Screen()
+    data object AgentJobs : Screen()
+    data object Notifications : Screen()
+    data object Wallet : Screen()
+    data class BookingChat(val bookingId: String) : Screen()
+    data object Profile : Screen()
+}
+
+@Composable
+fun BookAmigoApp(platform: String) {
+    BookAmigoTheme {
+        val scope = rememberCoroutineScope()
+        val tokenStorage = remember { createPlatformTokenStorage() }
+        val apiClient = remember {
+            BookAmigoApiClient(
+                config = AppConfig(apiBaseUrl = "http://10.0.2.2:3000"),
+                tokenStorage = tokenStorage,
+            )
+        }
+
+        var screen by remember { mutableStateOf<Screen>(Screen.Login) }
+        var currentUser by remember { mutableStateOf<AuthUser?>(null) }
+        var loading by remember { mutableStateOf(false) }
+        var errorMessage by remember { mutableStateOf<String?>(null) }
+
+        val isAuthenticated = currentUser != null &&
+            screen != Screen.Login &&
+            screen != Screen.Register
+
+        Scaffold(
+            containerColor = BookAmigoColors.WarmBeigeBackground,
+            topBar = {
+                if (isAuthenticated) {
+                    val roleLabel = if (currentUser?.role == UserRole.AGENT) "Professional" else "Customer"
+                    BookAmigoTopBar(title = "BookAmigo", subtitle = "$roleLabel · $platform")
+                }
+            },
+            bottomBar = {
+                if (isAuthenticated) {
+                    val isAgent = currentUser?.role == UserRole.AGENT
+                    NavigationBar(containerColor = BookAmigoColors.WarmBeigeSurface) {
+                        NavigationBarItem(
+                            selected = screen == Screen.CustomerHome || screen == Screen.AgentDashboard,
+                            onClick = { screen = if (isAgent) Screen.AgentDashboard else Screen.CustomerHome },
+                            label = { Text(if (isAgent) "Dashboard" else "Home") },
+                            icon = {},
+                        )
+                        NavigationBarItem(
+                            selected = screen == Screen.CustomerBookings || screen == Screen.AgentJobs,
+                            onClick = { screen = if (isAgent) Screen.AgentJobs else Screen.CustomerBookings },
+                            label = { Text(if (isAgent) "Jobs" else "Bookings") },
+                            icon = {},
+                        )
+                        NavigationBarItem(
+                            selected = screen == Screen.Profile,
+                            onClick = { screen = Screen.Profile },
+                            label = { Text("Profile") },
+                            icon = {},
+                        )
+                    }
+                }
+            },
+        ) { innerPadding ->
+            Box(modifier = Modifier.fillMaxSize().padding(innerPadding).padding(20.dp)) {
+                when (val active = screen) {
+                    Screen.Login -> LoginScreen(
+                        platform = platform,
+                        apiClient = apiClient,
+                        tokenStorage = tokenStorage,
+                        onLoginSuccess = { user ->
+                            currentUser = user
+                            screen = if (user.role == UserRole.AGENT) Screen.AgentDashboard else Screen.CustomerHome
+                        },
+                        onNavigateRegister = { screen = Screen.Register },
+                    )
+
+                    Screen.Register -> RegisterScreen(
+                        apiClient = apiClient,
+                        tokenStorage = tokenStorage,
+                        onRegisterSuccess = { user ->
+                            currentUser = user
+                            screen = Screen.CustomerHome
+                        },
+                        onBackToLogin = { screen = Screen.Login },
+                    )
+
+                    Screen.CustomerHome -> CustomerHomeScreen(
+                        userName = currentUser?.name,
+                        apiClient = apiClient,
+                        onSelectCategory = { cat -> screen = Screen.CustomerServices(cat.id, cat.name) },
+                    )
+
+                    is Screen.CustomerServices -> CustomerServicesScreen(
+                        categoryId = active.categoryId,
+                        categoryName = active.categoryName,
+                        apiClient = apiClient,
+                        onSelectService = { svc -> screen = Screen.CustomerBook(svc) },
+                    )
+
+                    is Screen.CustomerBook -> CustomerBookScreen(
+                        service = active.service,
+                        apiClient = apiClient,
+                        onBookingCreated = { screen = Screen.CustomerBookings },
+                    )
+
+                    Screen.CustomerBookings -> CustomerBookingsScreen(apiClient = apiClient)
+
+                    Screen.AgentDashboard -> AgentDashboardScreen(
+                        agentStatus = currentUser?.agentStatus,
+                        apiClient = apiClient,
+                    )
+
+                    Screen.AgentJobs -> AgentJobsScreen(apiClient = apiClient)
+
+                    Screen.Notifications -> NotificationsScreen(apiClient = apiClient)
+
+                    Screen.Wallet -> WalletScreen(apiClient = apiClient)
+
+                    is Screen.BookingChat -> BookingChatScreen(
+                        bookingId = active.bookingId,
+                        apiClient = apiClient,
+                    )
+
+                    Screen.Profile -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        if (errorMessage != null) BookAmigoErrorBanner(errorMessage!!)
+                        BookAmigoCard {
+                            Text(currentUser?.name ?: "User", fontWeight = FontWeight.Bold)
+                            Text(currentUser?.email ?: "")
+                            Text("Active Role: ${currentUser?.role ?: UserRole.CUSTOMER}")
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BookAmigoSecondaryButton(
+                                text = "Wallet",
+                                modifier = Modifier.weight(1f),
+                                onClick = { screen = Screen.Wallet },
+                            )
+                            BookAmigoSecondaryButton(
+                                text = "Notifications",
+                                modifier = Modifier.weight(1f),
+                                onClick = { screen = Screen.Notifications },
+                            )
+                        }
+                        val nextRole = if (currentUser?.role == UserRole.AGENT) UserRole.CUSTOMER else UserRole.AGENT
+                        BookAmigoPrimaryButton(
+                            text = "Switch to ${if (nextRole == UserRole.AGENT) "Professional" else "Customer"} Mode",
+                            loading = loading,
+                            onClick = {
+                                scope.launch {
+                                    loading = true
+                                    errorMessage = null
+                                    when (val res = apiClient.switchRole(nextRole)) {
+                                        is ApiResult.Success -> {
+                                            tokenStorage.saveToken(res.data.token)
+                                            currentUser = currentUser?.copy(role = res.data.role)
+                                            screen = if (res.data.role == UserRole.AGENT) Screen.AgentDashboard else Screen.CustomerHome
+                                        }
+                                        is ApiResult.Error -> errorMessage = "${res.code}: ${res.message}"
+                                    }
+                                    loading = false
+                                }
+                            },
+                        )
+                        BookAmigoSecondaryButton(
+                            text = "Sign Out",
+                            onClick = {
+                                scope.launch {
+                                    apiClient.logout()
+                                    currentUser = null
+                                    screen = Screen.Login
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

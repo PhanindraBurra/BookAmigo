@@ -1,0 +1,50 @@
+package com.bookamigo.shared.platform
+
+interface SecureTokenStorage {
+    suspend fun saveToken(token: String)
+    suspend fun getToken(): String?
+    suspend fun clearToken()
+}
+
+class InMemoryTokenStorage : SecureTokenStorage {
+    private var token: String? = null
+    override suspend fun saveToken(token: String) {
+        this.token = token
+    }
+    override suspend fun getToken(): String? = token
+    override suspend fun clearToken() {
+        token = null
+    }
+}
+
+data class AppConfig(
+    val apiBaseUrl: String,
+    val isProduction: Boolean = false,
+)
+
+expect fun platformName(): String
+
+expect fun createPlatformTokenStorage(): SecureTokenStorage
+
+sealed interface FirebasePhoneAuthResult {
+    data class CodeSent(val verificationId: String) : FirebasePhoneAuthResult
+    data class Verified(val idToken: String) : FirebasePhoneAuthResult
+    data class Unavailable(val reason: String) : FirebasePhoneAuthResult
+    data class Error(val message: String) : FirebasePhoneAuthResult
+}
+
+interface FirebaseAuthAdapter {
+    fun isConfigured(): Boolean
+    suspend fun sendOtp(phoneNumber: String): FirebasePhoneAuthResult
+    suspend fun verifyOtp(verificationId: String, code: String): FirebasePhoneAuthResult
+}
+
+interface PushNotificationAdapter {
+    fun isConfigured(): Boolean
+    suspend fun requestPermission(): Boolean
+    suspend fun getFcmToken(): String?
+}
+
+expect fun createFirebaseAuthAdapter(): FirebaseAuthAdapter
+
+expect fun createPushNotificationAdapter(): PushNotificationAdapter

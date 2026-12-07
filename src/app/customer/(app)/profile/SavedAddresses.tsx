@@ -34,7 +34,7 @@ export function SavedAddresses({
           <div key={a.id} className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 p-3">
             <div className="min-w-0">
               <p className="text-sm font-medium text-slate-900">{a.label}</p>
-              <p className="text-xs text-slate-500">{formatAddress(a)}</p>
+              <p className="text-xs text-slate-500">{formatAddress({ line1: a.line1, landmark: a.landmark, city: a.city, pincode: "" })}</p>
               {a.contactName && (
                 <p className="text-xs text-slate-400">
                   {a.contactName} · {a.contactPhone}
@@ -46,7 +46,7 @@ export function SavedAddresses({
                 <Pencil className="h-4 w-4" />
               </button>
               {!a.inUse && (
-                <form action={deleteAddress.bind(null, a.id)}>
+                <form action={async () => { await deleteAddress(a.id); }}>
                   <button aria-label={`Delete ${a.label}`} className="text-slate-400 hover:text-rose-500">
                     <Trash2 className="h-4 w-4" />
                   </button>

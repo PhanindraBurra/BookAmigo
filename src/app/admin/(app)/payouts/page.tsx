@@ -1,30 +1,39 @@
 import { format } from "date-fns";
 import { db } from "@/lib/db";
-import { changedRecently, COMPLETED_AT, PAYOUT_HOLD_DAYS, payoutDestination, payoutTotals } from "@/lib/payouts";
+import { PAYOUT_HOLD_DAYS, payoutDestination, payoutTotals } from "@/lib/payouts";
 import { MarkPaidForm } from "./MarkPaidForm";
 import { formatRs } from "@/lib/money";
 
 export default async function AdminPayoutsPage() {
-  const agents = await db.agentProfile.findMany({
-    include: {
-      user: { select: { phone: true } },
-      // Cash jobs are paid to the agent directly, so only online ones are owed.
-      bookings: {
-        where: { status: "COMPLETED", payment: { method: "ONLINE" } },
-        select: { hourlyRate: true, durationMins: true, statusEvents: COMPLETED_AT },
+  const [agents, allPayouts] = await Promise.all([
+    db.agentProfile.findMany({
+      include: {
+        user: { select: { phone: true } },
       },
-      payouts: { orderBy: { createdAt: "desc" } },
-    },
-    orderBy: { name: "asc" },
-  });
+      orderBy: { name: "asc" },
+    }),
+    db.payout.findMany({ orderBy: { createdAt: "desc" } }),
+  ]);
+
+  const payoutsByAgent = new Map<string, typeof allPayouts>();
+  for (const p of allPayouts) {
+    const list = payoutsByAgent.get(p.agentId) ?? [];
+    list.push(p);
+    payoutsByAgent.set(p.agentId, list);
+  }
 
   const rows = agents
-    .map((agent) => ({
-      agent,
-      ...payoutTotals(agent.bookings, agent.payouts),
-      destination: payoutDestination(agent),
-      lastPayout: agent.payouts[0] ?? null,
-    }))
+    .map((agent) => {
+      const agentPayouts = payoutsByAgent.get(agent.userId) ?? [];
+      const totals = payoutTotals(agentPayouts);
+      return {
+        agent,
+        owed: totals.pendingPaise,
+        paidOut: totals.paidPaise,
+        destination: agent.payoutAccount ? payoutDestination(agent.payoutAccount) : null,
+        lastPayout: agentPayouts[0] ?? null,
+      };
+    })
     .sort((a, b) => b.owed - a.owed);
   const totalDue = rows.reduce((s, r) => s + r.owed, 0);
 
@@ -59,7 +68,7 @@ export default async function AdminPayoutsPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ agent, owed, onHold, toRecover, paidOut, destination, lastPayout }) => (
+            {rows.map(({ agent, owed, paidOut, destination, lastPayout }) => (
               <tr key={agent.id} className="border-t border-slate-100 align-top">
                 <td className="px-4 py-2.5">
                   <p className="font-medium text-slate-900">{agent.name}</p>
@@ -67,24 +76,10 @@ export default async function AdminPayoutsPage() {
                 </td>
                 <td className="px-4 py-2.5">
                   <p className="font-semibold text-slate-900">{formatRs(owed)}</p>
-                  {onHold > 0 && <p className="text-xs text-slate-500">+ {formatRs(onHold)} on hold</p>}
-                  {toRecover > 0 && (
-                    <p className="text-xs font-medium text-rose-600">
-                      {formatRs(toRecover)} to recover from next payout
-                    </p>
-                  )}
                 </td>
                 <td className="px-4 py-2.5 text-xs">
                   {destination ? (
-                    <>
-                      <p className="text-slate-700">{destination.label}</p>
-                      {changedRecently(agent.payoutDetailsUpdatedAt) && (
-                        <p className="mt-0.5 font-medium text-amber-700">
-                          Changed {format(agent.payoutDetailsUpdatedAt!, "d MMM, h:mm a")}: confirm with the
-                          professional by phone before paying.
-                        </p>
-                      )}
-                    </>
+                    <p className="text-slate-700">{destination}</p>
                   ) : (
                     <span className="text-rose-600">No payout details yet</span>
                   )}

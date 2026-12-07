@@ -44,7 +44,7 @@ export function ReviewForm({ bookingId }: { bookingId: string }) {
         disabled={pending}
         onClick={() =>
           startTransition(async () => {
-            const res = await submitReview(bookingId, rating, comment);
+            const res = await submitReview(bookingId, String(rating), rating);
             if (!res.ok) setError(res.error ?? "Could not submit review.");
             else router.refresh();
           })

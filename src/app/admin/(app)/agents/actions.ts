@@ -13,11 +13,13 @@ export async function setAgentVerification(agentId: string, status: 'APPROVED' |
   revalidatePath('/admin/agents');
 }
 
-export async function toggleAgentSuspension(agentId: string, suspend: boolean): Promise<void> {
+export async function toggleAgentSuspension(userId: string, _formData?: FormData): Promise<void> {
   await requireAdmin();
-  await db.agentProfile.update({
-    where: { id: agentId },
-    data: { status: suspend ? 'SUSPENDED' : 'APPROVED' },
+  const user = await db.user.findUnique({ where: { id: userId }, select: { isSuspended: true } });
+  if (!user) return;
+  await db.user.update({
+    where: { id: userId },
+    data: { isSuspended: !user.isSuspended },
   });
   revalidatePath('/admin/agents');
 }

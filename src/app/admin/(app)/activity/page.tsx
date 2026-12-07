@@ -156,16 +156,16 @@ export default async function AdminActivityPage({
 
   // Names for audit targets that are professionals.
   const agentTargets = await db.agentProfile.findMany({
-    where: { id: { in: audits.filter((a) => a.targetType === "AgentProfile").map((a) => a.targetId) } },
+    where: { id: { in: audits.filter((a) => a.targetType === "AgentProfile").map((a) => a.targetId).filter((id): id is string => Boolean(id)) } },
     select: { id: true, name: true },
   });
   const agentName = new Map(agentTargets.map((a) => [a.id, a.name]));
   const userTargets = await db.user.findMany({
-    where: { id: { in: audits.filter((a) => a.targetType === "User").map((a) => a.targetId) } },
-    select: { id: true, customerProfile: { select: { name: true } }, agentProfile: { select: { name: true } } },
+    where: { id: { in: audits.filter((a) => a.targetType === "User").map((a) => a.targetId).filter((id): id is string => Boolean(id)) } },
+    select: { id: true, name: true },
   });
   const userName = new Map(
-    userTargets.map((u) => [u.id, u.customerProfile?.name ?? u.agentProfile?.name ?? undefined])
+    userTargets.map((u) => [u.id, u.name ?? undefined])
   );
 
   let rows: Row[] = [];
@@ -190,7 +190,7 @@ export default async function AdminActivityPage({
     const service = b.service.name;
     const pro = b.agent?.name ?? "a professional";
     const ref = `booking ${shortId(b.id)}`;
-    const byAgent = e.actor === "agent" && b.agent;
+    const byAgent = Boolean(e.actorId && b.agent && e.actorId === b.agent.userId);
     let text: string;
     let kind: Kind = "booking";
     switch (e.status) {
@@ -208,10 +208,10 @@ export default async function AdminActivityPage({
         text = `Declined the ${service} booking`;
         break;
       case "CANCELLED":
-        text = `${service} booking cancelled${e.actor !== "customer" ? ` (by ${e.actor})` : ""}`;
+        text = `${service} booking cancelled`;
         break;
       default:
-        text = `${service} booking → ${statusLabel(e.status)}${e.actor === "admin" || e.actor === "system" ? ` (by ${e.actor})` : ""}`;
+        text = `${service} booking → ${statusLabel(e.status)}`;
     }
     rows.push({
       id: `ev-${e.id}`,
@@ -224,6 +224,7 @@ export default async function AdminActivityPage({
   }
 
   for (const r of refunds) {
+    if (!r.payment) continue;
     rows.push({
       id: `ref-${r.id}`,
       at: r.createdAt,
@@ -240,7 +241,7 @@ export default async function AdminActivityPage({
       at: r.createdAt,
       userId: r.booking.customerId,
       kind: "booking",
-      text: `Rated ${r.agent.name} ${r.rating}★`,
+      text: `Rated ${r.agent?.name ?? "a professional"} ${r.rating}★`,
       detail: r.comment,
     });
   }
@@ -260,9 +261,9 @@ export default async function AdminActivityPage({
     // Actions already say what they act on (coupon_created...); add the
     // person's name when the target is a professional or customer.
     const target =
-      a.targetType === "AgentProfile"
+      a.targetType === "AgentProfile" && a.targetId
         ? agentName.get(a.targetId)
-        : a.targetType === "User"
+        : a.targetType === "User" && a.targetId
         ? userName.get(a.targetId)
         : undefined;
     rows.push({

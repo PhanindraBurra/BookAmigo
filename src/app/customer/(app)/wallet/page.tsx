@@ -13,7 +13,7 @@ export default async function WalletPage() {
   const [balance, transactions] = await Promise.all([
     getWalletBalance(session.userId),
     db.walletTransaction.findMany({
-      where: { customerId: session.userId },
+      where: { userId: session.userId },
       orderBy: { createdAt: "desc" },
       take: 50,
     }),
@@ -43,7 +43,7 @@ export default async function WalletPage() {
               <div>
                 <p className="font-medium text-slate-900">
                   {t.type === "credit" ? "Credit" : "Debit"}
-                  {t.reference ? ` · ${t.reference}` : ""}
+                  {t.referenceId ? ` · ${t.referenceId}` : ""}
                 </p>
                 <p className="text-xs text-slate-400">{t.createdAt.toLocaleString()}</p>
               </div>

@@ -1,0 +1,125 @@
+openapi: 3.1.0
+info:
+  title: BookAmigo Shared Mobile REST API
+  version: 1.0.0
+  description: Versioned REST API (/api/v1/) consumed by Android and iOS Kotlin Multiplatform clients.
+servers:
+  - url: /api/v1
+paths:
+  /auth/register:
+    post:
+      summary: Register a Customer or Professional account
+  /auth/login:
+    post:
+      summary: Email and password login
+  /auth/otp:
+    post:
+      summary: Mobile OTP authentication (returns 503 PROVIDER_UNAVAILABLE while Firebase Auth is disabled)
+  /auth/refresh:
+    post:
+      summary: Refresh authenticated session token
+  /auth/logout:
+    post:
+      summary: Clear session cookie
+  /auth/me:
+    get:
+      summary: Get current authenticated user profile
+  /auth/switch-role:
+    post:
+      summary: Switch between CUSTOMER and AGENT roles (ADMIN forbidden)
+  /customer/categories:
+    get:
+      summary: List active service categories
+  /customer/services:
+    get:
+      summary: List active services (paginated)
+  /customer/profile:
+    get:
+      summary: Get customer profile
+    patch:
+      summary: Update customer profile
+  /customer/addresses:
+    get:
+      summary: List customer addresses
+    post:
+      summary: Create customer address
+  /customer/addresses/{id}:
+    delete:
+      summary: Delete owned customer address
+  /customer/bookings:
+    get:
+      summary: List customer bookings (paginated)
+    post:
+      summary: Create a new booking
+  /customer/bookings/{id}:
+    get:
+      summary: Get booking details and active payment
+  /customer/providers:
+    get:
+      summary: List approved professionals (paginated)
+  /customer/coupons/validate:
+    post:
+      summary: Validate an active coupon code
+  /customer/bookings/{id}/payment:
+    post:
+      summary: Initiate booking payment (returns 503 PROVIDER_UNAVAILABLE until Razorpay is configured)
+  /customer/bookings/{id}/review:
+    post:
+      summary: Submit review for a completed booking
+  /customer/bookings/{id}/cancel:
+    post:
+      summary: Cancel an eligible booking
+  /customer/bookings/{id}/messages:
+    get:
+      summary: List booking chat messages
+    post:
+      summary: Send a booking chat message
+  /customer/wallet:
+    get:
+      summary: Get customer wallet balance and transactions
+  /customer/notifications:
+    get:
+      summary: List user notifications
+  /agent/profile:
+    get:
+      summary: Get professional profile, services, and availability
+    patch:
+      summary: Update professional profile
+  /agent/jobs:
+    get:
+      summary: List assigned jobs (paginated)
+  /agent/jobs/{id}:
+    get:
+      summary: Get assigned job details
+  /agent/jobs/{id}/accept:
+    post:
+      summary: Accept an awaiting job (requires APPROVED status)
+  /agent/jobs/{id}/reject:
+    post:
+      summary: Reject an awaiting job
+  /agent/services:
+    get:
+      summary: List professional service offerings
+    post:
+      summary: Add or update a service offering
+  /agent/availability:
+    get:
+      summary: List professional availability slots
+    post:
+      summary: Add an availability slot
+  /agent/time-off:
+    get:
+      summary: List professional time-off entries
+    post:
+      summary: Add a time-off entry
+  /agent/jobs/{id}/status:
+    post:
+      summary: Advance job status (ACCEPTED -> IN_PROGRESS -> COMPLETED)
+  /device-tokens:
+    post:
+      summary: Register FCM device token
+    delete:
+      summary: Remove FCM device token
+  /agent/earnings:
+    get:
+      summary: Get professional payout totals and history

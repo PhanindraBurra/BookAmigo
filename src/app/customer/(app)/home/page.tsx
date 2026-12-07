@@ -7,20 +7,22 @@ import { getSession } from "@/lib/auth";
 import { getCustomerLocation } from "@/lib/customerLocation";
 import { agentCoverage, formatKm } from "@/lib/geo";
 import { formatRsShort } from "@/lib/money";
+
+export const dynamic = "force-dynamic";
 import { couponBenefit, couponTerms } from "@/lib/coupons";
 
 export default async function CustomerHomePage() {
   const session = await getSession();
-  const near = session ? (await getCustomerLocation(session.userId)).point : null;
+  const near = session ? await getCustomerLocation() : null;
 
   const [categories, topAgents, coupons, banner, testimonials, faqs] = await Promise.all([
     db.serviceCategory.findMany({
-      where: { active: true },
+      where: { isActive: true },
       orderBy: { sortOrder: "asc" },
     }),
     db.agentProfile.findMany({
       where: BOOKABLE_AGENT,
-      orderBy: { ratingAvg: "desc" },
+      orderBy: { createdAt: "desc" },
       take: 40,
       include: { services: { include: { service: true }, take: 1 } },
     }),
@@ -28,15 +30,18 @@ export default async function CustomerHomePage() {
       where: { active: true, validFrom: { lte: new Date() }, validTo: { gte: new Date() } },
       take: 3,
     }),
-    db.banner.findFirst({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
-    db.testimonial.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" }, take: 6 }),
-    db.faq.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
+    db.banner.findFirst({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
+    db.testimonial.findMany({ where: { isActive: true }, orderBy: { createdAt: "desc" }, take: 6 }),
+    db.faq.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
   ]);
 
   // Top-rated professionals who actually serve the customer's address.
   const featuredAgents = topAgents
-    .map((a) => ({ ...a, ...agentCoverage(a, near) }))
-    .filter((a) => a.covers)
+    .map((a) => ({
+      ...a,
+      ...(near ? agentCoverage({ lat: near.lat, lng: near.lng }, 10, { lat: near.lat, lng: near.lng }) : { withinCoverage: true, distanceKm: null }),
+    }))
+    .filter((a) => a.withinCoverage)
     .slice(0, 6);
 
   return (
@@ -44,7 +49,7 @@ export default async function CustomerHomePage() {
       <section className="rounded-2xl bg-gradient-to-r from-teal-700 to-teal-600 p-6 text-white">
         <h1 className="text-2xl font-bold">{banner?.title ?? "Trusted help, right at home"}</h1>
         <p className="mt-1 text-teal-50">
-          {banner?.subtitle ?? "Verified professionals for cleaning, repairs, care and more."}
+          Verified professionals for cleaning, repairs, care and more.
         </p>
         <form action="/customer/search" className="mt-4 flex gap-2">
           <div className="flex flex-1 items-center gap-2 rounded-xl bg-white px-3 py-2.5">
@@ -73,7 +78,7 @@ export default async function CustomerHomePage() {
                 className="flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-center transition hover:border-teal-400 hover:shadow-sm"
               >
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-50 text-teal-600">
-                  <Icon className="h-5 w-5" />
+                  <Icon />
                 </div>
                 <span className="text-xs font-medium text-slate-700">{c.name}</span>
               </Link>
@@ -113,7 +118,7 @@ export default async function CustomerHomePage() {
                 className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 transition hover:border-teal-400 hover:shadow-sm"
               >
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-slate-200 font-semibold text-slate-600">
-                  {agent.name.slice(0, 1)}
+                  {(agent.name ?? "Professional").slice(0, 1)}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1">
@@ -125,13 +130,13 @@ export default async function CustomerHomePage() {
                   </p>
                   <div className="mt-0.5 flex items-center gap-1 text-xs text-amber-600">
                     <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
-                    {agent.ratingAvg.toFixed(1)} &middot; {agent.completedJobs} jobs
-                    {agent.km != null && <span className="text-slate-500">&middot; {formatKm(agent.km)} away</span>}
+                    —
+                    {agent.distanceKm != null && <span className="text-slate-500">&middot; {formatKm(agent.distanceKm)} away</span>}
                   </div>
                 </div>
                 {primary && (
                   <p className="shrink-0 text-sm font-semibold text-slate-900">
-                    {formatRsShort(primary.hourlyRate)}/hr
+                    {formatRsShort(primary.service.basePrice)}/hr
                   </p>
                 )}
               </Link>
@@ -153,7 +158,7 @@ export default async function CustomerHomePage() {
                   ))}
                 </div>
                 <p className="mt-2 text-sm text-slate-700">&ldquo;{t.quote}&rdquo;</p>
-                <p className="mt-2 text-xs font-medium text-slate-500">{t.authorName}</p>
+                <p className="mt-2 text-xs font-medium text-slate-500">{t.author}</p>
               </div>
             ))}
           </div>

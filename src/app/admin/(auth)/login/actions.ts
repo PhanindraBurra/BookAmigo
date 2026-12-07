@@ -22,7 +22,7 @@ export async function adminLogin(
   if (!valid) {
     return { error: 'Invalid administrator credentials.' };
   }
-  const token = await signSessionToken({ sub: user.id, role: 'ADMIN' });
+  const token = await signSessionToken({ sub: user.id, userId: user.id, role: 'ADMIN' });
   const jar = await cookies();
   jar.set('ba_session', token, {
     httpOnly: true,

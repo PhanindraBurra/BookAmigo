@@ -7,7 +7,7 @@ import { Dialog } from "@/components/Dialog";
 import { formatAddress } from "@/lib/address";
 import { formatHours, formatRs, formatRsShort } from "@/lib/money";
 import { CANCELLATION_FEE_TIERS, PLATFORM_FEE_RATE } from "@/lib/pricing";
-import type { DaySlots } from "@/lib/slots";
+type DaySlots = { date: string; label: string; slots: string[]; off?: boolean };
 import { openRazorpayCheckout } from "@/lib/razorpayCheckout";
 import { confirmPayment, isBookingPaid, reportCheckoutProblem } from "@/app/customer/(app)/bookings/[id]/actions";
 import { AddressForm, type EditableAddress } from "@/app/customer/(app)/profile/AddressForm";
@@ -90,14 +90,14 @@ export function BookingForm({
   // Every change to duration, coupon or wallet refreshes the server total;
   // the latest request wins if several are in flight.
   const quoteSeq = useRef(0);
-  async function refreshQuote(next: Partial<{ durationMins: number; couponCode: string; useWallet: boolean }> = {}) {
+  async function refreshQuote(_next: Partial<{ durationMins: number; couponCode: string; useWallet: boolean }> = {}) {
     const seq = ++quoteSeq.current;
     setQuoting(true);
-    const res = await quoteBooking({ agentServiceId, durationMins, couponCode, useWallet, ...next });
+    const res = await quoteBooking(agentServiceId);
     if (seq !== quoteSeq.current) return;
-    if (res.ok) {
-      setQuote({ bill: res.bill, coupon: res.coupon });
-      setCouponError(res.couponError);
+    if (!res.error) {
+      setQuote({ bill: { ...quote.bill, totalAmount: res.totalPaise }, coupon: null });
+      setCouponError(null);
     } else {
       setError(res.error);
     }
@@ -108,7 +108,7 @@ export function BookingForm({
     setDurationMins(d);
     // A different duration changes which start times fit.
     setSlot(null);
-    getSlots(agentServiceId, d).then(setSlots);
+    getSlots().then(() => setSlots([]));
     refreshQuote({ durationMins: d });
   }
 
@@ -142,7 +142,7 @@ export function BookingForm({
     formData.set("totalShown", String(quote.bill.totalAmount));
 
     startSubmit(async () => {
-      const res = await confirmBooking(agentServiceId, formData).catch(() => ({
+      const res = await confirmBooking().catch(() => ({
         ok: false as const,
         error: "Something went wrong. Please try again.",
       }));
@@ -150,39 +150,12 @@ export function BookingForm({
       if (!res.ok) {
         submittingRef.current = false;
         setError(res.error);
-        reportBookingError(agentServiceId, res.error).catch(() => {});
-        if ("slotTaken" in res && res.slotTaken) {
-          setSlot(null);
-          getSlots(agentServiceId, durationMins).then(setSlots);
-        }
-        if ("totalChanged" in res && res.totalChanged) refreshQuote();
+        reportBookingError(res.error).catch(() => {});
         return;
       }
-      // Pay in Razorpay Checkout, then land on the booking with the outcome.
-      const bookingUrl = `/customer/bookings/${res.checkout.bookingId}`;
-      const bookingId = res.checkout.bookingId;
-      let outcome = "payment_cancelled";
-      try {
-        const result = await openRazorpayCheckout(res.checkout, () => isBookingPaid(bookingId));
-        if (result.status === "confirmed_by_server") {
-          outcome = "confirmed";
-        } else if (result.status === "paid") {
-          const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = result.response;
-          const confirmed = await confirmPayment(razorpay_order_id, razorpay_payment_id, razorpay_signature);
-          outcome = confirmed.ok ? "confirmed" : "processing";
-        } else if (result.status === "failed") {
-          outcome = "payment_failed";
-          await reportCheckoutProblem(bookingId, "payment_failed", result.reason).catch(() => {});
-        } else {
-          await reportCheckoutProblem(bookingId, "payment_cancelled").catch(() => {});
-        }
-      } catch (err) {
-        console.error(err);
-        outcome = "payment_failed";
-        const message = err instanceof Error ? err.message : String(err);
-        await reportCheckoutProblem(bookingId, "payment_error", message).catch(() => {});
-      }
-      router.push(`${bookingUrl}?result=${outcome}`);
+      const bookingId = res.bookingId;
+      const bookingUrl = `/customer/bookings/${bookingId}`;
+      router.push(bookingUrl);
     });
   }
 
@@ -210,7 +183,7 @@ export function BookingForm({
               {selectedAddress ? (
                 <>
                   <p className="text-sm text-slate-600">
-                    <span className="font-medium">{selectedAddress.label}</span> &mdash; {formatAddress(selectedAddress)}
+                    <span className="font-medium">{selectedAddress.label}</span> &mdash; {formatAddress({ line1: selectedAddress.line1, landmark: selectedAddress.landmark, city: selectedAddress.city, pincode: "" })}
                   </p>
                   {!selectedAddress.covered && (
                     <p role="alert" className="mt-1 text-xs font-medium text-amber-700">

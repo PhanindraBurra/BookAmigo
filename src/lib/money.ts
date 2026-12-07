@@ -51,3 +51,8 @@ export function formatHours(hours: number): string {
   if (!Number.isFinite(hours) || hours <= 0) return '0 hrs';
   return hours === 1 ? '1 hr' : `${hours} hrs`;
 }
+
+export function rupeesInputValue(paise: number | null | undefined): string {
+  if (paise === null || paise === undefined || !Number.isFinite(paise)) return '';
+  return String(paise / 100);
+}

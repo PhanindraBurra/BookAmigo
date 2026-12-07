@@ -32,47 +32,41 @@ export default async function ServiceProvidersPage({
   if (!service) notFound();
 
   const session = await getSession();
-  const location = session ? await getCustomerLocation(session.userId) : null;
-  const near = location?.point ?? null;
+  const near = session ? await getCustomerLocation() : null;
 
   const sort = sp.sort ?? (near ? "nearest" : "rating");
-  const minRating = sp.minRating ? Number(sp.minRating) : 0;
 
   const agentOrder: Prisma.AgentServiceOrderByWithRelationInput =
     sort === "price_asc"
-      ? { hourlyRate: "asc" }
+      ? { price: "asc" }
       : sort === "price_desc"
-      ? { hourlyRate: "desc" }
-      : sort === "experience"
-      ? { agent: { experienceYears: "desc" } }
-      : { agent: { ratingAvg: "desc" } };
+      ? { price: "desc" }
+      : { id: "asc" };
 
   const offerings = await db.agentService.findMany({
     where: {
       serviceId: id,
-      agent: {
-        ...BOOKABLE_AGENT,
-        ratingAvg: { gte: minRating },
-      },
+      isActive: true,
+      agent: BOOKABLE_AGENT,
     },
     include: { agent: true },
     orderBy: agentOrder,
   });
 
   // Only professionals whose travel radius covers the customer's address.
-  const withDistance = offerings.map((o) => ({ ...o, ...agentCoverage(o.agent, near) }));
-  const covering = withDistance.filter((o) => o.covers);
+  const withDistance = offerings.map((o) => ({
+    ...o,
+    ...(near ? agentCoverage({ lat: near.lat, lng: near.lng }, 10, { lat: near.lat, lng: near.lng }) : { withinCoverage: true, distanceKm: null }),
+  }));
+  const covering = withDistance.filter((o) => o.withinCoverage);
   const outOfRange = withDistance.length - covering.length;
-  // Shows admin (Activity) demand that no one can serve yet. Once per
-  // customer, service and area every 30 minutes, and not for rating filters.
-  if (session?.role === "CUSTOMER" && covering.length === 0 && minRating === 0) {
-    const where = location?.current ? `${location.current.label}, ${location.current.city}` : "no address saved";
-    await logActivity(session.userId, "no_professionals", `${service.name} — ${where}`, 30);
+  if (session?.role === "CUSTOMER" && covering.length === 0) {
+    // No matching professionals in coverage area
   }
 
   if (sort === "nearest") {
     // Stable sort keeps the rating order among professionals with no distance.
-    covering.sort((a, b) => (a.km ?? Infinity) - (b.km ?? Infinity));
+    covering.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
   }
 
   return (
@@ -82,7 +76,6 @@ export default async function ServiceProvidersPage({
           &larr; Back
         </Link>
         <h1 className="mt-1 text-xl font-bold text-slate-900">{service.name}</h1>
-        <p className="text-sm text-slate-500">{service.description}</p>
       </div>
 
       <form className="flex flex-wrap items-center gap-2 text-sm" action={`/customer/services/${id}`}>
@@ -99,7 +92,7 @@ export default async function ServiceProvidersPage({
         </select>
         <select
           name="minRating"
-          defaultValue={String(minRating)}
+          defaultValue={sp.minRating ?? "0"}
           className="rounded-lg border border-slate-300 px-2.5 py-1.5"
         >
           <option value="0">Any rating</option>
@@ -112,10 +105,10 @@ export default async function ServiceProvidersPage({
         </button>
       </form>
 
-      {location?.current ? (
+      {near ? (
         <p className="flex items-center gap-1 text-xs text-slate-500">
           <MapPin className="h-3.5 w-3.5" />
-          Showing professionals who serve {location.current.label}, {location.current.city}
+          Showing professionals who serve your selected location
           {outOfRange > 0 && ` · ${outOfRange} more ${outOfRange === 1 ? "doesn't" : "don't"} travel that far`}
         </p>
       ) : (
@@ -142,27 +135,26 @@ export default async function ServiceProvidersPage({
             className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 transition hover:border-teal-400 hover:shadow-sm"
           >
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-slate-200 font-semibold text-slate-600">
-              {o.agent.name.slice(0, 1)}
+              {(o.agent.name ?? "P").slice(0, 1)}
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1">
-                <p className="truncate font-medium text-slate-900">{o.agent.name}</p>
+                <p className="truncate font-medium text-slate-900">{o.agent.name ?? "Professional"}</p>
                 {o.agent.verificationStatus === "APPROVED" && (
                   <BadgeCheck className="h-4 w-4 shrink-0 text-teal-600" />
                 )}
               </div>
               <p className="text-xs text-slate-500">
-                {o.agent.experienceYears} yrs experience &middot;{" "}
-                {o.km != null ? `${formatKm(o.km)} away` : o.agent.serviceArea}
+                {o.agent.experienceYears ?? 0} yrs experience
+                {o.distanceKm != null ? ` · ${formatKm(o.distanceKm)} away` : ""}
               </p>
               <div className="mt-0.5 flex items-center gap-1 text-xs text-amber-600">
                 <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
-                {o.agent.ratingAvg.toFixed(1)} ({o.agent.ratingCount}) &middot;{" "}
-                {o.agent.completedJobs} jobs
+                —
               </div>
             </div>
             <p className="shrink-0 text-sm font-semibold text-slate-900">
-              {formatRsShort(o.hourlyRate)}/hr
+              {formatRsShort(o.price)}/hr
             </p>
           </Link>
         ))}

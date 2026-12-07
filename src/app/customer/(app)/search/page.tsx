@@ -16,12 +16,12 @@ export default async function SearchPage({
   const query = (q ?? "").trim();
 
   const session = await getSession();
-  const near = session ? (await getCustomerLocation(session.userId)).point : null;
+  const near = session ? await getCustomerLocation() : null;
 
   const [categories, matchedAgents] = query
     ? await Promise.all([
         db.serviceCategory.findMany({
-          where: { active: true, name: { contains: query, mode: "insensitive" } },
+          where: { isActive: true, name: { contains: query, mode: "insensitive" } },
         }),
         db.agentProfile.findMany({
           where: {
@@ -34,7 +34,12 @@ export default async function SearchPage({
       ])
     : [[], []];
 
-  const agents = matchedAgents.map((a) => ({ ...a, ...agentCoverage(a, near) })).filter((a) => a.covers);
+  const agents = matchedAgents
+    .map((a) => ({
+      ...a,
+      ...(near ? agentCoverage({ lat: near.lat, lng: near.lng }, 10, { lat: near.lat, lng: near.lng }) : { withinCoverage: true, distanceKm: null }),
+    }))
+    .filter((a) => a.withinCoverage);
 
   return (
     <div className="flex flex-col gap-5">
@@ -67,7 +72,7 @@ export default async function SearchPage({
                   href={`/customer/services/${c.id}`}
                   className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3"
                 >
-                  <Icon className="h-5 w-5 text-teal-600" />
+                  <Icon />
                   <span className="font-medium text-slate-900">{c.name}</span>
                 </Link>
               );
@@ -87,18 +92,18 @@ export default async function SearchPage({
                 className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3"
               >
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-200 font-semibold text-slate-600">
-                  {a.name.slice(0, 1)}
+                  {(a.name ?? "Professional").slice(0, 1)}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-slate-900">{a.name}</p>
                   <p className="truncate text-xs text-slate-500">
                     {a.services[0]?.service.name}
-                    {a.km != null && ` · ${formatKm(a.km)} away`}
+                    {a.distanceKm != null && ` · ${formatKm(a.distanceKm)} away`}
                   </p>
                 </div>
                 <div className="flex items-center gap-1 text-xs text-amber-600">
                   <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
-                  {a.ratingAvg.toFixed(1)}
+                  —
                 </div>
               </Link>
             ))}

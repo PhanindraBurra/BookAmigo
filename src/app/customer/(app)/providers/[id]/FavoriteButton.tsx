@@ -19,7 +19,7 @@ export function FavoriteButton({
       onClick={() =>
         startTransition(async () => {
           const res = await toggleFavorite(agentId);
-          if (res.ok) setIsFavorite(res.isFavorite);
+          if (!res.error) setIsFavorite((prev) => !prev);
         })
       }
       disabled={pending}

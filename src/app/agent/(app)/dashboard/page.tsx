@@ -17,10 +17,10 @@ export default async function AgentDashboardPage() {
   const [pendingCount, activeCount, upcoming, completedBookings, workingDays] = await Promise.all([
     db.booking.count({ where: { agentId: agent.id, status: "AWAITING_AGENT" } }),
     db.booking.count({
-      where: { agentId: agent.id, status: { in: ["ACCEPTED", "ON_THE_WAY", "ARRIVED", "IN_PROGRESS"] } },
+      where: { agentId: agent.id, status: { in: ["ACCEPTED", "IN_PROGRESS"] } },
     }),
     db.booking.findMany({
-      where: { agentId: agent.id, status: { in: ["ACCEPTED", "ON_THE_WAY", "ARRIVED", "IN_PROGRESS"] } },
+      where: { agentId: agent.id, status: { in: ["ACCEPTED", "IN_PROGRESS"] } },
       include: { service: true, customer: { include: { customerProfile: true } } },
       orderBy: { scheduledAt: "asc" },
       take: 5,
@@ -30,13 +30,13 @@ export default async function AgentDashboardPage() {
   ]);
 
   const netEarnings = completedBookings.reduce(
-    (sum, b) => sum + Math.round((b.hourlyRate * b.durationMins) / 60),
+    (sum, b) => sum + Math.round(((b.hourlyRate ?? b.totalAmount) * (b.durationMins ?? 60)) / 60),
     0
   );
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-xl font-bold text-slate-900">Welcome back, {agent.name.split(" ")[0]}</h1>
+      <h1 className="text-xl font-bold text-slate-900">Welcome back, {(agent.name ?? "Professional").split(" ")[0]}</h1>
 
       {workingDays === 0 && (
         <Link
@@ -51,7 +51,7 @@ export default async function AgentDashboardPage() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat icon={Briefcase} label="New requests" value={pendingCount} href="/agent/jobs?tab=requests" highlight={pendingCount > 0} />
         <Stat icon={Clock} label="Active jobs" value={activeCount} href="/agent/jobs?tab=active" />
-        <Stat icon={Star} label="Rating" value={agent.ratingAvg.toFixed(1)} href="/agent/profile" />
+        <Stat icon={Star} label="Rating" value="—" href="/agent/profile" />
         <Stat icon={Wallet} label="Total earned" value={formatRs(netEarnings)} href="/agent/earnings" />
       </div>
 

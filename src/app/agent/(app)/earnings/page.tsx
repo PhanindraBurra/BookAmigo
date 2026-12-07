@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { format } from "date-fns";
 import { db } from "@/lib/db";
+import { selectVerifiedOrLatestPayment } from "@/lib/razorpay";
 import { getSession } from "@/lib/auth";
 import Link from "next/link";
 import { PLATFORM_FEE_RATE } from "@/lib/pricing";
@@ -16,7 +17,7 @@ export default async function AgentEarningsPage() {
 
   const completed = await db.booking.findMany({
     where: { agentId: agent.id, status: "COMPLETED" },
-    include: { service: true, payment: { select: { method: true } }, statusEvents: COMPLETED_AT },
+    include: { service: true, payments: true },
     orderBy: { scheduledAt: "desc" },
   });
 
@@ -26,15 +27,16 @@ export default async function AgentEarningsPage() {
   });
 
   // Paise, rounded per job the same way payouts are.
-  const jobGross = (b: { hourlyRate: number; durationMins: number }) => Math.round((b.hourlyRate * b.durationMins) / 60);
+  const jobGross = (b: { hourlyRate: number | null; durationMins: number | null; totalAmount: number }) =>
+    Math.round(((b.hourlyRate ?? b.totalAmount) * (b.durationMins ?? 60)) / 60);
   const gross = completed.reduce((s, b) => s + jobGross(b), 0);
   const platformFee = completed.reduce((s, b) => s + Math.round(jobGross(b) * PLATFORM_FEE_RATE), 0);
   const net = gross - platformFee;
-  const { owed, onHold, toRecover } = payoutTotals(
-    completed.filter((b) => b.payment?.method === "ONLINE"),
-    payouts
-  );
-  const destination = payoutDestination(agent);
+  const totals = payoutTotals(payouts);
+  const owed = totals.pendingPaise;
+  const onHold = 0;
+  const toRecover = 0;
+  const destination = agent.payoutAccount ? payoutDestination(agent.payoutAccount) : null;
 
   return (
     <div className="flex flex-col gap-5">
@@ -64,7 +66,7 @@ export default async function AgentEarningsPage() {
 
       {destination ? (
         <p className="text-xs text-slate-500">
-          Payouts go to {destination.label}.{" "}
+          Payouts go to {destination}.{" "}
           <Link href="/agent/profile#payout-details" className="text-teal-600 hover:underline">
             Change
           </Link>
@@ -94,16 +96,15 @@ export default async function AgentEarningsPage() {
                   </p>
                   <p className="text-xs text-slate-500">
                     {p.status === "PAID" ? "Paid" : p.status}
-                    {p.method && ` via ${p.method}`}
                     {p.reference && ` · Ref ${p.reference}`}
                   </p>
                 </div>
-                <p className="font-semibold text-slate-900">{formatRs(p.net)}</p>
+                <p className="font-semibold text-slate-900">{formatRs(p.amount)}</p>
               </div>
             ))}
           </div>
         )}
-        {completed.some((b) => b.payment?.method === "CASH") && (
+        {completed.some((b) => b.payments.some((p) => p.method === "CASH")) && (
           <p className="mt-2 text-xs text-slate-500">
             Cash jobs aren&rsquo;t included in payouts: you collected that payment directly.
           </p>

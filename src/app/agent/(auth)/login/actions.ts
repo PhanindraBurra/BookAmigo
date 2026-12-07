@@ -27,6 +27,7 @@ export async function agentLogin(
   }
   const token = await signSessionToken({
     sub: user.id,
+    userId: user.id,
     role: 'AGENT',
     agentStatus: user.agentProfile?.status,
   });

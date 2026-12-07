@@ -16,6 +16,7 @@ import { LiveTracking } from "./LiveTracking";
 import { PaymentWatcher } from "./PaymentWatcher";
 import { isLiveLocationFresh } from "@/lib/geo";
 import { formatAddress } from "@/lib/address";
+import { selectVerifiedOrLatestPayment } from "@/lib/razorpay";
 
 export default async function BookingTrackingPage({
   params,
@@ -35,24 +36,25 @@ export default async function BookingTrackingPage({
       service: true,
       agent: true,
       address: true,
-      payment: { include: { refund: true } },
+      payments: { include: { refunds: true } },
       statusEvents: { orderBy: { createdAt: "asc" } },
-      chatMessages: { orderBy: { createdAt: "asc" } },
+      messages: { orderBy: { createdAt: "asc" } },
       review: true,
     },
   });
   if (!booking) notFound();
 
-  const cancellable = CANCELLABLE_STATUSES.includes(booking.status);
+  const cancellable = (CANCELLABLE_STATUSES as readonly string[]).includes(booking.status);
+  const payment = selectVerifiedOrLatestPayment(booking.payments);
   const awaitingOnlinePayment =
     booking.status === "PENDING_PAYMENT" &&
-    booking.payment?.method === "ONLINE" &&
-    booking.payment.status === "PENDING";
-  const amountPaid = amountPaidOnline(booking.payment);
-  const fee = cancellable ? computeCancellationFee({ scheduledAt: booking.scheduledAt, amountPaid }) : 0;
+    payment?.method === "ONLINE" &&
+    payment.status === "PENDING";
+  const amountPaid = amountPaidOnline(booking.payments);
+  const fee = cancellable ? computeCancellationFee(booking.totalAmount, 0) : 0;
   // "Confirmed" is shown only once the server has verified the payment,
   // whatever the link says.
-  const paymentVerified = booking.payment?.status === "SUCCESS";
+  const paymentVerified = payment?.status === "PAID";
   const outcome = !result
     ? null
     : paymentVerified && booking.status !== "PENDING_PAYMENT"
@@ -81,13 +83,13 @@ export default async function BookingTrackingPage({
             <dd className="font-mono font-semibold">#{booking.id.slice(-8).toUpperCase()}</dd>
             <dt className="text-teal-600">Service</dt>
             <dd>
-              {booking.service.name} · {formatHours(booking.durationMins)}
-              {booking.agent ? ` with ${booking.agent.name}` : ""}
+              {booking.service.name} · {formatHours(booking.durationMins ?? 60)}
+              {booking.agent ? ` with ${booking.agent.name ?? "Professional"}` : ""}
             </dd>
             <dt className="text-teal-600">Slot</dt>
             <dd>{format(booking.scheduledAt, "EEE d MMM yyyy, h:mm a")}</dd>
             <dt className="text-teal-600">Address</dt>
-            <dd>{formatAddress(booking.address)}</dd>
+            <dd>{booking.address ? formatAddress(booking.address) : "—"}</dd>
             <dt className="text-teal-600">Amount paid</dt>
             <dd className="font-semibold">{formatRs(amountPaid)}</dd>
           </dl>
@@ -102,7 +104,7 @@ export default async function BookingTrackingPage({
       )}
       {/* After a UPI payment the confirmation can arrive a little later; this
           switches the page to "Booking confirmed" when it does. */}
-      {booking.payment && !paymentVerified && outcome !== null && <PaymentWatcher bookingId={booking.id} />}
+      {payment && !paymentVerified && outcome !== null && <PaymentWatcher bookingId={booking.id} />}
       {outcome === "failed" && (
         <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
           Payment failed, so your booking isn&rsquo;t confirmed. Any amount debited is returned automatically by your bank.
@@ -121,7 +123,7 @@ export default async function BookingTrackingPage({
             <p className="text-xs text-slate-400">Booking #{booking.id.slice(-8).toUpperCase()}</p>
             <h1 className="text-lg font-bold text-slate-900">{booking.service.name}</h1>
             <p className="text-sm text-slate-500">
-              {format(booking.scheduledAt, "d MMM yyyy, h:mm a")} &middot; {formatHours(booking.durationMins)}
+              {format(booking.scheduledAt, "d MMM yyyy, h:mm a")} &middot; {formatHours(booking.durationMins ?? 60)}
             </p>
           </div>
           <StatusBadge status={booking.status} />
@@ -130,11 +132,10 @@ export default async function BookingTrackingPage({
         {booking.agent && (
           <div className="mt-3 flex items-center gap-3 border-t border-slate-100 pt-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-200 font-semibold text-slate-600">
-              {booking.agent.name.slice(0, 1)}
+              {(booking.agent.name ?? "P").slice(0, 1)}
             </div>
             <div className="flex-1">
-              <p className="text-sm font-medium text-slate-900">{booking.agent.name}</p>
-              <p className="text-xs text-slate-500">{booking.agent.serviceArea}</p>
+              <p className="text-sm font-medium text-slate-900">{booking.agent.name ?? "Professional"}</p>
             </div>
             <Phone
               className="h-4 w-4 text-slate-300"
@@ -143,35 +144,22 @@ export default async function BookingTrackingPage({
           </div>
         )}
 
-        <div className="mt-3 flex items-start gap-2 border-t border-slate-100 pt-3 text-sm text-slate-600">
-          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-          <span>
-            {booking.address.label} &mdash; {formatAddress(booking.address)}
-            {booking.address.contactName && (
-              <span className="block text-xs text-slate-500">
-                Contact: {booking.address.contactName} · {booking.address.contactPhone}
-              </span>
-            )}
-          </span>
-        </div>
+        {booking.address && (
+          <div className="mt-3 flex items-start gap-2 border-t border-slate-100 pt-3 text-sm text-slate-600">
+            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+            <span>
+              {booking.address.label} &mdash; {formatAddress(booking.address)}
+            </span>
+          </div>
+        )}
       </div>
 
-      {booking.status === "ON_THE_WAY" && booking.agent && (
+      {booking.status === "IN_PROGRESS" && booking.agent && booking.address && (
         <LiveTracking
           bookingId={booking.id}
-          destination={{ lat: booking.address.latitude, lng: booking.address.longitude }}
-          agentName={booking.agent.name}
-          initial={
-            booking.agent.liveLatitude != null &&
-            booking.agent.liveLongitude != null &&
-            isLiveLocationFresh(booking.agent.liveLocationAt)
-              ? {
-                  lat: booking.agent.liveLatitude,
-                  lng: booking.agent.liveLongitude,
-                  at: booking.agent.liveLocationAt!.toISOString(),
-                }
-              : null
-          }
+          destination={{ lat: booking.address.lat ?? 0, lng: booking.address.lng ?? 0 }}
+          agentName={booking.agent.name ?? "Professional"}
+          initial={null}
         />
       )}
 
@@ -195,26 +183,28 @@ export default async function BookingTrackingPage({
       <section className="rounded-xl border border-slate-200 bg-white p-4 text-sm">
         <h2 className="mb-2 font-semibold text-slate-900">Payment summary</h2>
         <Row
-          label={`Service (${formatHours(booking.durationMins)} × ${formatRsShort(booking.hourlyRate)}/hr)`}
-          value={Math.round((booking.hourlyRate * booking.durationMins) / 60)}
+          label={`Service (${formatHours(booking.durationMins ?? 60)} × ${formatRsShort(booking.hourlyRate ?? booking.totalAmount)}/hr)`}
+          value={Math.round(((booking.hourlyRate ?? booking.totalAmount) * (booking.durationMins ?? 60)) / 60)}
         />
-        <Row label="Platform fee" value={booking.platformFee} />
-        <Row label="Taxes" value={booking.taxAmount} />
-        {booking.couponDiscount > 0 && <Row label="Coupon discount" value={-booking.couponDiscount} />}
-        {booking.walletCredit > 0 && <Row label="Wallet credit" value={-booking.walletCredit} />}
         <div className="mt-2 flex justify-between border-t border-slate-100 pt-2 font-semibold text-slate-900">
-          <span>Total ({booking.payment?.method === "CASH" ? "Cash" : "Online"})</span>
+          <span>Total ({payment?.method === "CASH" ? "Cash" : "Online"})</span>
           <span>{formatRs(booking.totalAmount)}</span>
         </div>
-        {booking.payment && (
-          <p className="mt-1 text-xs text-slate-400">{paymentStatusText(booking.payment)}</p>
+        {payment && (
+          <p className="mt-1 text-xs text-slate-400">
+            {paymentStatusText({
+              method: payment.method ?? "ONLINE",
+              status: payment.status,
+              razorpayPaymentId: payment.providerPaymentId,
+            })}
+          </p>
         )}
-        {booking.payment?.refund && (
+        {payment?.refunds?.[0] && (
           <p className="mt-2 text-xs text-teal-600">
-            {booking.payment.refund.status === "PENDING"
-              ? `Refund of ${formatRs(booking.payment.refund.amount)} is on its way to your original payment method (usually 5–7 working days)`
-              : `Refunded ${formatRs(booking.payment.refund.amount)}`}{" "}
-            &mdash; {booking.payment.refund.reason}
+            {payment.refunds[0].status === "PENDING"
+              ? `Refund of ${formatRs(payment.refunds[0].amount)} is on its way to your original payment method (usually 5–7 working days)`
+              : `Refunded ${formatRs(payment.refunds[0].amount)}`}{" "}
+            &mdash; {payment.refunds[0].reason}
           </p>
         )}
       </section>
@@ -225,10 +215,10 @@ export default async function BookingTrackingPage({
           <BookingChat
             bookingId={booking.id}
             currentUserId={session.userId}
-            messages={booking.chatMessages.map((m) => ({
+            messages={booking.messages.map((m) => ({
               id: m.id,
               senderId: m.senderId,
-              message: m.message,
+              message: m.body,
               createdAt: m.createdAt.toISOString(),
             }))}
           />

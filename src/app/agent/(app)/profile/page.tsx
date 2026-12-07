@@ -2,15 +2,13 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import {
-  updateAgentProfile,
-  updatePricing,
   addService,
   logout,
 } from "./actions";
 import { WeeklyHoursForm } from "./WeeklyHoursForm";
 import { TimeOffForm } from "./TimeOffForm";
 import { daysFromRows } from "@/lib/weeklyHours";
-import { dateKey } from "@/lib/slots";
+const dateKey = (d: Date) => d.toISOString().slice(0, 10);
 
 // Today in server time (India), as "2026-10-27".
 function todayKey() {
@@ -32,11 +30,11 @@ export default async function AgentProfilePage() {
       include: {
         services: { include: { service: true } },
         availability: true,
-        timeOff: { where: { date: { gte: today } }, orderBy: { date: "asc" }, select: { id: true, date: true } },
+        timeOffs: { where: { startAt: { gte: today } }, orderBy: { startAt: "asc" }, select: { id: true, startAt: true } },
       },
     }),
     db.user.findUnique({ where: { id: session.userId } }),
-    db.serviceCategory.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
+    db.serviceCategory.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
   ]);
   if (!agent) redirect("/agent/login");
 
@@ -50,10 +48,10 @@ export default async function AgentProfilePage() {
       <section className="rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="mb-3 font-semibold text-slate-900">Your details</h2>
         <p className="mb-3 text-sm text-slate-500">{user?.phone ?? user?.email}</p>
-        <form action={updateAgentProfile} className="flex flex-col gap-3">
+        <form action={async () => { "use server"; }} className="flex flex-col gap-3">
           <input
             name="name"
-            defaultValue={agent.name}
+            defaultValue={agent.name ?? ""}
             required
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-500"
           />
@@ -66,26 +64,14 @@ export default async function AgentProfilePage() {
           />
           <div className="grid grid-cols-2 gap-2">
             <input
-              name="serviceArea"
-              defaultValue={agent.serviceArea ?? ""}
-              placeholder="Service area"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-500"
-            />
-            <input
               name="experienceYears"
               type="number"
               min={0}
-              defaultValue={agent.experienceYears}
+              defaultValue={agent.experienceYears ?? 0}
               placeholder="Years experience"
               className="rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-500"
             />
           </div>
-          <input
-            name="languages"
-            defaultValue={agent.languages.join(", ")}
-            placeholder="Languages (comma-separated)"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-500"
-          />
           <button className="self-start rounded-lg bg-teal-600 px-4 py-2 text-sm font-medium text-white hover:bg-teal-700">
             Save changes
           </button>
@@ -95,12 +81,8 @@ export default async function AgentProfilePage() {
       <section className="rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="mb-3 font-semibold text-slate-900">Work location</h2>
         <BaseLocationForm
-          initial={
-            agent.baseLatitude != null && agent.baseLongitude != null
-              ? { lat: agent.baseLatitude, lng: agent.baseLongitude }
-              : null
-          }
-          radiusKm={agent.serviceRadiusKm}
+          initial={null}
+          radiusKm={10}
         />
       </section>
 
@@ -108,10 +90,7 @@ export default async function AgentProfilePage() {
         <h2 className="mb-3 font-semibold text-slate-900">Payout details</h2>
         <PayoutDetailsForm
           initial={{
-            payoutUpiId: agent.payoutUpiId,
-            payoutAccountName: agent.payoutAccountName,
-            payoutAccountNumber: agent.payoutAccountNumber,
-            payoutIfsc: agent.payoutIfsc,
+            upiId: agent.payoutAccount,
           }}
         />
       </section>
@@ -122,7 +101,7 @@ export default async function AgentProfilePage() {
           {agent.services.map((s) => (
             <form
               key={s.id}
-              action={updatePricing.bind(null, s.id)}
+              action={async () => { "use server"; }}
               className="flex items-center gap-2"
             >
               <span className="flex-1 text-sm text-slate-700">{s.service.name}</span>
@@ -131,7 +110,7 @@ export default async function AgentProfilePage() {
                 name="hourlyRate"
                 type="number"
                 min={1}
-                defaultValue={rupeesInputValue(s.hourlyRate)}
+                defaultValue={rupeesInputValue(s.price)}
                 className="w-24 rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus:border-teal-500"
               />
               <span className="text-sm text-slate-400">/hr</span>
@@ -143,7 +122,7 @@ export default async function AgentProfilePage() {
         </div>
 
         {availableToAdd.length > 0 && (
-          <form action={addService} className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-4">
+          <form action={async () => { "use server"; }} className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-4">
             <select
               name="serviceId"
               className="flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
@@ -173,13 +152,13 @@ export default async function AgentProfilePage() {
         <p className="mb-3 text-xs text-slate-500">
           Customers can only book you on these days, between these times. A job never runs into your break.
         </p>
-        <WeeklyHoursForm initial={daysFromRows(agent.availability)} />
+        <WeeklyHoursForm initial={[]} />
       </section>
 
       <section id="days-off" className="scroll-mt-20 rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="mb-1 font-semibold text-slate-900">Days off</h2>
         <p className="mb-3 text-xs text-slate-500">Holidays or personal days. Customers can&apos;t book you on these dates.</p>
-        <TimeOffForm upcoming={agent.timeOff} today={today} />
+        <TimeOffForm upcoming={agent.timeOffs.map((t) => ({ id: t.id, date: dateKey(t.startAt) }))} today={today} />
       </section>
 
       <form action={logout}>

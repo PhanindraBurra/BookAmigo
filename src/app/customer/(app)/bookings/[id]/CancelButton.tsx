@@ -56,7 +56,7 @@ export function CancelButton({ bookingId, fee: initialFee, paid }: { bookingId: 
           disabled={pending || !reason.trim()}
           onClick={() =>
             startTransition(async () => {
-              const res = await cancelBooking(bookingId, reason, fee);
+              const res = await cancelBooking(bookingId);
               if (res.ok) return router.refresh();
               setError(res.error ?? "Could not cancel.");
               if ("fee" in res && typeof res.fee === "number") setFee(res.fee);

@@ -15,7 +15,11 @@ export function BaseLocationForm({ initial, radiusKm }: { initial: LatLng | null
   function submit(formData: FormData) {
     setMessage(null);
     startTransition(async () => {
-      const res = await updateBaseLocation(formData);
+      const res = await updateBaseLocation(
+        String(formData.get("latitude") ?? initial?.lat ?? 0),
+        Number(formData.get("longitude") ?? initial?.lng ?? 0),
+        radius
+      );
       setMessage(res.ok ? { ok: true, text: "Saved." } : { ok: false, text: res.error });
     });
   }

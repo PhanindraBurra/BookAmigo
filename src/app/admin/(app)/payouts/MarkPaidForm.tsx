@@ -10,13 +10,14 @@ export function MarkPaidForm({ agentId, amount }: { agentId: string; amount: num
   function submit(formData: FormData) {
     setError(null);
     startTransition(async () => {
-      const res = await markPayoutPaid(agentId, formData);
+      const res = await markPayoutPaid(formData);
       if (!res.ok) setError(res.error);
     });
   }
 
   return (
     <form action={submit} className="flex flex-col gap-1">
+      <input type="hidden" name="agentId" value={agentId} />
       <input type="hidden" name="expectedAmount" value={amount} />
       <div className="flex gap-1.5">
         <input

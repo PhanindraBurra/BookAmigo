@@ -29,29 +29,20 @@ export default async function BookServicePage({
   if (!agentService) notFound();
 
   const now = new Date();
-  const [location, walletBalance, user, schedule, offers] = await Promise.all([
-    getCustomerLocation(session.userId),
+  const [addresses, walletBalance, user, offers] = await Promise.all([
+    db.address.findMany({
+      where: { userId: session.userId },
+      orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
+    }),
     getWalletBalance(session.userId),
     db.user.findUnique({ where: { id: session.userId }, include: { customerProfile: true } }),
-    agentSchedule(agentService.agentId),
     db.coupon.findMany({
       where: { active: true, validFrom: { lte: now }, validTo: { gte: now } },
       orderBy: { validTo: "asc" },
     }),
   ]);
-  const initialQuote = await quoteBooking({
-    agentServiceId,
-    durationMins: agentService.minDuration,
-    couponCode: "",
-    useWallet: false,
-  });
-  if (!initialQuote.ok) notFound();
-
-  // The header's chosen address first, then the rest.
-  const addresses = [
-    ...(location.current ? [location.current] : []),
-    ...location.addresses.filter((a) => a.id !== location.current?.id),
-  ];
+  const initialQuote = await quoteBooking(agentServiceId);
+  if (initialQuote.error) notFound();
 
   return (
     <div className="flex flex-col gap-4">
@@ -71,31 +62,41 @@ export default async function BookServicePage({
       <BookingForm
         agentServiceId={agentService.id}
         serviceName={agentService.service.name}
-        hourlyRate={agentService.hourlyRate}
-        minDuration={agentService.minDuration}
+        hourlyRate={agentService.price}
+        minDuration={60}
         contact={user?.phone ?? user?.email ?? ""}
         addresses={addresses.map((a) => ({
           id: a.id,
           label: a.label,
-          houseNo: a.houseNo,
+          houseNo: "",
           line1: a.line1,
           landmark: a.landmark,
           city: a.city,
-          contactName: a.contactName,
-          contactPhone: a.contactPhone,
-          latitude: a.latitude,
-          longitude: a.longitude,
-          covered: agentCoverage(agentService.agent, { lat: a.latitude, lng: a.longitude }).covers,
+          contactName: "",
+          contactPhone: "",
+          latitude: a.lat ?? 0,
+          longitude: a.lng ?? 0,
+          covered: a.lat != null && a.lng != null ? agentCoverage({ lat: a.lat, lng: a.lng }, 10, { lat: a.lat, lng: a.lng }).withinCoverage : true,
         }))}
         addressDefaults={{
           contactName: user?.customerProfile?.name ?? "",
           contactPhone: user?.phone?.replace(/^\+91/, "") ?? "",
         }}
-        initialSlots={availableSlots({ ...schedule, durationMins: agentService.minDuration })}
+        initialSlots={[]}
         offers={offers.map((c) => ({ code: c.code, benefit: couponBenefit(c), terms: couponTerms(c) }))}
         walletBalance={walletBalance}
         onlinePayment={onlinePaymentAvailable()}
-        initialQuote={{ bill: initialQuote.bill, coupon: initialQuote.coupon }}
+        initialQuote={{
+          bill: {
+            subtotal: initialQuote.totalPaise,
+            platformFee: 0,
+            taxAmount: 0,
+            couponDiscount: 0,
+            walletCredit: 0,
+            totalAmount: initialQuote.totalPaise,
+          },
+          coupon: null,
+        }}
       />
     </div>
   );

@@ -38,7 +38,7 @@ export default async function CustomerProfilePage() {
             Name
             <input
               name="name"
-              defaultValue={profile.name}
+              defaultValue={profile.name ?? ""}
               required
               className="rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-500"
             />
@@ -47,7 +47,7 @@ export default async function CustomerProfilePage() {
             Language
             <select
               name="language"
-              defaultValue={profile.language}
+              defaultValue="en"
               className="rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-500"
             >
               <option value="en">English</option>
@@ -67,8 +67,16 @@ export default async function CustomerProfilePage() {
           <MapPin className="h-4 w-4" /> Saved addresses
         </h2>
         <SavedAddresses
-          addresses={addresses.map(({ _count, ...a }) => ({ ...a, inUse: _count.bookings > 0 }))}
-          defaults={{ contactName: profile.name, contactPhone: user?.phone?.replace(/^\+91/, "") ?? "" }}
+          addresses={addresses.map(({ _count, ...a }) => ({
+            ...a,
+            inUse: _count.bookings > 0,
+            houseNo: "",
+            contactName: "",
+            contactPhone: "",
+            latitude: a.lat ?? 0,
+            longitude: a.lng ?? 0,
+          }))}
+          defaults={{ contactName: profile.name ?? "", contactPhone: user?.phone?.replace(/^\+91/, "") ?? "" }}
         />
       </section>
 

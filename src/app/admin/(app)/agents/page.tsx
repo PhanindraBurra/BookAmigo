@@ -88,16 +88,9 @@ export default async function AdminAgentsPage({
                   )}
                 </td>
                 <td className="max-w-sm px-4 py-2.5 text-slate-600">
-                  {a.services.map((s) => `${s.service.name} (${formatRsShort(s.hourlyRate)}/hr)`).join(", ") || "—"}
+                  {a.services.map((s) => `${s.service.name} (${formatRsShort(s.service.basePrice)}/hr)`).join(", ") || "—"}
                   <p className="mt-1 text-xs text-slate-500">
-                    {[
-                      `${a.experienceYears} ${a.experienceYears === 1 ? "year" : "years"} experience`,
-                      a.serviceArea && `Area: ${a.serviceArea}`,
-                      a.baseLatitude != null && `Travels up to ${a.serviceRadiusKm} km`,
-                      a.languages.length > 0 && `Speaks ${a.languages.join(", ")}`,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
+                    {`${a.experienceYears} ${a.experienceYears === 1 ? "year" : "years"} experience`}
                   </p>
                   {a.bio && <p className="mt-1 text-xs italic text-slate-500">“{a.bio}”</p>}
                   {a.availability.length === 0 && (
@@ -107,7 +100,7 @@ export default async function AdminAgentsPage({
                   )}
                 </td>
                 <td className="px-4 py-2.5">
-                  {a.ratingAvg.toFixed(1)} ({a.ratingCount})
+                  —
                 </td>
                 <td className="px-4 py-2.5">
                   <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[a.verificationStatus]}`}>
@@ -117,10 +110,10 @@ export default async function AdminAgentsPage({
                 <td className="px-4 py-2.5">
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs ${
-                      a.user.status === "ACTIVE" ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"
+                      !a.user.isSuspended ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"
                     }`}
                   >
-                    {a.user.status}
+                    {a.user.isSuspended ? "SUSPENDED" : "ACTIVE"}
                   </span>
                 </td>
                 <td className="space-x-2 whitespace-nowrap px-4 py-2.5">
@@ -137,7 +130,7 @@ export default async function AdminAgentsPage({
                   {!reviewer && (
                     <form action={toggleAgentSuspension.bind(null, a.userId)} className="inline">
                       <button className="text-xs font-medium text-slate-500 hover:underline">
-                        {a.user.status === "ACTIVE" ? "Suspend" : "Reactivate"}
+                        {!a.user.isSuspended ? "Suspend" : "Reactivate"}
                       </button>
                     </form>
                   )}

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "578255395156",
+    "project_id": "bookamigo",
+    "storage_bucket": "bookamigo.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:578255395156:android:8d5a19f725b350baf2d0c1",
+        "android_client_info": {
+          "package_name": "com.bookamigo.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBWH64h_vbxyzZpoBtj6D42vxG0wGI_Ims"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

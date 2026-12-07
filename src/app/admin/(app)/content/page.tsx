@@ -14,7 +14,7 @@ import {
 export default async function AdminContentPage() {
   const [banners, testimonials, faqs] = await Promise.all([
     db.banner.findMany({ orderBy: { sortOrder: "asc" } }),
-    db.testimonial.findMany({ orderBy: { sortOrder: "asc" } }),
+    db.testimonial.findMany({ orderBy: { createdAt: "desc" } }),
     db.faq.findMany({ orderBy: { sortOrder: "asc" } }),
   ]);
 
@@ -29,15 +29,14 @@ export default async function AdminContentPage() {
             <div key={b.id} className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
               <div>
                 <p className="text-sm font-medium text-slate-900">{b.title}</p>
-                {b.subtitle && <p className="text-xs text-slate-500">{b.subtitle}</p>}
               </div>
               <div className="flex items-center gap-3">
-                <span className={`rounded-full px-2 py-0.5 text-xs ${b.active ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"}`}>
-                  {b.active ? "Active" : "Inactive"}
+                <span className={`rounded-full px-2 py-0.5 text-xs ${b.isActive ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"}`}>
+                  {b.isActive ? "Active" : "Inactive"}
                 </span>
                 <form action={toggleBanner.bind(null, b.id)}>
                   <button className="text-xs font-medium text-teal-600 hover:underline">
-                    {b.active ? "Deactivate" : "Activate"}
+                    {b.isActive ? "Deactivate" : "Activate"}
                   </button>
                 </form>
                 <form action={deleteBanner.bind(null, b.id)}>
@@ -63,17 +62,17 @@ export default async function AdminContentPage() {
             <div key={t.id} className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
               <div>
                 <p className="text-sm font-medium text-slate-900">
-                  {t.authorName} &middot; {t.rating}&#9733;
+                  {t.author} &middot; {t.rating}&#9733;
                 </p>
                 <p className="text-xs text-slate-500">&ldquo;{t.quote}&rdquo;</p>
               </div>
               <div className="flex items-center gap-3">
-                <span className={`rounded-full px-2 py-0.5 text-xs ${t.active ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"}`}>
-                  {t.active ? "Active" : "Inactive"}
+                <span className={`rounded-full px-2 py-0.5 text-xs ${t.isActive ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"}`}>
+                  {t.isActive ? "Active" : "Inactive"}
                 </span>
                 <form action={toggleTestimonial.bind(null, t.id)}>
                   <button className="text-xs font-medium text-teal-600 hover:underline">
-                    {t.active ? "Deactivate" : "Activate"}
+                    {t.isActive ? "Deactivate" : "Activate"}
                   </button>
                 </form>
                 <form action={deleteTestimonial.bind(null, t.id)}>
@@ -102,12 +101,12 @@ export default async function AdminContentPage() {
                 <p className="text-xs text-slate-500">{f.answer}</p>
               </div>
               <div className="flex items-center gap-3">
-                <span className={`rounded-full px-2 py-0.5 text-xs ${f.active ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"}`}>
-                  {f.active ? "Active" : "Inactive"}
+                <span className={`rounded-full px-2 py-0.5 text-xs ${f.isActive ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"}`}>
+                  {f.isActive ? "Active" : "Inactive"}
                 </span>
                 <form action={toggleFaq.bind(null, f.id)}>
                   <button className="text-xs font-medium text-teal-600 hover:underline">
-                    {f.active ? "Deactivate" : "Activate"}
+                    {f.isActive ? "Deactivate" : "Activate"}
                   </button>
                 </form>
                 <form action={deleteFaq.bind(null, f.id)}>

@@ -7,6 +7,10 @@ export interface StatusMeta {
 
 export const STATUS_META: Record<string, StatusMeta> = {
   PENDING: { label: 'Pending', tone: 'warning' },
+  PENDING_PAYMENT: { label: 'Payment Pending', tone: 'warning' },
+  AWAITING_AGENT: { label: 'Awaiting Professional', tone: 'info' },
+  ACCEPTED: { label: 'Accepted', tone: 'info' },
+  REJECTED: { label: 'Rejected', tone: 'danger' },
   CONFIRMED: { label: 'Confirmed', tone: 'info' },
   ASSIGNED: { label: 'Assigned', tone: 'info' },
   IN_PROGRESS: { label: 'In Progress', tone: 'info' },
@@ -14,7 +18,6 @@ export const STATUS_META: Record<string, StatusMeta> = {
   CANCELLED: { label: 'Cancelled', tone: 'neutral' },
   DISPUTED: { label: 'Disputed', tone: 'danger' },
   APPROVED: { label: 'Approved', tone: 'success' },
-  REJECTED: { label: 'Rejected', tone: 'danger' },
   SUSPENDED: { label: 'Suspended', tone: 'danger' },
   PAID: { label: 'Paid', tone: 'success' },
   FAILED: { label: 'Failed', tone: 'danger' },

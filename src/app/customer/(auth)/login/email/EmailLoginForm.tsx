@@ -16,8 +16,12 @@ export function EmailLoginForm() {
     e.preventDefault();
     setError(null);
     startTransition(async () => {
-      const res = await emailAuth({ email, password, name });
-      if (!res.ok) {
+      const fd = new FormData();
+      fd.set("email", email);
+      fd.set("password", password);
+      if (name) fd.set("name", name);
+      const res = await emailAuth(null, fd);
+      if (res?.error) {
         setError(res.error);
         return;
       }

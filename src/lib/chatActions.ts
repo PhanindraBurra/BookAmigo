@@ -4,15 +4,15 @@ import { db } from './db';
 import { requireAuthenticatedUser } from './auth';
 import { assertCanAccessBookingChat, validateChatMessageBody } from './chatGuards';
 
-export async function sendChatMessage(params: {
-  bookingId: string;
-  body: string;
-}): Promise<{ id?: string; error?: string }> {
+export async function sendChatMessage(
+  bookingId: string,
+  rawBody: string
+): Promise<{ id?: string; error?: string }> {
   const session = await requireAuthenticatedUser();
-  const body = validateChatMessageBody(params.body);
+  const body = validateChatMessageBody(rawBody);
 
   const booking = await db.booking.findUnique({
-    where: { id: params.bookingId },
+    where: { id: bookingId },
     include: { agent: true },
   });
   if (!booking) {

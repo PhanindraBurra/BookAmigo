@@ -8,8 +8,8 @@ import type { BookingStatus } from "@/generated/prisma/client";
 import { formatRs } from "@/lib/money";
 
 const REQUESTS: BookingStatus[] = ["AWAITING_AGENT"];
-const ACTIVE: BookingStatus[] = ["ACCEPTED", "ON_THE_WAY", "ARRIVED", "IN_PROGRESS"];
-const DONE: BookingStatus[] = ["COMPLETED", "REJECTED", "CANCELLED", "REFUNDED"];
+const ACTIVE: BookingStatus[] = ["ACCEPTED", "IN_PROGRESS"];
+const DONE: BookingStatus[] = ["COMPLETED", "REJECTED", "CANCELLED"];
 
 export default async function AgentJobsPage({
   searchParams,
@@ -73,9 +73,9 @@ export default async function AgentJobsPage({
               {b.customer.customerProfile?.name ?? "Customer"} &middot;{" "}
               {format(b.scheduledAt, "d MMM, h:mm a")} &middot; {b.durationMins} mins
             </p>
-            <p className="text-sm text-slate-500">{b.address.city}</p>
+            <p className="text-sm text-slate-500">{b.address?.city ?? "—"}</p>
             <p className="text-sm font-semibold text-slate-900">
-              Est. earnings {formatRs(Math.round((b.hourlyRate * b.durationMins) / 60))}
+              Est. earnings {formatRs(Math.round(((b.hourlyRate ?? b.totalAmount) * (b.durationMins ?? 60)) / 60))}
             </p>
           </Link>
         ))}

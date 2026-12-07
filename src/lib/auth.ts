@@ -2,10 +2,11 @@ import { SignJWT, jwtVerify } from 'jose';
 import bcrypt from 'bcryptjs';
 import { requireServerSecret } from './env';
 
-export type AppRole = 'CUSTOMER' | 'AGENT' | 'ADMIN';
+export type AppRole = 'CUSTOMER' | 'AGENT' | 'ADMIN' | 'REVIEWER';
 
 export interface SessionPayload {
   sub: string;
+  userId: string;
   role: AppRole;
   isSuspended?: boolean;
   agentStatus?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
@@ -55,6 +56,7 @@ export async function verifySessionToken(token: string): Promise<SessionPayload>
   }
   return {
     sub: payload.sub,
+    userId: payload.sub,
     role: payload.role as AppRole,
     isSuspended: Boolean(payload.isSuspended),
     agentStatus: payload.agentStatus as SessionPayload['agentStatus'],
@@ -115,6 +117,7 @@ export async function requireAuthenticatedUser(): Promise<SessionPayload> {
   }
   return {
     sub: user.id,
+    userId: user.id,
     role: user.role,
     isSuspended: user.isSuspended,
     agentStatus: user.agentProfile?.status,

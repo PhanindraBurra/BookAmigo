@@ -12,11 +12,13 @@ const publicEnvSchema = z.object({
 const serverEnvSchema = z.object({
   DATABASE_URL: z.string().min(1).optional(),
   DIRECT_URL: z.string().min(1).optional(),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().optional().or(z.literal('')),
   JWT_SECRET: z.string().min(16).optional(),
-  SUPER_ADMIN_KEY: z.string().min(8).optional(),
-  RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
-  RAZORPAY_WEBHOOK_SECRET: z.string().min(1).optional(),
+  SUPER_ADMIN_KEY: z.string().min(8).optional().or(z.literal('')),
+  RAZORPAY_KEY_SECRET: z.string().optional().or(z.literal('')),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional().or(z.literal('')),
+  FIREBASE_ADMIN_CLIENT_EMAIL: z.string().optional().or(z.literal('')),
+  FIREBASE_ADMIN_PRIVATE_KEY: z.string().optional().or(z.literal('')),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
 });
 

@@ -28,7 +28,7 @@ export function LocationSwitcher({ options, currentId }: { options: LocationOpti
         disabled={pending}
         onChange={(e) => {
           const id = e.target.value;
-          startTransition(() => setNearAddress(id));
+          startTransition(async () => { await setNearAddress(id); });
         }}
         className="min-w-0 max-w-[10rem] truncate bg-transparent py-1 outline-none disabled:opacity-50"
       >

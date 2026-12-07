@@ -3,15 +3,16 @@
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
 import { requireAuthenticatedUser, assertOwnershipOrAdmin } from '@/lib/auth';
+import type { ActionResult } from '@/lib/actionResult';
 
-export async function cancelBooking(bookingId: string): Promise<{ error?: string }> {
+export async function cancelBooking(bookingId: string): Promise<ActionResult> {
   const session = await requireAuthenticatedUser();
   const booking = await db.booking.findUnique({ where: { id: bookingId } });
-  if (!booking) return { error: 'Booking not found.' };
+  if (!booking) return { ok: false, error: 'Booking not found.' };
   assertOwnershipOrAdmin(session, booking.customerId);
   await db.booking.update({ where: { id: bookingId }, data: { status: 'CANCELLED' } });
   revalidatePath(`/customer/bookings/${bookingId}`);
-  return {};
+  return { ok: true };
 }
 
 export async function getLiveTracking(_bookingId: string): Promise<{
@@ -28,11 +29,8 @@ export async function isBookingPaid(bookingId: string): Promise<boolean> {
   return Boolean(payment);
 }
 
-export async function startPayment(_bookingId: string): Promise<{
-  orderId?: string;
-  error?: string;
-}> {
-  return { error: 'Razorpay credentials are not configured.' };
+export async function startPayment(_bookingId: string): Promise<ActionResult<{ orderId: string }>> {
+  return { ok: false, error: 'Razorpay credentials are not configured.' };
 }
 
 export async function confirmPayment(_params: {
@@ -40,8 +38,8 @@ export async function confirmPayment(_params: {
   orderId: string;
   paymentId: string;
   signature: string;
-}): Promise<{ error?: string }> {
-  return { error: 'Payment verification requires Razorpay server configuration.' };
+}): Promise<ActionResult> {
+  return { ok: false, error: 'Payment verification requires Razorpay server configuration.' };
 }
 
 export async function reportCheckoutProblem(_bookingId: string, _reason: string): Promise<void> {
@@ -53,10 +51,10 @@ export async function submitReview(
   userId: string,
   rating: number,
   comment?: string
-): Promise<{ error?: string }> {
+): Promise<ActionResult> {
   await db.review.create({
     data: { bookingId, userId, rating, comment },
   });
   revalidatePath(`/customer/bookings/${bookingId}`);
-  return {};
+  return { ok: true };
 }

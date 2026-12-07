@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getCustomerLocation } from "@/lib/customerLocation";
 import { CustomerChrome } from "./CustomerChrome";
 
 export default async function CustomerAppLayout({
@@ -17,13 +16,17 @@ export default async function CustomerAppLayout({
   });
   if (!profile) redirect("/customer/login");
 
-  const { addresses, current } = await getCustomerLocation(session.userId);
+  const addresses = await db.address.findMany({
+    where: { userId: session.userId },
+    orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
+    select: { id: true, label: true, city: true },
+  });
 
   return (
     <CustomerChrome
-      name={profile.name}
-      locations={addresses.map((a) => ({ id: a.id, label: a.label, city: a.city }))}
-      currentLocationId={current?.id ?? null}
+      name={profile.name ?? "Customer"}
+      locations={addresses}
+      currentLocationId={addresses[0]?.id ?? null}
     >
       {children}
     </CustomerChrome>

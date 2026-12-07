@@ -3,6 +3,8 @@ import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AdminChrome } from "./AdminChrome";
 
+export const dynamic = "force-dynamic";
+
 export default async function AdminAppLayout({
   children,
 }: {
@@ -14,10 +16,10 @@ export default async function AdminAppLayout({
   // The stored role and status win over the session, so removing or
   // suspending a reviewer locks them out at once.
   const user = await db.user.findUnique({ where: { id: session.userId } });
-  if (!user || user.role !== session.role || user.status !== "ACTIVE") redirect("/admin/login");
+  if (!user || user.role !== session.role || user.isSuspended) redirect("/admin/login");
 
   return (
-    <AdminChrome email={user.email ?? user.phone ?? ""} reviewer={user.role === "REVIEWER"}>
+    <AdminChrome email={user.email ?? user.phone ?? ""} reviewer={String(user.role) === "REVIEWER"}>
       {children}
     </AdminChrome>
   );

@@ -20,3 +20,9 @@ export function hasScheduleConflict(
 ): boolean {
   return blockedIntervals.some((blocked) => intervalsOverlap(candidate, blocked));
 }
+
+export const agentSchedule = {
+  intervalsOverlap,
+  isWithinInterval,
+  hasScheduleConflict,
+};

@@ -14,7 +14,7 @@ export default async function AdminAuditLogPage({
     take: 200,
   });
 
-  const actorIds = [...new Set(logs.map((l) => l.actorId))];
+  const actorIds = [...new Set(logs.map((l) => l.actorId).filter((id): id is string => Boolean(id)))];
   const actors = await db.user.findMany({
     where: { id: { in: actorIds } },
     select: { id: true, email: true, phone: true },
@@ -62,10 +62,10 @@ export default async function AdminAuditLogPage({
                 <td className="px-4 py-2.5 whitespace-nowrap text-slate-500">
                   {format(l.createdAt, "d MMM yyyy, h:mm a")}
                 </td>
-                <td className="px-4 py-2.5 text-slate-600">{actorLabel.get(l.actorId) ?? l.actorId}</td>
+                <td className="px-4 py-2.5 text-slate-600">{l.actorId ? (actorLabel.get(l.actorId) ?? l.actorId) : "—"}</td>
                 <td className="px-4 py-2.5 font-medium text-slate-900">{l.action}</td>
                 <td className="px-4 py-2.5 text-slate-500">
-                  {l.targetType} &middot; {l.targetId.slice(-8)}
+                  {l.targetType} &middot; {(l.targetId ?? "").slice(-8)}
                 </td>
                 <td className="px-4 py-2.5 text-slate-500">{l.reason ?? "—"}</td>
               </tr>

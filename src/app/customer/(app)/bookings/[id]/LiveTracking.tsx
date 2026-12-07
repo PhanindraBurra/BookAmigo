@@ -30,12 +30,9 @@ export function LiveTracking({
       setNow(Date.now());
       const res = await getLiveTracking(bookingId).catch(() => null);
       if (!res) return;
-      if (res.status !== "ON_THE_WAY") {
-        clearInterval(timer);
-        router.refresh();
-        return;
+      if (res.lat != null && res.lng != null) {
+        setLive({ lat: res.lat, lng: res.lng, at: new Date().toISOString() });
       }
-      setLive(res.live);
     }, POLL_MS);
     return () => clearInterval(timer);
   }, [bookingId, router]);

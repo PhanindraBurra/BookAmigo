@@ -1,0 +1,149 @@
+package com.bookamigo.shared.network
+
+import com.bookamigo.shared.model.*
+import com.bookamigo.shared.platform.AppConfig
+import com.bookamigo.shared.platform.SecureTokenStorage
+import io.ktor.client.*
+import io.ktor.client.call.*
+import io.ktor.client.plugins.contentnegotiation.*
+import io.ktor.client.request.*
+import io.ktor.http.*
+import io.ktor.serialization.kotlinx.json.*
+import kotlinx.serialization.json.Json
+
+sealed class ApiResult<out T> {
+    data class Success<T>(val data: T) : ApiResult<T>()
+    data class Error(val code: String, val message: String) : ApiResult<Nothing>()
+}
+
+class BookAmigoApiClient(
+    private val config: AppConfig,
+    private val tokenStorage: SecureTokenStorage,
+) {
+    private val client = HttpClient {
+        install(ContentNegotiation) {
+            json(
+                Json {
+                    ignoreUnknownKeys = true
+                    isLenient = true
+                }
+            )
+        }
+    }
+
+    suspend fun login(email: String, password: String): ApiResult<AuthResponse> =
+        post("/api/v1/auth/login", LoginRequest(email, password))
+
+    suspend fun register(
+        email: String,
+        password: String,
+        name: String,
+        role: UserRole = UserRole.CUSTOMER,
+    ): ApiResult<AuthResponse> =
+        post("/api/v1/auth/register", RegisterRequest(email, password, name, role))
+
+    suspend fun switchRole(role: UserRole): ApiResult<RoleSwitchResponse> =
+        post("/api/v1/auth/switch-role", RoleSwitchRequest(role))
+
+    suspend fun logout(): ApiResult<Unit> {
+        tokenStorage.clearToken()
+        return ApiResult.Success(Unit)
+    }
+
+    suspend fun getCategories(): ApiResult<CategoriesResponse> =
+        get("/api/v1/customer/categories")
+
+    suspend fun getServices(categoryId: String? = null): ApiResult<ServicesResponse> =
+        get(if (categoryId != null) "/api/v1/customer/services?categoryId=$categoryId" else "/api/v1/customer/services")
+
+    suspend fun getAddresses(): ApiResult<AddressesResponse> =
+        get("/api/v1/customer/addresses")
+
+    suspend fun createAddress(label: String, line1: String, city: String, pincode: String): ApiResult<CreateAddressResponse> =
+        post("/api/v1/customer/addresses", CreateAddressRequest(label, line1, city, pincode))
+
+    suspend fun createBooking(serviceId: String, addressId: String, scheduledAt: String): ApiResult<CreateBookingResponse> =
+        post("/api/v1/customer/bookings", CreateBookingRequest(serviceId, addressId, scheduledAt))
+
+    suspend fun cancelBooking(bookingId: String): ApiResult<JobActionResponse> =
+        post("/api/v1/customer/bookings/$bookingId/cancel", emptyMap<String, String>())
+
+    suspend fun getCustomerBookings(): ApiResult<BookingsResponse> =
+        get("/api/v1/customer/bookings")
+
+    suspend fun getWallet(): ApiResult<WalletResponse> =
+        get("/api/v1/customer/wallet")
+
+    suspend fun getNotifications(): ApiResult<NotificationsResponse> =
+        get("/api/v1/customer/notifications")
+
+    suspend fun getBookingMessages(bookingId: String): ApiResult<MessagesResponse> =
+        get("/api/v1/customer/bookings/$bookingId/messages")
+
+    suspend fun sendBookingMessage(bookingId: String, body: String): ApiResult<Unit> =
+        post("/api/v1/customer/bookings/$bookingId/messages", SendMessageRequest(body))
+
+    suspend fun getAgentJobs(): ApiResult<JobsResponse> =
+        get("/api/v1/agent/jobs")
+
+    suspend fun acceptJob(jobId: String): ApiResult<JobActionResponse> =
+        post("/api/v1/agent/jobs/$jobId/accept", emptyMap<String, String>())
+
+    suspend fun rejectJob(jobId: String): ApiResult<JobActionResponse> =
+        post("/api/v1/agent/jobs/$jobId/reject", emptyMap<String, String>())
+
+    suspend fun updateJobStatus(jobId: String, status: String): ApiResult<JobActionResponse> =
+        post("/api/v1/agent/jobs/$jobId/status", JobStatusRequest(status))
+
+    suspend fun getAgentEarnings(): ApiResult<EarningsResponse> =
+        get("/api/v1/agent/earnings")
+
+    private suspend inline fun <reified Res> get(path: String): ApiResult<Res> {
+        return try {
+            val token = tokenStorage.getToken()
+            val response = client.get("${config.apiBaseUrl}$path") {
+                if (!token.isNullOrBlank()) {
+                    header(HttpHeaders.Authorization, "Bearer $token")
+                }
+            }
+            val envelope = response.body<ApiEnvelope<Res>>()
+            if (envelope.ok && envelope.data != null) {
+                ApiResult.Success(envelope.data)
+            } else {
+                ApiResult.Error(
+                    envelope.error?.code ?: "HTTP_${response.status.value}",
+                    envelope.error?.message ?: "Request failed.",
+                )
+            }
+        } catch (e: Exception) {
+            ApiResult.Error("NETWORK_ERROR", e.message ?: "Network error.")
+        }
+    }
+
+    private suspend inline fun <reified Req, reified Res> post(
+        path: String,
+        body: Req,
+    ): ApiResult<Res> {
+        return try {
+            val token = tokenStorage.getToken()
+            val response = client.post("${config.apiBaseUrl}$path") {
+                contentType(ContentType.Application.Json)
+                if (!token.isNullOrBlank()) {
+                    header(HttpHeaders.Authorization, "Bearer $token")
+                }
+                setBody(body)
+            }
+            val envelope = response.body<ApiEnvelope<Res>>()
+            if (envelope.ok && envelope.data != null) {
+                ApiResult.Success(envelope.data)
+            } else {
+                ApiResult.Error(
+                    envelope.error?.code ?: "HTTP_${response.status.value}",
+                    envelope.error?.message ?: "Request failed.",
+                )
+            }
+        } catch (e: Exception) {
+            ApiResult.Error("NETWORK_ERROR", e.message ?: "Network error.")
+        }
+    }
+}

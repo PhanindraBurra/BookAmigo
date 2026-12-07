@@ -20,19 +20,28 @@ export default function RefundPolicyPage() {
         before the scheduled service time you cancel:
       </p>
       <ul>
-        <li>
-          <strong>More than {free.moreThanHours} hours before:</strong> free. Full refund.
-        </li>
-        <li>
-          <strong>
-            More than {middle.moreThanHours} hours and up to {free.moreThanHours} hours before:
-          </strong>{" "}
-          a cancellation fee of {formatRsShort(middle.fee)}; the rest is refunded.
-        </li>
-        <li>
-          <strong>{middle.moreThanHours} hours or less before:</strong> a cancellation fee of {formatRsShort(late.fee)};
-          the rest is refunded.
-        </li>
+        {free && middle && late ? (
+          <>
+            <li>
+              <strong>More than {free.moreThanHours} hours before:</strong> free. Full refund.
+            </li>
+            <li>
+              <strong>
+                More than {middle.moreThanHours} hours and up to {free.moreThanHours} hours before:
+              </strong>{" "}
+              a cancellation fee of {formatRsShort(middle.fee)}; the rest is refunded.
+            </li>
+            <li>
+              <strong>{middle.moreThanHours} hours or less before:</strong> a cancellation fee of{" "}
+              {formatRsShort(late.fee)}; the rest is refunded.
+            </li>
+          </>
+        ) : (
+          <li>
+            Cancellation fee tiers are not yet published. Any applicable fee is shown before you confirm the
+            cancellation.
+          </li>
+        )}
         <li>The fee is never more than the amount you paid, and is shown before you confirm the cancellation.</li>
         <li>Once the professional has arrived or the service has started, the booking can no longer be cancelled.</li>
       </ul>

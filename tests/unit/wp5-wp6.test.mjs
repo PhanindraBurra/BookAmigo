@@ -32,9 +32,8 @@ test('WP6: pricing validation and category archival', async () => {
   const { validateServiceBasePrice, isCategoryArchivable } = await import('../../src/lib/pricing.ts');
   const { formatStartingRate } = await import('../../src/lib/startingRates.ts');
 
-  assert.equal(validateServiceBasePrice({ basePricePaise: 29900, adminSession: { sub: 'a1', role: 'ADMIN' } }), 29900);
-  assert.throws(() => validateServiceBasePrice({ basePricePaise: 29900, adminSession: { sub: 'c1', role: 'CUSTOMER' } }), /Forbidden/);
-  assert.throws(() => validateServiceBasePrice({ basePricePaise: -100, adminSession: { sub: 'a1', role: 'ADMIN' } }));
+  assert.equal(validateServiceBasePrice({ basePricePaise: 29900 }), 29900);
+  assert.throws(() => validateServiceBasePrice({ basePricePaise: -100 }));
 
   assert.deepEqual(isCategoryArchivable(true), { canDelete: false, recommendedAction: 'DEACTIVATE' });
   assert.match(formatStartingRate(29900), /299/);

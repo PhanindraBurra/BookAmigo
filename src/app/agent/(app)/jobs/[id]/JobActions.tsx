@@ -40,7 +40,7 @@ export function JobActions({ bookingId, status }: { bookingId: string; status: s
               disabled={pending || !reason.trim()}
               onClick={() =>
                 startTransition(async () => {
-                  const res = await rejectJob(bookingId, reason);
+                  const res = await rejectJob(bookingId);
                   if (!res.ok) setError(res.error ?? "Could not decline.");
                   else router.refresh();
                 })
@@ -85,7 +85,7 @@ export function JobActions({ bookingId, status }: { bookingId: string; status: s
       disabled={pending}
       onClick={() =>
         startTransition(async () => {
-          await advanceJobStatus(bookingId);
+          await advanceJobStatus(bookingId, "IN_PROGRESS");
           router.refresh();
         })
       }

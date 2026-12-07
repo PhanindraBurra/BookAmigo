@@ -17,8 +17,10 @@ export async function getSlots(): Promise<Array<{ start: string; end: string }>>
   return [];
 }
 
-export async function confirmBooking(): Promise<{ bookingId?: string; error?: string }> {
-  return { error: 'Booking confirmation requires an active database and approved slot policy.' };
+import type { ActionResult } from '@/lib/actionResult';
+
+export async function confirmBooking(): Promise<ActionResult<{ bookingId: string }>> {
+  return { ok: false, error: 'Booking confirmation requires an active database and approved slot policy.' };
 }
 
 export async function reportBookingError(_message: string): Promise<void> {

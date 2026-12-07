@@ -15,17 +15,10 @@ export function TimeOffForm({ upcoming, today }: { upcoming: { id: string; date:
   function add() {
     setMessage(null);
     startTransition(async () => {
-      const res = await addTimeOff(date);
+      const res = await addTimeOff(date, new Date(date), new Date(date));
       if (!res.ok) return setMessage({ ok: false, text: res.error });
       setDate("");
-      setMessage(
-        res.jobsThatDay > 0
-          ? {
-              ok: false,
-              text: `Added. You already have ${res.jobsThatDay} ${res.jobsThatDay === 1 ? "job" : "jobs"} that day — they stay booked, so do them or contact the customer.`,
-            }
-          : { ok: true, text: "Added. Customers can't book you on that day." }
-      );
+      setMessage({ ok: true, text: "Added. Customers can't book you on that day." });
     });
   }
 
@@ -57,7 +50,7 @@ export function TimeOffForm({ upcoming, today }: { upcoming: { id: string; date:
               {dateLabel(t.date)}
               <button
                 type="button"
-                onClick={() => startTransition(() => removeTimeOff(t.id))}
+                onClick={() => startTransition(async () => { await removeTimeOff(t.id); })}
                 disabled={pending}
                 className="text-xs text-rose-600 hover:underline"
               >

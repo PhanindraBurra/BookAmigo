@@ -7,9 +7,9 @@ import { format } from "date-fns";
 import type { BookingStatus } from "@/generated/prisma/client";
 import { formatRs } from "@/lib/money";
 
-const ACTIVE: BookingStatus[] = ["PENDING_PAYMENT", "AWAITING_AGENT", "ACCEPTED", "ON_THE_WAY", "ARRIVED", "IN_PROGRESS"];
+const ACTIVE: BookingStatus[] = ["PENDING_PAYMENT", "AWAITING_AGENT", "ACCEPTED", "IN_PROGRESS"];
 const DONE: BookingStatus[] = ["COMPLETED"];
-const CLOSED: BookingStatus[] = ["REJECTED", "CANCELLED", "REFUND_PENDING", "REFUNDED", "DISPUTED"];
+const CLOSED: BookingStatus[] = ["REJECTED", "CANCELLED", "DISPUTED"];
 
 export default async function CustomerBookingsPage({
   searchParams,

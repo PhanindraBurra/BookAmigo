@@ -1,16 +1,8 @@
 import { Wordmark } from "@/components/Wordmark";
-import { isSuperAdminLoginKey } from "@/lib/superAdminKey";
-import { ReviewerPhoneForm, SuperAdminForm } from "./LoginForm";
+import { SuperAdminForm } from "./LoginForm";
 
-// /admin/login is the admins' (UserRole.REVIEWER) phone sign-in. With the
-// private key in the link it is the super admin's password sign-in instead.
-export default async function AdminLoginPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ key?: string }>;
-}) {
-  const { key } = await searchParams;
-  const superAdmin = isSuperAdminLoginKey(key);
+export default async function AdminLoginPage() {
+  const superAdmin = false;
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center bg-slate-100 px-6 py-12">
@@ -24,7 +16,7 @@ export default async function AdminLoginPage({
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          {superAdmin ? <SuperAdminForm loginKey={key!} /> : <ReviewerPhoneForm />}
+          <SuperAdminForm />
         </div>
       </div>
     </div>

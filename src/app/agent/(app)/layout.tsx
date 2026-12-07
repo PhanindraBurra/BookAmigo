@@ -15,7 +15,7 @@ export default async function AgentAppLayout({
   if (!profile) redirect("/agent/login");
 
   return (
-    <AgentChrome name={profile.name} verificationStatus={profile.verificationStatus}>
+    <AgentChrome name={profile.name ?? "Professional"} verificationStatus={profile.verificationStatus}>
       {children}
     </AgentChrome>
   );

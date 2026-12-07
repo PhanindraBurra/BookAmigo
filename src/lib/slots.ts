@@ -43,3 +43,5 @@ export function generateAvailableSlots(input: SlotGenerationInput): AvailableSlo
   }
   return slots;
 }
+
+export const availableSlots = generateAvailableSlots;

@@ -26,7 +26,7 @@ export function LiveLocationSharer({ bookingId }: { bookingId: string }) {
         lastSent.current = now;
         reportLiveLocation(bookingId, pos.coords.latitude, pos.coords.longitude)
           .then((res) => {
-            if (!res.ok && "stop" in res && res.stop) navigator.geolocation.clearWatch(watchId);
+            if (res.error) navigator.geolocation.clearWatch(watchId);
           })
           .catch(() => {});
       },

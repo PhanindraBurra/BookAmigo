@@ -22,6 +22,10 @@ enum AgentStatus {
 
 enum BookingStatus {
   PENDING
+  PENDING_PAYMENT
+  AWAITING_AGENT
+  ACCEPTED
+  REJECTED
   CONFIRMED
   ASSIGNED
   IN_PROGRESS
@@ -48,6 +52,7 @@ model User {
   id           String    @id @default(cuid())
   email        String?   @unique
   phone        String?   @unique
+  firebaseUid  String?   @unique
   passwordHash String?
   name         String?
   role         UserRole  @default(CUSTOMER)
@@ -58,6 +63,7 @@ model User {
   agentProfile       AgentProfile?
   customerProfile    CustomerProfile?
   addresses          Address[]
+  deviceTokens       DeviceToken[]
   bookings           Booking[]           @relation("CustomerBookings")
   bookingsAsCustomer Booking[]           @relation("CustomerBookingsAlias")
   walletEntries      WalletTransaction[]
@@ -65,6 +71,7 @@ model User {
   auditLogs          AuditLog[]
   notifications      Notification[]
   activities         UserActivity[]
+  statusEvents       BookingStatusEvent[]
 }
 
 model CustomerProfile {
@@ -85,6 +92,7 @@ model AgentProfile {
   status             AgentStatus @default(PENDING)
   verificationStatus AgentStatus @default(PENDING)
   bio                String?
+  experienceYears    Int?
   baseLat            Float?
   baseLng            Float?
   coverageRadius     Int         @default(10)
@@ -212,9 +220,12 @@ model Booking {
   addressId     String?
   address       Address?      @relation(fields: [addressId], references: [id])
   scheduledAt   DateTime
+  durationMins  Int?
   status        BookingStatus @default(PENDING)
   totalAmount   Int
   hourlyRate    Int?
+  couponId      String?
+  coupon        Coupon?       @relation(fields: [couponId], references: [id])
   notes         String?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
@@ -235,11 +246,13 @@ model Payment {
   bookingId         String
   booking           Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   provider          String        @default("razorpay")
+  method            String        @default("ONLINE")
   providerOrderId   String?       @unique
   providerPaymentId String?       @unique
   amount            Int
   currency          String        @default("INR")
   status            PaymentStatus @default(PENDING)
+  refunds           Refund[]
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 }
@@ -267,16 +280,26 @@ model Payout {
 }
 
 model Coupon {
-  id          String    @id @default(cuid())
-  code        String    @unique
-  discount    Int
-  isPercent   Boolean   @default(false)
-  maxUses     Int?
-  usedCount   Int       @default(0)
-  isActive    Boolean   @default(true)
-  validFrom   DateTime?
-  expiresAt   DateTime?
-  createdAt   DateTime  @default(now())
+  id               String    @id @default(cuid())
+  code             String    @unique
+  type             String    @default("PERCENT")
+  value            Int       @default(0)
+  discount         Int       @default(0)
+  isPercent        Boolean   @default(false)
+  minOrder         Int       @default(0)
+  maxDiscount      Int?
+  usageLimit       Int?
+  perCustomerLimit Int?
+  firstBookingOnly Boolean   @default(false)
+  maxUses          Int?
+  usedCount        Int       @default(0)
+  isActive         Boolean   @default(true)
+  active           Boolean   @default(true)
+  validFrom        DateTime?
+  validTo          DateTime?
+  expiresAt        DateTime?
+  createdAt        DateTime  @default(now())
+  bookings         Booking[]
 }
 
 model ChatMessage {
@@ -311,23 +334,30 @@ model Availability {
   startTime String
   endTime   String
   isBooked  Boolean      @default(false)
+  active    Boolean      @default(true)
 }
 
 model Dispute {
-  id        String   @id @default(cuid())
-  bookingId String   @unique
-  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  reason    String
-  status    String   @default("OPEN")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id         String   @id @default(cuid())
+  bookingId  String   @unique
+  booking    Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  raisedBy   String?
+  category   String?
+  reason     String
+  resolution String?
+  status     String   @default("OPEN")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 }
 
 model Refund {
   id        String   @id @default(cuid())
   bookingId String
   booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  paymentId String?
+  payment   Payment? @relation(fields: [paymentId], references: [id])
   amount    Int
+  reason    String?
   status    String   @default("PENDING")
   createdAt DateTime @default(now())
 }
@@ -336,7 +366,10 @@ model BookingStatusEvent {
   id        String        @id @default(cuid())
   bookingId String
   booking   Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  actorId   String?
+  actor     User?         @relation(fields: [actorId], references: [id])
   status    BookingStatus
+  note      String?
   createdAt DateTime      @default(now())
 }
 
@@ -355,6 +388,8 @@ model UserActivity {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   action    String
+  detail    String?
+  device    String?
   createdAt DateTime @default(now())
 }
 
@@ -386,14 +421,35 @@ model Faq {
 }
 
 model AuditLog {
-  id        String   @id @default(cuid())
-  actorId   String?
-  actor     User?    @relation(fields: [actorId], references: [id])
-  action    String
-  entity    String
-  entityId  String?
-  metadata  Json?
-  createdAt DateTime @default(now())
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  action     String
+  entity     String
+  entityId   String?
+  targetType String?
+  targetId   String?
+  reason     String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
 
   @@index([entity, entityId])
+}
+
+model DeviceToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  platform  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model OtpRateLimit {
+  key         String   @id
+  count       Int      @default(1)
+  windowStart DateTime @default(now())
 }

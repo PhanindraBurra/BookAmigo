@@ -20,25 +20,25 @@ export function PayNowButton({ bookingId, amount }: { bookingId: string; amount:
         router.refresh();
         return;
       }
-      let outcome = "payment_cancelled";
+      const outcome = "payment_cancelled";
       try {
-        const result = await openRazorpayCheckout(res.checkout, () => isBookingPaid(bookingId));
-        if (result.status === "confirmed_by_server") {
-          outcome = "confirmed";
-        } else if (result.status === "paid") {
-          const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = result.response;
-          const confirmed = await confirmPayment(razorpay_order_id, razorpay_payment_id, razorpay_signature);
-          outcome = confirmed.ok ? "confirmed" : "processing";
-        } else if (result.status === "failed") {
-          outcome = "payment_failed";
-          await reportCheckoutProblem(bookingId, "payment_failed", result.reason).catch(() => {});
-        } else {
-          await reportCheckoutProblem(bookingId, "payment_cancelled").catch(() => {});
+        const result = await openRazorpayCheckout({
+          orderId: res.orderId,
+          key: "",
+          amountPaise: 0,
+          currency: "INR",
+          name: "BookAmigo",
+          description: `Booking #${bookingId.slice(-8).toUpperCase()}`,
+        });
+        if (result.status === "UNAVAILABLE") {
+          setError(result.message);
+          await reportCheckoutProblem(bookingId, result.message).catch(() => {});
+          return router.refresh();
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : "Payment could not be started.";
         setError(message);
-        await reportCheckoutProblem(bookingId, "payment_error", message).catch(() => {});
+        await reportCheckoutProblem(bookingId, message).catch(() => {});
         return router.refresh();
       }
       router.replace(`/customer/bookings/${bookingId}?result=${outcome}`);

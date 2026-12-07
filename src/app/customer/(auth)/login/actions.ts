@@ -26,7 +26,7 @@ export async function emailAuth(
     const user = await db.user.create({
       data: { email, passwordHash, role: 'CUSTOMER' },
     });
-    const token = await signSessionToken({ sub: user.id, role: 'CUSTOMER' });
+    const token = await signSessionToken({ sub: user.id, userId: user.id, role: 'CUSTOMER' });
     const jar = await cookies();
     jar.set('ba_session', token, {
       httpOnly: true,
@@ -45,7 +45,7 @@ export async function emailAuth(
   if (!valid) {
     return { error: 'Invalid email or password.' };
   }
-  const token = await signSessionToken({ sub: user.id, role: user.role });
+  const token = await signSessionToken({ sub: user.id, userId: user.id, role: user.role });
   const jar = await cookies();
   jar.set('ba_session', token, {
     httpOnly: true,
@@ -54,4 +54,20 @@ export async function emailAuth(
     path: '/',
   });
   redirect('/customer/home');
+}
+
+export async function startCustomerPhoneLogin(): Promise<{ ok: false; error: string }> {
+  return { ok: false, error: 'Phone OTP authentication is disabled. Use email/password login.' };
+}
+
+export async function finishCustomerPhoneLogin(): Promise<{ ok: false; error: string }> {
+  return { ok: false, error: 'Phone OTP authentication is disabled.' };
+}
+
+export async function requestCustomerOtp(): Promise<{ ok: false; error: string }> {
+  return { ok: false, error: 'OTP provider is not configured.' };
+}
+
+export async function verifyCustomerOtp(): Promise<{ ok: false; error: string }> {
+  return { ok: false, error: 'OTP verification is disabled.' };
 }

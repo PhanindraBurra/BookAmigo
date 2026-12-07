@@ -25,7 +25,7 @@ export default async function CustomerNotificationsPage() {
           <div
             key={n.id}
             className={`flex gap-3 rounded-xl border p-3 ${
-              n.readAt ? "border-slate-200 bg-white" : "border-teal-200 bg-teal-50"
+              n.isRead ? "border-slate-200 bg-white" : "border-teal-200 bg-teal-50"
             }`}
           >
             <Bell className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" />

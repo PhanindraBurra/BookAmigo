@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import type { PayoutDetails } from "@/lib/payouts";
+export type PayoutDetails = { upiId?: string | null; bankAccount?: string | null; bankIfsc?: string | null; bankName?: string | null };
 import { updatePayoutDetails } from "./actions";
 
 const INPUT = "rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-500";
@@ -13,7 +13,10 @@ export function PayoutDetailsForm({ initial }: { initial: PayoutDetails }) {
   function submit(formData: FormData) {
     setMessage(null);
     startTransition(async () => {
-      const res = await updatePayoutDetails(formData);
+      const res = await updatePayoutDetails(
+        String(formData.get("upiId") ?? formData.get("bankAccount") ?? ""),
+        String(formData.get("bankIfsc") ?? "")
+      );
       setMessage(res.ok ? { ok: true, text: "Saved." } : { ok: false, text: res.error });
     });
   }
@@ -23,11 +26,11 @@ export function PayoutDetailsForm({ initial }: { initial: PayoutDetails }) {
       <p className="text-sm text-slate-500">
         Your earnings from online bookings are sent here. Add a UPI ID, a bank account, or both (UPI is used first).
       </p>
-      <input name="upiId" defaultValue={initial.payoutUpiId ?? ""} placeholder="UPI ID (e.g. name@okaxis)" className={INPUT} />
+      <input name="upiId" defaultValue={initial.upiId ?? ""} placeholder="UPI ID (e.g. name@okaxis)" className={INPUT} />
       <p className="text-xs font-medium uppercase text-slate-400">Bank account</p>
       <input
         name="accountName"
-        defaultValue={initial.payoutAccountName ?? ""}
+        defaultValue={initial.bankName ?? ""}
         placeholder="Account holder name"
         className={INPUT}
       />
@@ -35,21 +38,21 @@ export function PayoutDetailsForm({ initial }: { initial: PayoutDetails }) {
         <input
           name="accountNumber"
           inputMode="numeric"
-          defaultValue={initial.payoutAccountNumber ?? ""}
+          defaultValue={initial.bankAccount ?? ""}
           placeholder="Account number"
           className={INPUT}
         />
         <input
           name="confirmAccountNumber"
           inputMode="numeric"
-          defaultValue={initial.payoutAccountNumber ?? ""}
+          defaultValue={initial.bankAccount ?? ""}
           placeholder="Re-enter account number"
           className={INPUT}
         />
       </div>
       <input
         name="ifsc"
-        defaultValue={initial.payoutIfsc ?? ""}
+        defaultValue={initial.bankIfsc ?? ""}
         placeholder="IFSC code (e.g. SBIN0001234)"
         className={`${INPUT} uppercase`}
       />

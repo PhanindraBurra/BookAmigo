@@ -5,6 +5,7 @@ export interface CustomerLocation {
   locality?: string;
   lat: number;
   lng: number;
+  current?: { lat: number; lng: number; label?: string } | null;
 }
 
 export function validateCustomerLocation(loc: CustomerLocation): CustomerLocation {

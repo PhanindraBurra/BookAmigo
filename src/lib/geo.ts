@@ -66,12 +66,21 @@ export function formatKm(km: number): string {
   return `${km.toFixed(1)} km`;
 }
 
-export function agentCoverage(
+export function agentCoverage<T extends Record<string, unknown>>(
   agentBase: Coordinates | null | undefined,
   radiusKm: number,
-  target: Coordinates | null | undefined
-): { withinCoverage: boolean; distanceKm: number | null } {
-  if (!agentBase || !target) return { withinCoverage: false, distanceKm: null };
+  target: Coordinates | null | undefined,
+  extra?: T
+): (T & { withinCoverage: boolean; distanceKm: number | null }) {
+  if (!agentBase || !target) {
+    return { ...(extra ?? ({} as T)), withinCoverage: false, distanceKm: null };
+  }
   const dist = haversineDistanceKm(agentBase, target);
-  return { withinCoverage: dist <= radiusKm, distanceKm: dist };
+  return { ...(extra ?? ({} as T)), withinCoverage: dist <= radiusKm, distanceKm: dist };
+}
+
+export function isLiveLocationFresh(updatedAt: Date | string | null | undefined, maxAgeMs = 5 * 60_000): boolean {
+  if (!updatedAt) return false;
+  const ts = typeof updatedAt === 'string' ? new Date(updatedAt).getTime() : updatedAt.getTime();
+  return Number.isFinite(ts) && Date.now() - ts <= maxAgeMs;
 }

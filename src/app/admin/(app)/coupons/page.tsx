@@ -5,6 +5,8 @@ import { toggleCouponActive } from "./actions";
 import { CouponForm } from "./CouponForm";
 import { CouponRow } from "./CouponRow";
 
+export const dynamic = "force-dynamic";
+
 export default async function AdminCouponsPage() {
   const coupons = await db.coupon.findMany({
     orderBy: { validFrom: "desc" },
@@ -47,8 +49,8 @@ export default async function AdminCouponsPage() {
                   usageLimit: c.usageLimit,
                   perCustomerLimit: c.perCustomerLimit,
                   firstBookingOnly: c.firstBookingOnly,
-                  validFrom: format(c.validFrom, "yyyy-MM-dd"),
-                  validTo: format(c.validTo, "yyyy-MM-dd"),
+                  validFrom: c.validFrom ? format(c.validFrom, "yyyy-MM-dd") : "",
+                  validTo: c.validTo ? format(c.validTo, "yyyy-MM-dd") : "",
                 }}
                 cells={
                   <>
@@ -60,7 +62,7 @@ export default async function AdminCouponsPage() {
                       {c.usageLimit ? ` / ${c.usageLimit}` : ""}
                     </td>
                     <td className="px-4 py-2.5 text-slate-500">
-                      {format(c.validFrom, "d MMM yyyy")} &ndash; {format(c.validTo, "d MMM yyyy")}
+                      {c.validFrom ? format(c.validFrom, "d MMM yyyy") : "—"} &ndash; {c.validTo ? format(c.validTo, "d MMM yyyy") : "—"}
                     </td>
                     <td className="px-4 py-2.5">
                       <span

@@ -3,6 +3,10 @@ import { assertActiveSession, assertOwnershipOrAdmin, assertRole, type SessionPa
 
 export type BookingLifecycleStatus =
   | 'PENDING'
+  | 'PENDING_PAYMENT'
+  | 'AWAITING_AGENT'
+  | 'ACCEPTED'
+  | 'REJECTED'
   | 'CONFIRMED'
   | 'ASSIGNED'
   | 'IN_PROGRESS'
@@ -11,8 +15,12 @@ export type BookingLifecycleStatus =
   | 'DISPUTED';
 
 const ALLOWED_TRANSITIONS: Record<BookingLifecycleStatus, BookingLifecycleStatus[]> = {
-  PENDING: ['CONFIRMED', 'CANCELLED'],
-  CONFIRMED: ['ASSIGNED', 'CANCELLED'],
+  PENDING: ['PENDING_PAYMENT', 'AWAITING_AGENT', 'CONFIRMED', 'CANCELLED'],
+  PENDING_PAYMENT: ['AWAITING_AGENT', 'CONFIRMED', 'CANCELLED'],
+  AWAITING_AGENT: ['ACCEPTED', 'REJECTED', 'ASSIGNED', 'CANCELLED'],
+  ACCEPTED: ['IN_PROGRESS', 'CANCELLED'],
+  REJECTED: ['AWAITING_AGENT', 'CANCELLED'],
+  CONFIRMED: ['ASSIGNED', 'AWAITING_AGENT', 'CANCELLED'],
   ASSIGNED: ['IN_PROGRESS', 'CANCELLED'],
   IN_PROGRESS: ['COMPLETED', 'DISPUTED'],
   COMPLETED: ['DISPUTED'],

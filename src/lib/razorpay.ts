@@ -67,3 +67,25 @@ export function validatePaymentOrderAmount(paise: number, currency = 'INR'): num
   }
   return valid;
 }
+
+export function onlinePaymentAvailable(): boolean {
+  return Boolean(process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+}
+
+export interface PaymentSummaryRecord {
+  id: string;
+  status: string;
+  amount: number;
+  createdAt?: Date;
+}
+
+export function selectVerifiedOrLatestPayment<T extends PaymentSummaryRecord>(
+  payments: T[] | null | undefined
+): T | null {
+  if (!payments || payments.length === 0) return null;
+  const paid = payments.find((p) => p.status === 'PAID');
+  if (paid) return paid;
+  return [...payments].sort(
+    (a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0)
+  )[0];
+}

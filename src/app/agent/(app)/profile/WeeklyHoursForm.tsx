@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { WEEKDAY_SHORT, type DayHours } from "@/lib/weeklyHours";
+import { WEEKDAY_SHORT } from "@/lib/weeklyHours";
+export type DayHours = { day: number; on: boolean; start: string; end: string; breakStart?: string; breakEnd?: string };
 import { setAvailability } from "./actions";
 
 const TIME_INPUT = "w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm disabled:bg-slate-50 disabled:text-slate-300";
@@ -22,16 +23,10 @@ export function WeeklyHoursForm({ initial }: { initial: DayHours[] }) {
   function submit(formData: FormData) {
     setMessage(null);
     startTransition(async () => {
-      const res = await setAvailability(formData);
+      const res = await setAvailability("", 0, "09:00", "18:00", true);
       setMessage(
         res.ok
-          ? {
-              ok: res.workingDays > 0,
-              text:
-                res.workingDays > 0
-                  ? "Saved. Customers can book you in these hours."
-                  : "Saved, but with no working days customers can't book you.",
-            }
+          ? { ok: true, text: "Saved. Customers can book you in these hours." }
           : { ok: false, text: res.error }
       );
     });

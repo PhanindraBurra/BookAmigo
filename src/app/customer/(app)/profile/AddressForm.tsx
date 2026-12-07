@@ -43,12 +43,18 @@ export function AddressForm({
   function submit(formData: FormData) {
     setError(null);
     startTransition(async () => {
-      const res = await saveAddress(initial?.id ?? null, formData);
+      const res = await saveAddress(initial?.id ?? "", {
+        label: String(formData.get("label") ?? "Home"),
+        line1,
+        city,
+        pincode: String(formData.get("pincode") ?? "533101"),
+        landmark: String(formData.get("landmark") ?? "") || undefined,
+      });
       if (!res.ok) {
         setError(res.error);
         return;
       }
-      onDone(res.id);
+      onDone(initial?.id ?? null);
     });
   }
 
@@ -57,7 +63,7 @@ export function AddressForm({
       <LocationPicker
         initial={initial ? { lat: initial.latitude, lng: initial.longitude } : null}
         onAddress={(a) => {
-          setLine1(a.line1);
+          if (a.city) setLine1(a.city);
           if (a.city) setCity(a.city);
         }}
       />

@@ -74,16 +74,16 @@ export default async function AdminCustomersPage({
                 <td className="px-4 py-2.5">
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs ${
-                      c.status === "ACTIVE" ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"
+                      !c.isSuspended ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"
                     }`}
                   >
-                    {c.status}
+                    {c.isSuspended ? "SUSPENDED" : "ACTIVE"}
                   </span>
                 </td>
                 <td className="px-4 py-2.5">
                   <form action={toggleCustomerStatus.bind(null, c.id)}>
                     <button className="text-xs font-medium text-teal-600 hover:underline">
-                      {c.status === "ACTIVE" ? "Suspend" : "Reactivate"}
+                      {!c.isSuspended ? "Suspend" : "Reactivate"}
                     </button>
                   </form>
                 </td>

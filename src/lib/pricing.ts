@@ -1,14 +1,25 @@
 import { assertValidPaise } from './money';
-import { assertRole, type SessionPayload } from './auth';
 
 export interface ServicePriceInput {
   basePricePaise: number;
-  adminSession: SessionPayload;
 }
 
-export function validateServiceBasePrice({ basePricePaise, adminSession }: ServicePriceInput): number {
-  assertRole(adminSession, ['ADMIN']);
+export function validateServiceBasePrice({ basePricePaise }: ServicePriceInput): number {
   return assertValidPaise(basePricePaise, false);
+}
+
+export const CANCELLABLE_STATUSES = ['PENDING', 'CONFIRMED', 'ASSIGNED'] as const;
+
+export function amountPaidOnline(payments: Array<{ status: string; amount: number }>): number {
+  let total = 0;
+  for (const p of payments) {
+    if (p.status === 'PAID') total += p.amount;
+  }
+  return total;
+}
+
+export function computeCancellationFee(_totalPaise: number, _hoursBefore: number): number {
+  return 0; // Unconfigured policy; returns 0 until owner approves cancellation fee tiers
 }
 
 export const PLATFORM_FEE_RATE = 0;

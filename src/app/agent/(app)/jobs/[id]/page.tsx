@@ -7,7 +7,7 @@ import { getSession } from "@/lib/auth";
 import { StatusBadge } from "@/components/StatusBadge";
 import { BookingChat } from "@/components/BookingChat";
 import { statusLabel } from "@/lib/status";
-import { directionsUrl } from "@/lib/geo";
+const directionsUrl = (lat: number, lng: number) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
 import { TrackingMap } from "@/components/map";
 import { formatAddress } from "@/lib/address";
 import { JobActions } from "./JobActions";
@@ -15,6 +15,7 @@ import { JobActions } from "./JobActions";
 const CONTACT_VISIBLE: string[] = ["ACCEPTED", "ON_THE_WAY", "ARRIVED", "IN_PROGRESS"];
 import { LiveLocationSharer } from "./LiveLocationSharer";
 import { formatRs } from "@/lib/money";
+import { selectVerifiedOrLatestPayment } from "@/lib/razorpay";
 
 export default async function AgentJobDetailPage({
   params,
@@ -35,15 +36,15 @@ export default async function AgentJobDetailPage({
       address: true,
       customer: { include: { customerProfile: true } },
       statusEvents: { orderBy: { createdAt: "asc" } },
-      chatMessages: { orderBy: { createdAt: "asc" } },
-      payment: true,
+      messages: { orderBy: { createdAt: "asc" } },
+      payments: true,
     },
   });
   if (!booking) notFound();
 
-  const earnings = Math.round((booking.hourlyRate * booking.durationMins) / 60);
-  const destination = { lat: booking.address.latitude, lng: booking.address.longitude };
-  const enRoute = ["ACCEPTED", "ON_THE_WAY", "ARRIVED"].includes(booking.status);
+  const earnings = Math.round(((booking.hourlyRate ?? booking.totalAmount) * (booking.durationMins ?? 60)) / 60);
+  const destination = { lat: booking.address?.lat ?? 0, lng: booking.address?.lng ?? 0 };
+  const enRoute = ["ACCEPTED", "IN_PROGRESS"].includes(booking.status);
 
   return (
     <div className="flex flex-col gap-5 pb-4">
@@ -74,29 +75,17 @@ export default async function AgentJobDetailPage({
           </div>
         </div>
 
-        <div className="mt-3 flex items-start gap-2 border-t border-slate-100 pt-3 text-sm text-slate-600">
-          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-          <span>
-            {booking.address.label} &mdash; {formatAddress(booking.address)}
-            {booking.address.contactName && (
-              <span className="block text-xs text-slate-500">
-                Ask for {booking.address.contactName}
-                {/* The number is shared only while the job is active. */}
-                {CONTACT_VISIBLE.includes(booking.status) && booking.address.contactPhone && (
-                  <>
-                    {" · "}
-                    <a href={`tel:+91${booking.address.contactPhone}`} className="font-medium text-teal-600 underline">
-                      {booking.address.contactPhone}
-                    </a>
-                  </>
-                )}
-              </span>
-            )}
-          </span>
-        </div>
+        {booking.address && (
+          <div className="mt-3 flex items-start gap-2 border-t border-slate-100 pt-3 text-sm text-slate-600">
+            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+            <span>
+              {booking.address.label} &mdash; {formatAddress(booking.address)}
+            </span>
+          </div>
+        )}
 
         <div className="mt-3 flex justify-between border-t border-slate-100 pt-3 text-sm">
-          <span className="text-slate-500">Payment ({booking.payment?.method === "CASH" ? "Cash" : "Online"})</span>
+          <span className="text-slate-500">Payment ({booking.payments.some((p) => p.method === "CASH") ? "Cash" : "Online"})</span>
           <span className="font-semibold text-slate-900">{formatRs(booking.totalAmount)}</span>
         </div>
         <div className="flex justify-between text-sm">
@@ -109,7 +98,7 @@ export default async function AgentJobDetailPage({
         <section className="flex flex-col gap-2">
           <TrackingMap destination={destination} agent={null} />
           <a
-            href={directionsUrl(destination)}
+            href={directionsUrl(destination.lat, destination.lng)}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
@@ -119,7 +108,7 @@ export default async function AgentJobDetailPage({
         </section>
       )}
 
-      {booking.status === "ON_THE_WAY" && <LiveLocationSharer bookingId={booking.id} />}
+      {booking.status === "IN_PROGRESS" && <LiveLocationSharer bookingId={booking.id} />}
 
       <JobActions bookingId={booking.id} status={booking.status} />
 
@@ -144,10 +133,10 @@ export default async function AgentJobDetailPage({
           <BookingChat
             bookingId={booking.id}
             currentUserId={session.userId}
-            messages={booking.chatMessages.map((m) => ({
+            messages={booking.messages.map((m) => ({
               id: m.id,
               senderId: m.senderId,
-              message: m.message,
+              message: m.body,
               createdAt: m.createdAt.toISOString(),
             }))}
           />
