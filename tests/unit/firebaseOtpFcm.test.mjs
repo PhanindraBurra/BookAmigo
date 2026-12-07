@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   FirebaseProviderUnavailableError,
   isFirebaseAdminConfigured,
@@ -35,4 +36,13 @@ test('Firebase Admin reports unconfigured and fails closed when env vars are abs
     if (prevEmail !== undefined) process.env.FIREBASE_ADMIN_CLIENT_EMAIL = prevEmail;
     if (prevKey !== undefined) process.env.FIREBASE_ADMIN_PRIVATE_KEY = prevKey;
   }
+});
+
+test('OTP route enforces atomic PostgreSQL rate limiting, Admin block, and account-takeover conflict guard', () => {
+  const otpRoute = fs.readFileSync('src/app/api/v1/auth/otp/route.ts', 'utf8');
+  assert.match(otpRoute, /INSERT INTO "OtpRateLimit"/);
+  assert.match(otpRoute, /ON CONFLICT \("key"\) DO UPDATE/);
+  assert.match(otpRoute, /user\.role === 'ADMIN'/);
+  assert.match(otpRoute, /user\.firebaseUid && user\.firebaseUid !== uid/);
+  assert.match(otpRoute, /'CONFLICT'/);
 });

@@ -1,16 +1,174 @@
 package com.bookamigo.android
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.bookamigo.shared.platform.AndroidFirebaseBridge
+import com.bookamigo.shared.platform.FirebaseAuthAdapter
+import com.bookamigo.shared.platform.FirebasePhoneAuthResult
+import com.bookamigo.shared.platform.PushNotificationAdapter
 import com.bookamigo.shared.platform.platformName
 import com.bookamigo.shared.ui.BookAmigoApp
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseException
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.PhoneAuthCredential
+import com.google.firebase.auth.PhoneAuthOptions
+import com.google.firebase.auth.PhoneAuthProvider
+import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 
 class MainActivity : ComponentActivity() {
+    private var permissionDeferred: CompletableDeferred<Boolean>? = null
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            permissionDeferred?.complete(granted)
+            permissionDeferred = null
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        FirebaseApp.initializeApp(this)
+        wireFirebaseAdapters()
         setContent {
             BookAmigoApp(platform = platformName())
+        }
+    }
+
+    private fun wireFirebaseAdapters() {
+        val isReady = FirebaseApp.getApps(this).isNotEmpty()
+        val auth = if (isReady) FirebaseAuth.getInstance() else null
+
+        AndroidFirebaseBridge.authAdapter = object : FirebaseAuthAdapter {
+            override fun isConfigured(): Boolean = auth != null
+
+            override suspend fun sendOtp(phoneNumber: String): FirebasePhoneAuthResult {
+                val firebaseAuth = auth
+                    ?: return FirebasePhoneAuthResult.Unavailable("FirebaseApp not initialized.")
+                return suspendCancellableCoroutine { cont ->
+                    val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
+                        override fun onVerificationCompleted(credential: PhoneAuthCredential) {
+                            firebaseAuth.signInWithCredential(credential)
+                                .addOnSuccessListener { result ->
+                                    result.user?.getIdToken(false)
+                                        ?.addOnSuccessListener { tokenRes ->
+                                            val token = tokenRes.token
+                                            if (cont.isActive) {
+                                                if (token != null) {
+                                                    cont.resume(FirebasePhoneAuthResult.Verified(token))
+                                                } else {
+                                                    cont.resume(FirebasePhoneAuthResult.Error("Missing ID token."))
+                                                }
+                                            }
+                                        }
+                                        ?.addOnFailureListener { e ->
+                                            if (cont.isActive) {
+                                                cont.resume(FirebasePhoneAuthResult.Error(e.message ?: "Token error"))
+                                            }
+                                        }
+                                }
+                                .addOnFailureListener { e ->
+                                    if (cont.isActive) {
+                                        cont.resume(FirebasePhoneAuthResult.Error(e.message ?: "Sign-in failed"))
+                                    }
+                                }
+                        }
+
+                        override fun onVerificationFailed(e: FirebaseException) {
+                            if (cont.isActive) {
+                                cont.resume(FirebasePhoneAuthResult.Error(e.message ?: "OTP send failed"))
+                            }
+                        }
+
+                        override fun onCodeSent(
+                            verificationId: String,
+                            token: PhoneAuthProvider.ForceResendingToken,
+                        ) {
+                            if (cont.isActive) {
+                                cont.resume(FirebasePhoneAuthResult.CodeSent(verificationId))
+                            }
+                        }
+                    }
+
+                    val options = PhoneAuthOptions.newBuilder(firebaseAuth)
+                        .setPhoneNumber(phoneNumber)
+                        .setTimeout(60L, TimeUnit.SECONDS)
+                        .setActivity(this@MainActivity)
+                        .setCallbacks(callbacks)
+                        .build()
+                    PhoneAuthProvider.verifyPhoneNumber(options)
+                }
+            }
+
+            override suspend fun verifyOtp(
+                verificationId: String,
+                code: String,
+            ): FirebasePhoneAuthResult {
+                val firebaseAuth = auth
+                    ?: return FirebasePhoneAuthResult.Unavailable("FirebaseApp not initialized.")
+                val credential = PhoneAuthProvider.getCredential(verificationId, code)
+                return suspendCancellableCoroutine { cont ->
+                    firebaseAuth.signInWithCredential(credential)
+                        .addOnSuccessListener { result ->
+                            result.user?.getIdToken(false)
+                                ?.addOnSuccessListener { tokenRes ->
+                                    val token = tokenRes.token
+                                    if (cont.isActive) {
+                                        if (token != null) {
+                                            cont.resume(FirebasePhoneAuthResult.Verified(token))
+                                        } else {
+                                            cont.resume(FirebasePhoneAuthResult.Error("Missing ID token."))
+                                        }
+                                    }
+                                }
+                                ?.addOnFailureListener { e ->
+                                    if (cont.isActive) {
+                                        cont.resume(FirebasePhoneAuthResult.Error(e.message ?: "Token error"))
+                                    }
+                                }
+                        }
+                        .addOnFailureListener { e ->
+                            if (cont.isActive) {
+                                cont.resume(FirebasePhoneAuthResult.Error(e.message ?: "Invalid OTP"))
+                            }
+                        }
+                }
+            }
+        }
+
+        AndroidFirebaseBridge.pushAdapter = object : PushNotificationAdapter {
+            override fun isConfigured(): Boolean = isReady
+
+            override suspend fun requestPermission(): Boolean {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+                val granted = ContextCompat.checkSelfPermission(
+                    this@MainActivity,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (granted) return true
+                val deferred = CompletableDeferred<Boolean>()
+                permissionDeferred = deferred
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return deferred.await()
+            }
+
+            override suspend fun getFcmToken(): String? {
+                if (!isReady) return null
+                return suspendCancellableCoroutine { cont ->
+                    FirebaseMessaging.getInstance().token
+                        .addOnSuccessListener { token -> if (cont.isActive) cont.resume(token) }
+                        .addOnFailureListener { if (cont.isActive) cont.resume(null) }
+                }
+            }
         }
     }
 }
