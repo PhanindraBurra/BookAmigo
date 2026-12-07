@@ -19,7 +19,8 @@ export async function broadcastBookingEvent(params: {
   payload: Record<string, unknown>;
 }): Promise<{ ok: boolean; reason?: 'PROVIDER_UNAVAILABLE' | 'SEND_FAILED' }> {
   const baseUrl = getPublicEnv().NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = getServerEnv().SUPABASE_SERVICE_ROLE_KEY;
+  const srv = getServerEnv();
+  const serviceKey = srv.SUPABASE_SECRET_KEY || srv.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!baseUrl || !serviceKey) {
     return { ok: false, reason: 'PROVIDER_UNAVAILABLE' };

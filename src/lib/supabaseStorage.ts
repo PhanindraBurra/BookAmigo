@@ -18,10 +18,14 @@ export class StorageProviderUnavailableError extends Error {
   }
 }
 
+function getSupabaseSecretKey(): string | null {
+  const srv = getServerEnv();
+  return srv.SUPABASE_SECRET_KEY || srv.SUPABASE_SERVICE_ROLE_KEY || null;
+}
+
 export function isSupabaseStorageConfigured(): boolean {
   const pub = getPublicEnv();
-  const srv = getServerEnv();
-  return Boolean(pub.NEXT_PUBLIC_SUPABASE_URL && srv.SUPABASE_SERVICE_ROLE_KEY);
+  return Boolean(pub.NEXT_PUBLIC_SUPABASE_URL && getSupabaseSecretKey());
 }
 
 export function validateUploadInput(params: {
@@ -52,7 +56,7 @@ export async function createSignedUploadUrl(params: {
     throw new StorageProviderUnavailableError();
   }
   const baseUrl = getPublicEnv().NEXT_PUBLIC_SUPABASE_URL!;
-  const serviceKey = getServerEnv().SUPABASE_SERVICE_ROLE_KEY!;
+  const serviceKey = getSupabaseSecretKey()!;
 
   const res = await fetch(
     `${baseUrl}/storage/v1/object/upload/sign/${params.bucket}/${params.objectPath}`,
@@ -78,6 +82,47 @@ export async function createSignedUploadUrl(params: {
 
   return {
     signedUrl: `${baseUrl}/storage/v1${json.url}`,
+    path: params.objectPath,
+  };
+}
+
+/**
+ * Creates a short-lived signed download URL for private verification documents.
+ */
+export async function createSignedDownloadUrl(params: {
+  bucket: StorageBucket;
+  objectPath: string;
+}): Promise<{ signedUrl: string; path: string }> {
+  if (!isSupabaseStorageConfigured()) {
+    throw new StorageProviderUnavailableError();
+  }
+  const baseUrl = getPublicEnv().NEXT_PUBLIC_SUPABASE_URL!;
+  const serviceKey = getSupabaseSecretKey()!;
+
+  const res = await fetch(
+    `${baseUrl}/storage/v1/object/sign/${params.bucket}/${params.objectPath}`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${serviceKey}`,
+        apikey: serviceKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ expiresIn: 120 }),
+    }
+  );
+
+  if (!res.ok) {
+    throw new Error(`Supabase Storage signed download failed (${res.status}).`);
+  }
+
+  const json = (await res.json()) as { signedURL?: string };
+  if (!json.signedURL) {
+    throw new Error('Supabase Storage response missing signedURL.');
+  }
+
+  return {
+    signedUrl: `${baseUrl}/storage/v1${json.signedURL}`,
     path: params.objectPath,
   };
 }
