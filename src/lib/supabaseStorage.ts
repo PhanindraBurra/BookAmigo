@@ -8,8 +8,9 @@ export const ALLOWED_MEDIA_MIME_TYPES = new Set([
 ]);
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
+export const MAX_SERVICE_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
 
-export type StorageBucket = 'public-media' | 'verification-docs';
+export type StorageBucket = 'verification-docs' | 'profile-photos' | 'service-images';
 
 export class StorageProviderUnavailableError extends Error {
   constructor(message = 'Supabase Storage is not configured.') {
@@ -36,11 +37,15 @@ export function validateUploadInput(params: {
   if (!ALLOWED_MEDIA_MIME_TYPES.has(params.mimeType)) {
     return { ok: false, error: 'Unsupported file type.' };
   }
-  if (params.bucket === 'public-media' && params.mimeType === 'application/pdf') {
+  if (params.bucket !== 'verification-docs' && params.mimeType === 'application/pdf') {
     return { ok: false, error: 'PDF files are only allowed in private verification-docs.' };
   }
-  if (params.sizeBytes <= 0 || params.sizeBytes > MAX_UPLOAD_BYTES) {
-    return { ok: false, error: 'File size must be between 1 byte and 5 MB.' };
+  const maxBytes = params.bucket === 'service-images' ? MAX_SERVICE_IMAGE_BYTES : MAX_UPLOAD_BYTES;
+  if (params.sizeBytes <= 0 || params.sizeBytes > maxBytes) {
+    return {
+      ok: false,
+      error: `File size must be between 1 byte and ${maxBytes / (1024 * 1024)} MB.`,
+    };
   }
   return { ok: true };
 }

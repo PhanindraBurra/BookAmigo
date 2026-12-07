@@ -9,11 +9,10 @@ import {
 } from '@/lib/supabaseStorage';
 
 const signedUrlSchema = z.object({
-  bucket: z.enum(['public-media', 'verification-docs']),
+  bucket: z.enum(['verification-docs', 'profile-photos', 'service-images']),
   fileName: z.string().min(1).max(128).regex(/^[a-zA-Z0-9._-]+$/),
   mimeType: z.string().min(3).max(64),
   sizeBytes: z.number().int().positive(),
-  prefix: z.enum(['avatars', 'service-images', 'verification']).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -23,7 +22,7 @@ export async function POST(req: NextRequest) {
   const body = await parseJsonBody(req, signedUrlSchema);
   if (!body.ok) return body.response;
 
-  const { bucket, fileName, mimeType, sizeBytes, prefix } = body.data;
+  const { bucket, fileName, mimeType, sizeBytes } = body.data;
 
   if (bucket === 'verification-docs' && auth.session.role !== 'AGENT') {
     return apiError(
@@ -33,7 +32,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  if (prefix === 'service-images' && auth.session.role !== 'ADMIN') {
+  if (bucket === 'service-images' && auth.session.role !== 'ADMIN') {
     return apiError(
       'FORBIDDEN',
       'Only administrators can upload service catalog images.',
@@ -46,7 +45,7 @@ export async function POST(req: NextRequest) {
     return apiError('VALIDATION_ERROR', validation.error, 400);
   }
 
-  const folder = prefix === 'service-images' ? 'service-images' : auth.session.userId;
+  const folder = bucket === 'service-images' ? 'catalog' : auth.session.userId;
   const objectPath = `${folder}/${Date.now()}-${fileName}`;
 
   try {
@@ -68,7 +67,9 @@ export async function GET(req: NextRequest) {
   const objectPath = req.nextUrl.searchParams.get('path');
 
   if (
-    (bucket !== 'verification-docs' && bucket !== 'public-media') ||
+    (bucket !== 'verification-docs' &&
+      bucket !== 'profile-photos' &&
+      bucket !== 'service-images') ||
     !objectPath ||
     objectPath.includes('..')
   ) {
@@ -76,10 +77,14 @@ export async function GET(req: NextRequest) {
   }
 
   const isOwner = objectPath.startsWith(`${auth.session.userId}/`);
-  if (bucket === 'verification-docs' && !isOwner && auth.session.role !== 'ADMIN') {
+  if (
+    (bucket === 'verification-docs' || bucket === 'profile-photos') &&
+    !isOwner &&
+    auth.session.role !== 'ADMIN'
+  ) {
     return apiError(
       'FORBIDDEN',
-      'You do not have permission to access this verification document.',
+      'You do not have permission to access this private file.',
       403
     );
   }

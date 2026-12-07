@@ -57,8 +57,10 @@ import {
 } from '../../src/lib/supabaseRealtime.ts';
 
 test('Supabase Storage validates mime types, sizes, and fails closed when unconfigured', () => {
-  assert.equal(validateUploadInput({ bucket: 'public-media', mimeType: 'image/jpeg', sizeBytes: 1024 }).ok, true);
-  assert.equal(validateUploadInput({ bucket: 'public-media', mimeType: 'application/pdf', sizeBytes: 1024 }).ok, false);
+  assert.equal(validateUploadInput({ bucket: 'profile-photos', mimeType: 'image/jpeg', sizeBytes: 1024 }).ok, true);
+  assert.equal(validateUploadInput({ bucket: 'profile-photos', mimeType: 'application/pdf', sizeBytes: 1024 }).ok, false);
+  assert.equal(validateUploadInput({ bucket: 'service-images', mimeType: 'image/webp', sizeBytes: 3 * 1024 * 1024 }).ok, false);
+  assert.equal(validateUploadInput({ bucket: 'service-images', mimeType: 'image/webp', sizeBytes: 1024 * 1024 }).ok, true);
   assert.equal(validateUploadInput({ bucket: 'verification-docs', mimeType: 'application/pdf', sizeBytes: 1024 }).ok, true);
   assert.equal(validateUploadInput({ bucket: 'verification-docs', mimeType: 'image/png', sizeBytes: 10 * 1024 * 1024 }).ok, false);
   assert.equal(typeof isSupabaseStorageConfigured(), 'boolean');
