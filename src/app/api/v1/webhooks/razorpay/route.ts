@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { apiError, apiOk } from '@/lib/api/v1';
 import { db } from '@/lib/db';
-import { verifyWebhookSignature } from '@/lib/razorpay';
+import { verifyRazorpayWebhookSignature } from '@/lib/razorpay';
 
 export async function POST(req: NextRequest) {
   const signature = req.headers.get('x-razorpay-signature');
@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
 
   let isValid = false;
   try {
-    isValid = verifyWebhookSignature(rawBody, signature);
+    isValid = verifyRazorpayWebhookSignature({ rawBody, signature });
   } catch {
     return apiError(
       'PROVIDER_UNAVAILABLE',
@@ -51,15 +51,15 @@ export async function POST(req: NextRequest) {
   }
 
   const existing = await db.payment.findFirst({
-    where: { razorpayOrderId: orderId },
+    where: { providerOrderId: orderId },
   });
 
   if (!existing) {
     return apiOk({ ignored: true });
   }
 
-  // Idempotent update: do not re-process already captured payments.
-  if (existing.status === 'CAPTURED' && event.event === 'payment.captured') {
+  // Idempotent update: do not re-process already paid payments.
+  if (existing.status === 'PAID' && event.event === 'payment.captured') {
     return apiOk({ idempotent: true, paymentId: existing.id });
   }
 
@@ -67,8 +67,8 @@ export async function POST(req: NextRequest) {
     await db.payment.update({
       where: { id: existing.id },
       data: {
-        status: 'CAPTURED',
-        razorpayPaymentId: paymentId,
+        status: 'PAID',
+        providerPaymentId: paymentId,
       },
     });
   } else if (event.event === 'payment.failed') {
@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
       where: { id: existing.id },
       data: {
         status: 'FAILED',
-        razorpayPaymentId: paymentId,
+        providerPaymentId: paymentId,
       },
     });
   }
