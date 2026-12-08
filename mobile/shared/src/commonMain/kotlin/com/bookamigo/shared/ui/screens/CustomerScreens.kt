@@ -141,6 +141,34 @@ fun CustomerBookScreen(
                 }
             }
         }
+        var selectedDate by remember { mutableStateOf("2026-12-10") }
+        var selectedSlotIso by remember { mutableStateOf("2026-12-10T04:30:00.000Z") }
+        var slotStatus by remember { mutableStateOf<String?>(null) }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BookAmigoTextField(
+                value = selectedDate,
+                onValueChange = { selectedDate = it },
+                label = "Date (YYYY-MM-DD)",
+                modifier = Modifier.weight(1f),
+            )
+            BookAmigoSecondaryButton(
+                text = "Check Slots",
+                onClick = {
+                    scope.launch {
+                        slotStatus = "Checking availability..."
+                        when (val res = apiClient.getAvailableSlots("default", service.id, selectedDate.trim())) {
+                            is ApiResult.Success -> slotStatus = "Availability loaded for ${selectedDate.trim()}"
+                            is ApiResult.Error -> slotStatus = res.message
+                        }
+                    }
+                },
+            )
+        }
+        slotStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         var couponCode by remember { mutableStateOf("") }
         var couponStatus by remember { mutableStateOf<String?>(null) }
         Row(
@@ -178,7 +206,7 @@ fun CustomerBookScreen(
                 scope.launch {
                     loading = true
                     error = null
-                    when (val res = apiClient.createBooking(service.id, addrId, "2026-12-08T10:00:00.000Z")) {
+                    when (val res = apiClient.createBooking(service.id, addrId, selectedSlotIso)) {
                         is ApiResult.Success -> onBookingCreated()
                         is ApiResult.Error -> error = "${res.code}: ${res.message}"
                     }
@@ -231,18 +259,27 @@ fun CustomerBookingsScreen(apiClient: BookAmigoApiClient) {
                     Text("Total: ₹${b.totalAmount / 100}")
                     if (b.status in listOf("PENDING_PAYMENT", "AWAITING_AGENT", "ACCEPTED")) {
                         var showReschedule by remember(b.id) { mutableStateOf(false) }
-                        var newSlot by remember(b.id) { mutableStateOf("2026-12-10T10:00:00.000Z") }
+                        var confirmCancel by remember(b.id) { mutableStateOf(false) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BookAmigoSecondaryButton(
                                 text = "Reschedule",
                                 onClick = { showReschedule = !showReschedule },
                             )
                             BookAmigoSecondaryButton(
-                                text = "Cancel Booking",
+                                text = if (confirmCancel) "Keep Booking" else "Cancel Booking",
+                                onClick = { confirmCancel = !confirmCancel },
+                            )
+                        }
+                        if (confirmCancel) {
+                            BookAmigoPrimaryButton(
+                                text = "Confirm Cancel",
                                 onClick = {
                                     scope.launch {
                                         when (val res = apiClient.cancelBooking(b.id)) {
-                                            is ApiResult.Success -> refresh()
+                                            is ApiResult.Success -> {
+                                                confirmCancel = false
+                                                refresh()
+                                            }
                                             is ApiResult.Error -> error = "${res.code}: ${res.message}"
                                         }
                                     }
