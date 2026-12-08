@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,6 +26,11 @@ import androidx.compose.ui.unit.dp
 import com.bookamigo.shared.platform.FirebaseAuthAdapter
 import com.bookamigo.shared.platform.FirebasePhoneAuthResult
 import com.bookamigo.shared.platform.createFirebaseAuthAdapter
+import com.bookamigo.shared.theme.BookAmigoColors
+import com.bookamigo.shared.ui.components.BookAmigoCard
+import com.bookamigo.shared.ui.components.BookAmigoPrimaryButton
+import com.bookamigo.shared.ui.components.BookAmigoSecondaryButton
+import com.bookamigo.shared.ui.components.BookAmigoTextField
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -53,25 +56,27 @@ fun PhoneOtpScreen(
         }
     }
 
-    Surface(modifier = Modifier.fillMaxSize()) {
+    Surface(modifier = Modifier.fillMaxSize(), color = BookAmigoColors.WarmBeigeBackground) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(24.dp),
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(
-                text = if (role == "AGENT") "Professional Mobile Sign-In" else "Mobile Number Sign-In",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Verify your mobile number with a one-time SMS code.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(20.dp))
+            BookAmigoCard {
+                Text(
+                    text = if (role == "AGENT") "Professional Mobile Sign-In" else "Mobile Number Sign-In",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = BookAmigoColors.NightNavy,
+                )
+                Text(
+                    text = "BookAmigo · Trusted Home Services",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BookAmigoColors.DeepNavy,
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
 
             if (!firebaseAuth.isConfigured()) {
                 Surface(

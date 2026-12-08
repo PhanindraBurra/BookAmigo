@@ -43,7 +43,7 @@ fun LoginScreen(
             color = BookAmigoColors.NightNavyPrimary,
         )
         Spacer(Modifier.height(4.dp))
-        Text("Trusted Home Services · $platform", style = MaterialTheme.typography.bodyMedium)
+        Text("Trusted Home Services", style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(24.dp))
         if (error != null) {
             BookAmigoErrorBanner(error!!)
