@@ -38,6 +38,22 @@ export async function GET(req: NextRequest) {
     return apiError('NOT_FOUND', 'Active service not found.', 404);
   }
 
+  if (excludeBookingId) {
+    const targetBooking = await db.booking.findUnique({
+      where: { id: excludeBookingId },
+      select: { customerId: true, agentId: true, serviceId: true, status: true },
+    });
+    if (
+      !targetBooking ||
+      targetBooking.customerId !== auth.session.userId ||
+      targetBooking.agentId !== agent.id ||
+      targetBooking.serviceId !== service.id ||
+      !['PENDING_PAYMENT', 'AWAITING_AGENT', 'ACCEPTED'].includes(targetBooking.status)
+    ) {
+      return apiError('FORBIDDEN', 'Cannot exclude unrelated or non-reschedulable booking.', 403);
+    }
+  }
+
   // Resolve Asia/Kolkata (+05:30) day-of-week working window from AgentProfile.weeklyHours
   const dayOfWeek = new Date(`${dateStr}T12:00:00+05:30`).getUTCDay();
   const weekly = Array.isArray(agent.weeklyHours)

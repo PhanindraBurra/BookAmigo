@@ -94,3 +94,24 @@ test('Customer slots route enforces auth, APPROVED agent, weeklyHours, excludeBo
   assert.match(slotsRoute, /\+05:30/);
   assert.match(slotsRoute, /generateAvailableSlots/);
 });
+
+import { generateAvailableSlots } from '../../src/lib/slots.ts';
+
+test('Behavioral scheduling: excludes overlapping bookings and time-off intervals', () => {
+  const windowStart = new Date('2026-12-10T09:00:00+05:30');
+  const windowEnd = new Date('2026-12-10T12:00:00+05:30');
+  const bookedStart = new Date('2026-12-10T10:00:00+05:30');
+  const bookedEnd = new Date('2026-12-10T11:00:00+05:30');
+
+  const slots = generateAvailableSlots({
+    windowStart,
+    windowEnd,
+    slotDurationMinutes: 60,
+    blockedIntervals: [{ start: bookedStart, end: bookedEnd }],
+    now: new Date('2026-12-09T00:00:00+05:30'),
+  });
+
+  assert.equal(slots.length, 2);
+  assert.equal(slots[0].start.toISOString(), new Date('2026-12-10T09:00:00+05:30').toISOString());
+  assert.equal(slots[1].start.toISOString(), new Date('2026-12-10T11:00:00+05:30').toISOString());
+});
