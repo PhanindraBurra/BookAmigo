@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -24,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.bookamigo.shared.platform.FirebaseAuthAdapter
 import com.bookamigo.shared.platform.FirebasePhoneAuthResult
@@ -44,7 +46,8 @@ fun PhoneOtpScreen(
     onFallbackEmailLogin: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var phone by remember { mutableStateOf("+91") }
+    var phoneDigits by remember { mutableStateOf("") }
+    val normalizedPhone = "+91$phoneDigits"
     var otpCode by remember { mutableStateOf("") }
     var verificationId by remember { mutableStateOf<String?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
@@ -96,9 +99,12 @@ fun PhoneOtpScreen(
             }
 
             OutlinedTextField(
-                value = phone,
-                onValueChange = { phone = it },
-                label = { Text("Mobile Number (E.164)") },
+                value = phoneDigits,
+                onValueChange = { input -> phoneDigits = input.filter { it.isDigit() }.take(10) },
+                label = { Text("Mobile Number") },
+                prefix = { Text("+91 ") },
+                placeholder = { Text("10-digit mobile number") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 singleLine = true,
                 enabled = !isLoading && verificationId == null,
                 modifier = Modifier.fillMaxWidth(),
@@ -108,8 +114,9 @@ fun PhoneOtpScreen(
             if (verificationId != null) {
                 OutlinedTextField(
                     value = otpCode,
-                    onValueChange = { if (it.length <= 6) otpCode = it },
+                    onValueChange = { input -> otpCode = input.filter { it.isDigit() }.take(6) },
                     label = { Text("6-Digit OTP") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     enabled = !isLoading,
                     modifier = Modifier.fillMaxWidth(),
@@ -132,7 +139,7 @@ fun PhoneOtpScreen(
                         isLoading = true
                         statusMessage = null
                         scope.launch {
-                            when (val res = firebaseAuth.sendOtp(phone.trim())) {
+                            when (val res = firebaseAuth.sendOtp(normalizedPhone)) {
                                 is FirebasePhoneAuthResult.CodeSent -> {
                                     verificationId = res.verificationId
                                     cooldownSeconds = 60
@@ -155,7 +162,7 @@ fun PhoneOtpScreen(
                             isLoading = false
                         }
                     },
-                    enabled = !isLoading && phone.trim().length >= 8,
+                    enabled = !isLoading && phoneDigits.length == 10,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(if (isLoading) "Sending OTP..." else "Send OTP")
@@ -199,7 +206,7 @@ fun PhoneOtpScreen(
                                 isLoading = true
                                 statusMessage = null
                                 scope.launch {
-                                    when (val res = firebaseAuth.sendOtp(phone.trim())) {
+                                    when (val res = firebaseAuth.sendOtp(normalizedPhone)) {
                                         is FirebasePhoneAuthResult.CodeSent -> {
                                             verificationId = res.verificationId
                                             cooldownSeconds = 60
