@@ -2,6 +2,7 @@ package com.bookamigo.shared.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -242,22 +243,27 @@ fun LoginScreen(
         Spacer(Modifier.height(12.dp))
         BookAmigoSecondaryButton(text = "Sign in with Mobile OTP", onClick = { onNavigatePhoneOtp(selectedRole) })
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = "New here? Create Account",
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            color = BookAmigoColors.NightNavyPrimary,
+        Column(
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
-                .padding(top = 8.dp),
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .width(108.dp)
-                .height(2.dp)
-                .background(BookAmigoColors.GoldenYellowAccent)
-        )
+                .clickable { onNavigateRegister() }
+                .padding(top = 8.dp, bottom = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "New here? Create Account",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = BookAmigoColors.NightNavyPrimary,
+            )
+            Spacer(Modifier.height(2.dp))
+            Box(
+                modifier = Modifier
+                    .width(108.dp)
+                    .height(2.dp)
+                    .background(BookAmigoColors.GoldenYellowAccent)
+            )
+        }
     }
 }
 
