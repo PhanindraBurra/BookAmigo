@@ -202,6 +202,45 @@ fun BookAmigoApp(platform: String) {
                             )
                             profileStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                         }
+                        var savedAddresses by remember { mutableStateOf<List<com.bookamigo.shared.model.AddressDto>>(emptyList()) }
+                        var confirmDeleteId by remember { mutableStateOf<String?>(null) }
+                        LaunchedEffect(Unit) {
+                            when (val res = apiClient.getAddresses()) {
+                                is ApiResult.Success -> savedAddresses = res.data.addresses
+                                is ApiResult.Error -> Unit
+                            }
+                        }
+                        if (savedAddresses.isNotEmpty()) {
+                            BookAmigoCard {
+                                Text("Saved Addresses", fontWeight = FontWeight.Bold)
+                                savedAddresses.forEach { addr ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text("${addr.label}: ${addr.line1}", modifier = Modifier.weight(1f))
+                                        BookAmigoSecondaryButton(
+                                            text = if (confirmDeleteId == addr.id) "Confirm Delete" else "Delete",
+                                            onClick = {
+                                                if (confirmDeleteId == addr.id) {
+                                                    scope.launch {
+                                                        when (apiClient.deleteAddress(addr.id)) {
+                                                            is ApiResult.Success -> {
+                                                                savedAddresses = savedAddresses.filterNot { it.id == addr.id }
+                                                                confirmDeleteId = null
+                                                            }
+                                                            is ApiResult.Error -> confirmDeleteId = null
+                                                        }
+                                                    }
+                                                } else {
+                                                    confirmDeleteId = addr.id
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BookAmigoSecondaryButton(
                                 text = "Wallet",
