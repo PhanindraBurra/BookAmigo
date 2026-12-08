@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -57,62 +58,86 @@ private fun AuthRoleSelector(
     selectedRole: String,
     onSelectRole: (String) -> Unit,
 ) {
+    val fontScale = LocalDensity.current.fontScale
     Surface(
         color = BookAmigoColors.WarmBeigeBackground,
-        shape = RoundedCornerShape(50),
+        shape = RoundedCornerShape(24.dp),
         border = BorderStroke(1.dp, BookAmigoColors.WarmBeigeSurface),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(modifier = Modifier.fillMaxWidth().padding(4.dp)) {
-            val custSelected = selectedRole == "CUSTOMER"
-            Surface(
-                onClick = { onSelectRole("CUSTOMER") },
-                color = if (custSelected) BookAmigoColors.NightNavyPrimary else BookAmigoColors.WarmBeigeBackground,
-                shape = RoundedCornerShape(50),
-                border = if (custSelected) BorderStroke(1.5.dp, BookAmigoColors.GoldenYellowAccent) else null,
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-            ) {
-                Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(
-                            imageVector = Icons.Filled.Person,
-                            contentDescription = null,
-                            tint = if (custSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = "Customer",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (custSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
-                        )
-                    }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(4.dp)) {
+            val useStacked = maxWidth < 330.dp || fontScale > 1.25f
+            if (useStacked) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    RolePill(
+                        label = "Customer",
+                        icon = Icons.Filled.Person,
+                        selected = selectedRole == "CUSTOMER",
+                        onClick = { onSelectRole("CUSTOMER") },
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                    )
+                    RolePill(
+                        label = "Service Professional",
+                        icon = Icons.Filled.Build,
+                        selected = selectedRole == "AGENT",
+                        onClick = { onSelectRole("AGENT") },
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    RolePill(
+                        label = "Customer",
+                        icon = Icons.Filled.Person,
+                        selected = selectedRole == "CUSTOMER",
+                        onClick = { onSelectRole("CUSTOMER") },
+                        modifier = Modifier.weight(1f).fillMaxHeight().defaultMinSize(minHeight = 48.dp),
+                    )
+                    RolePill(
+                        label = "Service\nProfessional",
+                        icon = Icons.Filled.Build,
+                        selected = selectedRole == "AGENT",
+                        onClick = { onSelectRole("AGENT") },
+                        modifier = Modifier.weight(1f).fillMaxHeight().defaultMinSize(minHeight = 48.dp),
+                    )
                 }
             }
-            val proSelected = selectedRole == "AGENT"
-            Surface(
-                onClick = { onSelectRole("AGENT") },
-                color = if (proSelected) BookAmigoColors.NightNavyPrimary else BookAmigoColors.WarmBeigeBackground,
-                shape = RoundedCornerShape(50),
-                border = if (proSelected) BorderStroke(1.5.dp, BookAmigoColors.GoldenYellowAccent) else null,
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-            ) {
-                Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(
-                            imageVector = Icons.Filled.Build,
-                            contentDescription = null,
-                            tint = if (proSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = "Service\nProfessional",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (proSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
-                        )
-                    }
-                }
+        }
+    }
+}
+
+@Composable
+private fun RolePill(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        color = if (selected) BookAmigoColors.NightNavyPrimary else BookAmigoColors.WarmBeigeBackground,
+        shape = RoundedCornerShape(20.dp),
+        border = if (selected) BorderStroke(1.5.dp, BookAmigoColors.GoldenYellowAccent) else null,
+        modifier = modifier,
+    ) {
+        Box(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (selected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
+                )
             }
         }
     }
