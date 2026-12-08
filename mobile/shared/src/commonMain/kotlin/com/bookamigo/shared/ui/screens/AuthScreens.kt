@@ -242,7 +242,22 @@ fun LoginScreen(
         Spacer(Modifier.height(12.dp))
         BookAmigoSecondaryButton(text = "Sign in with Mobile OTP", onClick = { onNavigatePhoneOtp(selectedRole) })
         Spacer(Modifier.height(8.dp))
-        BookAmigoSecondaryButton(text = "Create Account", onClick = onNavigateRegister)
+        Text(
+            text = "New here? Create Account",
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = BookAmigoColors.NightNavyPrimary,
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(top = 8.dp),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .width(108.dp)
+                .height(2.dp)
+                .background(BookAmigoColors.GoldenYellowAccent)
+        )
     }
 }
 
