@@ -23,6 +23,7 @@ fun LoginScreen(
     tokenStorage: SecureTokenStorage,
     onLoginSuccess: (AuthUser) -> Unit,
     onNavigateRegister: () -> Unit,
+    onNavigatePhoneOtp: (String) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var email by remember { mutableStateOf("") }
@@ -72,6 +73,8 @@ fun LoginScreen(
             },
         )
         Spacer(Modifier.height(12.dp))
+        BookAmigoSecondaryButton(text = "Sign in with Mobile OTP", onClick = { onNavigatePhoneOtp("CUSTOMER") })
+        Spacer(Modifier.height(8.dp))
         BookAmigoSecondaryButton(text = "Create Account", onClick = onNavigateRegister)
     }
 }

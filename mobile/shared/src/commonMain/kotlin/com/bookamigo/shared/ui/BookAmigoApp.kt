@@ -100,6 +100,7 @@ fun BookAmigoApp(platform: String) {
                             screen = if (user.role == UserRole.AGENT) Screen.AgentDashboard else Screen.CustomerHome
                         },
                         onNavigateRegister = { screen = Screen.Register },
+                        onNavigatePhoneOtp = { role -> screen = Screen.PhoneOtp(role) },
                     )
 
                     is Screen.PhoneOtp -> PhoneOtpScreen(
