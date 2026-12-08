@@ -259,4 +259,7 @@ class BookAmigoApiClient(
             mapOf("token" to token, "platform" to platform),
         )
     }
+
+    suspend fun authorizeBookingRealtime(bookingId: String): ApiResult<Map<String, String>> =
+        post("/api/v1/realtime/auth", mapOf("bookingId" to bookingId))
 }
