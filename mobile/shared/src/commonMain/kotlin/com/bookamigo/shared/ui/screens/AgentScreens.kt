@@ -130,6 +130,29 @@ fun AgentDashboardScreen(
                 )
                 availStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
+            var leaveReason by remember { mutableStateOf("") }
+            var leaveStatus by remember { mutableStateOf<String?>(null) }
+            BookAmigoCard {
+                Text("Leave / Time-Off", fontWeight = FontWeight.SemiBold)
+                com.bookamigo.shared.ui.components.BookAmigoTextField(
+                    value = leaveReason,
+                    onValueChange = { leaveReason = it },
+                    label = "Reason (e.g. Personal)",
+                )
+                BookAmigoSecondaryButton(
+                    text = "Add Tomorrow Leave",
+                    onClick = {
+                        val tomorrow = com.bookamigo.shared.platform.upcomingIstDates(2).lastOrNull()?.second ?: return@BookAmigoSecondaryButton
+                        scope.launch {
+                            when (val res = apiClient.addAgentTimeOff("${tomorrow}T00:00:00+05:30", "${tomorrow}T23:59:59+05:30", leaveReason.trim())) {
+                                is ApiResult.Success -> leaveStatus = "Leave added for $tomorrow"
+                                is ApiResult.Error -> leaveStatus = res.message
+                            }
+                        }
+                    },
+                )
+                leaveStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
         }
     }
 }

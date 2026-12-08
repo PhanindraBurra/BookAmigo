@@ -54,3 +54,13 @@ actual fun upcomingIstDates(days: Int): List<Pair<String, String>> {
         d.format(fmtLabel) to d.toString()
     }
 }
+
+object AndroidFilePickerBridge {
+    var pickerAdapter: FilePickerAdapter? = null
+}
+
+actual fun createFilePickerAdapter(): FilePickerAdapter = object : FilePickerAdapter {
+    override fun isConfigured(): Boolean = AndroidFilePickerBridge.pickerAdapter?.isConfigured() ?: false
+    override suspend fun pickFile(allowedMimeTypes: List<String>): SelectedFile? =
+        AndroidFilePickerBridge.pickerAdapter?.pickFile(allowedMimeTypes)
+}

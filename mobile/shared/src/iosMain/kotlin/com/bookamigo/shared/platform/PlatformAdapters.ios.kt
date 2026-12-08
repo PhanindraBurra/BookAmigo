@@ -68,3 +68,13 @@ actual fun upcomingIstDates(days: Int): List<Pair<String, String>> {
         labelFmt.stringFromDate(target) to isoFmt.stringFromDate(target)
     }
 }
+
+object IosFilePickerBridge {
+    var pickerAdapter: FilePickerAdapter? = null
+}
+
+actual fun createFilePickerAdapter(): FilePickerAdapter = object : FilePickerAdapter {
+    override fun isConfigured(): Boolean = IosFilePickerBridge.pickerAdapter?.isConfigured() ?: false
+    override suspend fun pickFile(allowedMimeTypes: List<String>): SelectedFile? =
+        IosFilePickerBridge.pickerAdapter?.pickFile(allowedMimeTypes)
+}

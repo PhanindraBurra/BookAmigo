@@ -50,3 +50,16 @@ expect fun createFirebaseAuthAdapter(): FirebaseAuthAdapter
 expect fun createPushNotificationAdapter(): PushNotificationAdapter
 
 expect fun upcomingIstDates(days: Int = 4): List<Pair<String, String>>
+
+data class SelectedFile(
+    val fileName: String,
+    val mimeType: String,
+    val bytes: ByteArray,
+)
+
+interface FilePickerAdapter {
+    fun isConfigured(): Boolean
+    suspend fun pickFile(allowedMimeTypes: List<String>): SelectedFile?
+}
+
+expect fun createFilePickerAdapter(): FilePickerAdapter

@@ -153,6 +153,12 @@ class BookAmigoApiClient(
     suspend fun addAgentTimeOff(startAt: String, endAt: String, reason: String): ApiResult<Map<String, Boolean>> =
         post("/api/v1/agent/time-off", mapOf("startAt" to startAt, "endAt" to endAt, "reason" to reason))
 
+    suspend fun getAgentServices(): ApiResult<ServicesResponse> =
+        get("/api/v1/agent/services")
+
+    suspend fun assignAgentService(serviceId: String, customPricePaise: Int): ApiResult<Map<String, Boolean>> =
+        post("/api/v1/agent/services", mapOf("serviceId" to serviceId, "customPrice" to customPricePaise.toString()))
+
     suspend fun getReview(bookingId: String): ApiResult<Map<String, String>> =
         get("/api/v1/customer/bookings/$bookingId/review")
 
