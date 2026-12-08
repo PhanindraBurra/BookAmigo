@@ -165,14 +165,9 @@ fun CustomerBookScreen(
                 }
             }
         }
-        val dateOptions = listOf(
-            "Dec 9" to "2026-12-09",
-            "Dec 10" to "2026-12-10",
-            "Dec 11" to "2026-12-11",
-            "Dec 12" to "2026-12-12",
-        )
-        var selectedDate by remember { mutableStateOf(dateOptions[1].second) }
-        var selectedSlotIso by remember { mutableStateOf("2026-12-10T04:30:00.000Z") }
+        val dateOptions = remember { com.bookamigo.shared.platform.upcomingIstDates(4) }
+        var selectedDate by remember { mutableStateOf(dateOptions.firstOrNull()?.second ?: "") }
+        var selectedSlotIso by remember { mutableStateOf("${selectedDate}T04:30:00.000Z") }
         var slotStatus by remember { mutableStateOf<String?>(null) }
         Row(
             modifier = Modifier.fillMaxWidth(),

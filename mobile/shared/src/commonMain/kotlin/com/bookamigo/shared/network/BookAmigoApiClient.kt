@@ -98,6 +98,18 @@ class BookAmigoApiClient(
     suspend fun deleteAddress(addressId: String): ApiResult<Map<String, Boolean>> =
         post("/api/v1/customer/addresses/$addressId", mapOf("_method" to "DELETE"))
 
+    suspend fun updateAddress(
+        addressId: String,
+        label: String,
+        line1: String,
+        city: String,
+        pincode: String,
+    ): ApiResult<Map<String, Boolean>> =
+        post(
+            "/api/v1/customer/addresses/$addressId",
+            mapOf("_method" to "PATCH", "label" to label, "line1" to line1, "city" to city, "pincode" to pincode),
+        )
+
     suspend fun getProviders(): ApiResult<Map<String, List<Map<String, String>>>> =
         get("/api/v1/customer/providers")
 

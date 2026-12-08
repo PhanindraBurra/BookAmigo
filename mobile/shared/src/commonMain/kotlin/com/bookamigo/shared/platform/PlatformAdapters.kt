@@ -48,3 +48,5 @@ interface PushNotificationAdapter {
 expect fun createFirebaseAuthAdapter(): FirebaseAuthAdapter
 
 expect fun createPushNotificationAdapter(): PushNotificationAdapter
+
+expect fun upcomingIstDates(days: Int = 4): List<Pair<String, String>>

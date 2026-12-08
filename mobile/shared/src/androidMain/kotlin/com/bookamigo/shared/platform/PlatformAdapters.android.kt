@@ -44,3 +44,13 @@ actual fun createFirebaseAuthAdapter(): FirebaseAuthAdapter = DefaultAndroidFire
 
 actual fun createPushNotificationAdapter(): PushNotificationAdapter =
     DefaultAndroidPushNotificationAdapter()
+
+actual fun upcomingIstDates(days: Int): List<Pair<String, String>> {
+    val zone = java.time.ZoneId.of("Asia/Kolkata")
+    val today = java.time.LocalDate.now(zone)
+    val fmtLabel = java.time.format.DateTimeFormatter.ofPattern("MMM d")
+    return (0 until days).map { offset ->
+        val d = today.plusDays(offset.toLong())
+        d.format(fmtLabel) to d.toString()
+    }
+}

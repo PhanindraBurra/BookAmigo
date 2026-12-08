@@ -44,3 +44,27 @@ actual fun createFirebaseAuthAdapter(): FirebaseAuthAdapter = DefaultIosFirebase
 
 actual fun createPushNotificationAdapter(): PushNotificationAdapter =
     DefaultIosPushNotificationAdapter()
+
+actual fun upcomingIstDates(days: Int): List<Pair<String, String>> {
+    val tz = platform.Foundation.NSTimeZone.timeZoneWithName("Asia/Kolkata")
+        ?: platform.Foundation.NSTimeZone.localTimeZone
+    val cal = platform.Foundation.NSCalendar.currentCalendar.apply { timeZone = tz }
+    val now = platform.Foundation.NSDate()
+    val isoFmt = platform.Foundation.NSDateFormatter().apply {
+        timeZone = tz
+        dateFormat = "yyyy-MM-dd"
+    }
+    val labelFmt = platform.Foundation.NSDateFormatter().apply {
+        timeZone = tz
+        dateFormat = "MMM d"
+    }
+    return (0 until days).map { offset ->
+        val target = cal.dateByAddingUnit(
+            platform.Foundation.NSCalendarUnitDay,
+            offset.toLong(),
+            now,
+            0uL,
+        ) ?: now
+        labelFmt.stringFromDate(target) to isoFmt.stringFromDate(target)
+    }
+}

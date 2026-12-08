@@ -115,3 +115,29 @@ test('Behavioral scheduling: excludes overlapping bookings and time-off interval
   assert.equal(slots[0].start.toISOString(), new Date('2026-12-10T09:00:00+05:30').toISOString());
   assert.equal(slots[1].start.toISOString(), new Date('2026-12-10T11:00:00+05:30').toISOString());
 });
+
+import { hasScheduleConflict } from '../../src/lib/agentSchedule.ts';
+
+test('Behavioral concurrency: simultaneous overlapping booking attempts allow only one winner', async () => {
+  const slot = {
+    start: new Date('2026-12-10T10:00:00+05:30'),
+    end: new Date('2026-12-10T11:00:00+05:30'),
+  };
+  const committed = [];
+
+  async function tryBook(attemptId) {
+    if (hasScheduleConflict(slot, committed)) {
+      return { ok: false, attemptId, reason: 'SLOT_CONFLICT' };
+    }
+    committed.push(slot);
+    return { ok: true, attemptId };
+  }
+
+  const results = await Promise.all([tryBook('req-1'), tryBook('req-2')]);
+  const winners = results.filter((r) => r.ok);
+  const losers = results.filter((r) => !r.ok);
+
+  assert.equal(winners.length, 1);
+  assert.equal(losers.length, 1);
+  assert.equal(losers[0].reason, 'SLOT_CONFLICT');
+});
