@@ -1,5 +1,6 @@
 import SwiftUI
 import UserNotifications
+import UniformTypeIdentifiers
 import FirebaseCore
 import FirebaseAuth
 import FirebaseMessaging
@@ -27,6 +28,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     private func wireIosFirebaseBridge(application: UIApplication) {
         IosFirebaseBridge.shared.authAdapter = IosNativeFirebaseAuthAdapter()
         IosFirebaseBridge.shared.pushAdapter = IosNativePushNotificationAdapter(application: application)
+        IosFilePickerBridge.shared.pickerAdapter = IosNativeFilePickerAdapter()
     }
 }
 
@@ -100,6 +102,66 @@ private final class IosNativePushNotificationAdapter: PushNotificationAdapter {
                 continuation.resume(returning: token)
             }
         }
+    }
+}
+
+private final class IosNativeFilePickerAdapter: NSObject, FilePickerAdapter, UIDocumentPickerDelegate {
+    private var continuation: CheckedContinuation<SelectedFile?, Never>?
+
+    func isConfigured() -> Bool {
+        return true
+    }
+
+    func pickFile(allowedMimeTypes: [String]) async throws -> SelectedFile? {
+        return await withCheckedContinuation { cont in
+            self.continuation = cont
+            DispatchQueue.main.async {
+                let types: [UTType] = [.pdf, .jpeg, .png]
+                let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+                picker.delegate = self
+                UIApplication.shared.connectedScenes
+                    .compactMap { $0 as? UIWindowScene }
+                    .first?.windows.first?.rootViewController?
+                    .present(picker, animated: true)
+            }
+        }
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        continuation?.resume(returning: nil)
+        continuation = nil
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first else {
+            continuation?.resume(returning: nil)
+            continuation = nil
+            return
+        }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let maxBytes = 5 * 1024 * 1024
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+           let fileSize = attrs[.size] as? Int, fileSize > maxBytes {
+            continuation?.resume(returning: nil)
+            continuation = nil
+            return
+        }
+        guard let data = try? Data(contentsOf: url), data.count <= maxBytes else {
+            continuation?.resume(returning: nil)
+            continuation = nil
+            return
+        }
+        let ext = url.pathExtension.lowercased()
+        let mime = ext == "pdf" ? "application/pdf" : (ext == "png" ? "image/png" : "image/jpeg")
+        let bytes = data.withUnsafeBytes { raw -> KotlinByteArray in
+            let ptr = raw.bindMemory(to: Int8.self)
+            let arr = KotlinByteArray(size: Int32(data.count))
+            for i in 0..<data.count { arr.set(index: Int32(i), value: ptr[i]) }
+            return arr
+        }
+        continuation?.resume(returning: SelectedFile(fileName: url.lastPathComponent, mimeType: mime, bytes: bytes))
+        continuation = nil
     }
 }
 

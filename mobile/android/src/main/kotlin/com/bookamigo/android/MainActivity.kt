@@ -2,16 +2,21 @@ package com.bookamigo.android
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import com.bookamigo.shared.platform.AndroidFilePickerBridge
 import com.bookamigo.shared.platform.AndroidFirebaseBridge
+import com.bookamigo.shared.platform.FilePickerAdapter
 import com.bookamigo.shared.platform.FirebaseAuthAdapter
 import com.bookamigo.shared.platform.FirebasePhoneAuthResult
 import com.bookamigo.shared.platform.PushNotificationAdapter
+import com.bookamigo.shared.platform.SelectedFile
 import com.bookamigo.shared.platform.platformName
 import com.bookamigo.shared.ui.BookAmigoApp
 import com.google.firebase.FirebaseApp
@@ -28,6 +33,33 @@ import kotlin.coroutines.resume
 
 class MainActivity : ComponentActivity() {
     private var permissionDeferred: CompletableDeferred<Boolean>? = null
+    private var filePickerDeferred: CompletableDeferred<SelectedFile?>? = null
+
+    private val openDocumentLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            val selected = uri?.let { readUriToSelectedFile(it) }
+            filePickerDeferred?.complete(selected)
+            filePickerDeferred = null
+        }
+
+    private fun readUriToSelectedFile(uri: Uri): SelectedFile? {
+        val maxBytes = 5L * 1024L * 1024L
+        val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+        var name = "document"
+        var size = -1L
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (cursor.moveToFirst()) {
+                if (nameIdx >= 0) name = cursor.getString(nameIdx) ?: name
+                if (sizeIdx >= 0) size = cursor.getLong(sizeIdx)
+            }
+        }
+        if (size > maxBytes) return null
+        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        if (bytes.size > maxBytes) return null
+        return SelectedFile(fileName = name, mimeType = mime, bytes = bytes)
+    }
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -47,6 +79,16 @@ class MainActivity : ComponentActivity() {
     private fun wireFirebaseAdapters() {
         val isReady = FirebaseApp.getApps(this).isNotEmpty()
         val auth = if (isReady) FirebaseAuth.getInstance() else null
+
+        AndroidFilePickerBridge.pickerAdapter = object : FilePickerAdapter {
+            override fun isConfigured(): Boolean = true
+            override suspend fun pickFile(allowedMimeTypes: List<String>): SelectedFile? {
+                val deferred = CompletableDeferred<SelectedFile?>()
+                filePickerDeferred = deferred
+                openDocumentLauncher.launch(allowedMimeTypes.toTypedArray())
+                return deferred.await()
+            }
+        }
 
         AndroidFirebaseBridge.authAdapter = object : FirebaseAuthAdapter {
             override fun isConfigured(): Boolean = auth != null
