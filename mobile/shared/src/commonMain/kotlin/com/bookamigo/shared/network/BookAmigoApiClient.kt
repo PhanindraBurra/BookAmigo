@@ -98,6 +98,9 @@ class BookAmigoApiClient(
     suspend fun deleteAddress(addressId: String): ApiResult<Map<String, Boolean>> =
         post("/api/v1/customer/addresses/$addressId", mapOf("_method" to "DELETE"))
 
+    suspend fun getAvailableSlots(agentId: String, serviceId: String, date: String): ApiResult<Map<String, String>> =
+        get("/api/v1/customer/slots?agentId=$agentId&serviceId=$serviceId&date=$date")
+
     suspend fun getAgentJobs(): ApiResult<JobsResponse> =
         get("/api/v1/agent/jobs")
 
