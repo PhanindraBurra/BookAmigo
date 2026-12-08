@@ -15,10 +15,12 @@ import com.bookamigo.shared.theme.BookAmigoColors
 import com.bookamigo.shared.theme.BookAmigoTheme
 import com.bookamigo.shared.ui.components.*
 import com.bookamigo.shared.ui.screens.*
+import com.bookamigo.shared.ui.screens.PhoneOtpScreen
 import kotlinx.coroutines.launch
 
 sealed class Screen {
     data object Login : Screen()
+    data class PhoneOtp(val role: String = "CUSTOMER") : Screen()
     data object Register : Screen()
     data object CustomerHome : Screen()
     data class CustomerServices(val categoryId: String, val categoryName: String) : Screen()
@@ -98,6 +100,27 @@ fun BookAmigoApp(platform: String) {
                             screen = if (user.role == UserRole.AGENT) Screen.AgentDashboard else Screen.CustomerHome
                         },
                         onNavigateRegister = { screen = Screen.Register },
+                    )
+
+                    is Screen.PhoneOtp -> PhoneOtpScreen(
+                        role = active.role,
+                        onVerifiedIdToken = { idToken, role ->
+                            when (val res = apiClient.verifyOtp(idToken, role)) {
+                                is com.bookamigo.shared.network.ApiResult.Success -> {
+                                    currentUser = res.data.user
+                                    screen = if (res.data.user.role == UserRole.AGENT) {
+                                        Screen.AgentDashboard
+                                    } else {
+                                        Screen.CustomerHome
+                                    }
+                                    Result.success(Unit)
+                                }
+                                is com.bookamigo.shared.network.ApiResult.Error -> {
+                                    Result.failure(Exception(res.message))
+                                }
+                            }
+                        },
+                        onFallbackEmailLogin = { screen = Screen.Login },
                     )
 
                     Screen.Register -> RegisterScreen(
