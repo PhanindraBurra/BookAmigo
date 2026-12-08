@@ -146,4 +146,22 @@ class BookAmigoApiClient(
             ApiResult.Error("NETWORK_ERROR", e.message ?: "Network error.")
         }
     }
+
+    suspend fun verifyOtp(idToken: String, role: String = "CUSTOMER"): ApiResult<AuthResponse> {
+        val result = post<Map<String, String>, AuthResponse>(
+            "/api/v1/auth/otp",
+            mapOf("idToken" to idToken, "role" to role),
+        )
+        if (result is ApiResult.Success) {
+            tokenStorage.saveToken(result.data.token)
+        }
+        return result
+    }
+
+    suspend fun registerDeviceToken(token: String, platform: String): ApiResult<Map<String, Boolean>> {
+        return post(
+            "/api/v1/device-tokens",
+            mapOf("token" to token, "platform" to platform),
+        )
+    }
 }
