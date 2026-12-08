@@ -78,3 +78,7 @@ actual fun createFilePickerAdapter(): FilePickerAdapter = object : FilePickerAda
     override suspend fun pickFile(allowedMimeTypes: List<String>): SelectedFile? =
         IosFilePickerBridge.pickerAdapter?.pickFile(allowedMimeTypes)
 }
+
+actual fun registerBackHandler(onBack: (() -> Boolean)?) {
+    // iOS uses SwiftUI / Compose navigation back button and swipe gestures.
+}

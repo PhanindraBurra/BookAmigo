@@ -63,3 +63,5 @@ interface FilePickerAdapter {
 }
 
 expect fun createFilePickerAdapter(): FilePickerAdapter
+
+expect fun registerBackHandler(onBack: (() -> Boolean)?)

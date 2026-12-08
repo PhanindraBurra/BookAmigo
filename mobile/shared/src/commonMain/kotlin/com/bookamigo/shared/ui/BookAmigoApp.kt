@@ -61,6 +61,19 @@ fun BookAmigoApp(
             backStack.clear()
             backStack.add(target)
         }
+        DisposableEffect(Unit) {
+            com.bookamigo.shared.platform.registerBackHandler {
+                if (backStack.size > 1) {
+                    navigateBack()
+                    true
+                } else {
+                    false
+                }
+            }
+            onDispose {
+                com.bookamigo.shared.platform.registerBackHandler(null)
+            }
+        }
         var currentUser by remember { mutableStateOf<AuthUser?>(null) }
         var loading by remember { mutableStateOf(false) }
         var errorMessage by remember { mutableStateOf<String?>(null) }

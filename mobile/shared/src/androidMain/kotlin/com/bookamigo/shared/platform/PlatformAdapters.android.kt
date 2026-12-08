@@ -63,6 +63,10 @@ object AndroidBackBridge {
     var onBack: (() -> Boolean)? = null
 }
 
+actual fun registerBackHandler(onBack: (() -> Boolean)?) {
+    AndroidBackBridge.onBack = onBack
+}
+
 actual fun createFilePickerAdapter(): FilePickerAdapter = object : FilePickerAdapter {
     override fun isConfigured(): Boolean = AndroidFilePickerBridge.pickerAdapter?.isConfigured() ?: false
     override suspend fun pickFile(allowedMimeTypes: List<String>): SelectedFile? =
