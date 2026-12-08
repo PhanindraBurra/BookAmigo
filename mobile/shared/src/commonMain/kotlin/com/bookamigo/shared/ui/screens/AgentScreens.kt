@@ -96,7 +96,18 @@ fun AgentDashboardScreen(
                                 return@launch
                             }
                             when (val res = apiClient.requestSignedUploadUrl("verification-docs", file.fileName, file.mimeType, file.bytes.size)) {
-                                is ApiResult.Success -> docStatus = "Signed upload URL ready for ${file.fileName}"
+                                is ApiResult.Success -> {
+                                    val signedUrl = res.data["signedUrl"]
+                                    if (signedUrl == null) {
+                                        docStatus = "Missing signedUrl in response"
+                                    } else {
+                                        docStatus = "Uploading ${file.fileName}..."
+                                        when (val up = apiClient.uploadBytesToSignedUrl(signedUrl, file.mimeType, file.bytes)) {
+                                            is ApiResult.Success -> docStatus = "Uploaded ${file.fileName}"
+                                            is ApiResult.Error -> docStatus = up.message
+                                        }
+                                    }
+                                }
                                 is ApiResult.Error -> docStatus = res.message
                             }
                         }
@@ -106,9 +117,19 @@ fun AgentDashboardScreen(
             }
             var startTime by remember { mutableStateOf("09:00") }
             var endTime by remember { mutableStateOf("18:00") }
+            var selectedDay by remember { mutableStateOf(1) }
             var availStatus by remember { mutableStateOf<String?>(null) }
+            val dayNames = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
             BookAmigoCard {
                 Text("Weekly Availability (IST)", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    dayNames.forEachIndexed { idx, label ->
+                        BookAmigoSecondaryButton(
+                            text = if (selectedDay == idx) "✓$label" else label,
+                            onClick = { selectedDay = idx },
+                        )
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     com.bookamigo.shared.ui.components.BookAmigoTextField(
                         value = startTime,

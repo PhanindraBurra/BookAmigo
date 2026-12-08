@@ -173,6 +173,26 @@ class BookAmigoApiClient(
             mapOf("bucket" to bucket, "fileName" to fileName, "mimeType" to mimeType, "sizeBytes" to sizeBytes.toString()),
         )
 
+    suspend fun uploadBytesToSignedUrl(
+        signedUrl: String,
+        mimeType: String,
+        bytes: ByteArray,
+    ): ApiResult<Unit> {
+        return try {
+            val response = client.put(signedUrl) {
+                header(HttpHeaders.ContentType, mimeType)
+                setBody(bytes)
+            }
+            if (response.status.value in 200..299) {
+                ApiResult.Success(Unit)
+            } else {
+                ApiResult.Error("UPLOAD_FAILED", "Upload failed with HTTP ${response.status.value}.")
+            }
+        } catch (e: Exception) {
+            ApiResult.Error("NETWORK_ERROR", e.message ?: "Upload failed.")
+        }
+    }
+
     private suspend inline fun <reified Res> get(path: String): ApiResult<Res> {
         return try {
             val token = tokenStorage.getToken()
