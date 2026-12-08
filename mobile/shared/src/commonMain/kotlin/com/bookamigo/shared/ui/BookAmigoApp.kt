@@ -213,26 +213,63 @@ fun BookAmigoApp(platform: String) {
                             BookAmigoCard {
                                 Text("Saved Addresses", fontWeight = FontWeight.Bold)
                                 savedAddresses.forEach { addr ->
+                                    var editing by remember(addr.id) { mutableStateOf(false) }
+                                    var editLabel by remember(addr.id) { mutableStateOf(addr.label) }
+                                    var editLine1 by remember(addr.id) { mutableStateOf(addr.line1) }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
                                         Text("${addr.label}: ${addr.line1}", modifier = Modifier.weight(1f))
-                                        BookAmigoSecondaryButton(
-                                            text = if (confirmDeleteId == addr.id) "Confirm Delete" else "Delete",
-                                            onClick = {
-                                                if (confirmDeleteId == addr.id) {
-                                                    scope.launch {
-                                                        when (apiClient.deleteAddress(addr.id)) {
-                                                            is ApiResult.Success -> {
-                                                                savedAddresses = savedAddresses.filterNot { it.id == addr.id }
-                                                                confirmDeleteId = null
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            BookAmigoSecondaryButton(
+                                                text = if (editing) "Cancel" else "Edit",
+                                                onClick = { editing = !editing },
+                                            )
+                                            BookAmigoSecondaryButton(
+                                                text = if (confirmDeleteId == addr.id) "Confirm Delete" else "Delete",
+                                                onClick = {
+                                                    if (confirmDeleteId == addr.id) {
+                                                        scope.launch {
+                                                            when (apiClient.deleteAddress(addr.id)) {
+                                                                is ApiResult.Success -> {
+                                                                    savedAddresses = savedAddresses.filterNot { it.id == addr.id }
+                                                                    confirmDeleteId = null
+                                                                }
+                                                                is ApiResult.Error -> confirmDeleteId = null
                                                             }
-                                                            is ApiResult.Error -> confirmDeleteId = null
                                                         }
+                                                    } else {
+                                                        confirmDeleteId = addr.id
                                                     }
-                                                } else {
-                                                    confirmDeleteId = addr.id
+                                                },
+                                            )
+                                        }
+                                    }
+                                    if (editing) {
+                                        com.bookamigo.shared.ui.components.BookAmigoTextField(
+                                            value = editLabel,
+                                            onValueChange = { editLabel = it },
+                                            label = "Label",
+                                        )
+                                        com.bookamigo.shared.ui.components.BookAmigoTextField(
+                                            value = editLine1,
+                                            onValueChange = { editLine1 = it },
+                                            label = "Address Line 1",
+                                        )
+                                        BookAmigoPrimaryButton(
+                                            text = "Save Address",
+                                            onClick = {
+                                                scope.launch {
+                                                    when (apiClient.updateAddress(addr.id, editLabel.trim(), editLine1.trim(), addr.city, addr.pincode)) {
+                                                        is ApiResult.Success -> {
+                                                            savedAddresses = savedAddresses.map {
+                                                                if (it.id == addr.id) it.copy(label = editLabel.trim(), line1 = editLine1.trim()) else it
+                                                            }
+                                                            editing = false
+                                                        }
+                                                        is ApiResult.Error -> Unit
+                                                    }
                                                 }
                                             },
                                         )

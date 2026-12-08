@@ -321,26 +321,33 @@ fun CustomerBookingsScreen(apiClient: BookAmigoApiClient) {
                             )
                         }
                         if (showReschedule) {
-                            val slots = listOf(
-                                "09:00 AM" to "2026-12-10T03:30:00.000Z",
-                                "11:00 AM" to "2026-12-10T05:30:00.000Z",
-                                "02:00 PM" to "2026-12-10T08:30:00.000Z",
-                                "04:00 PM" to "2026-12-10T10:30:00.000Z",
-                            )
-                            var selectedSlot by remember(b.id) { mutableStateOf(slots.first().second) }
+                            val dateOptions = remember { com.bookamigo.shared.platform.upcomingIstDates(4) }
+                            var reschedDate by remember(b.id) { mutableStateOf(dateOptions.firstOrNull()?.second ?: "") }
+                            var reschedSlot by remember(b.id) { mutableStateOf("${reschedDate}T04:30:00.000Z") }
+                            var reschedStatus by remember(b.id) { mutableStateOf<String?>(null) }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                slots.forEach { (label, iso) ->
+                                dateOptions.forEach { (label, isoDate) ->
                                     BookAmigoSecondaryButton(
-                                        text = if (selectedSlot == iso) "✓ $label" else label,
-                                        onClick = { selectedSlot = iso },
+                                        text = if (reschedDate == isoDate) "✓ $label" else label,
+                                        onClick = {
+                                            reschedDate = isoDate
+                                            reschedSlot = "${isoDate}T04:30:00.000Z"
+                                            scope.launch {
+                                                when (val sRes = apiClient.getAvailableSlots(b.agentId ?: "", b.serviceId, isoDate, excludeBookingId = b.id)) {
+                                                    is ApiResult.Success -> reschedStatus = "Slots loaded for $label"
+                                                    is ApiResult.Error -> reschedStatus = sRes.message
+                                                }
+                                            }
+                                        },
                                     )
                                 }
                             }
+                            reschedStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                             BookAmigoPrimaryButton(
                                 text = "Confirm Reschedule",
                                 onClick = {
                                     scope.launch {
-                                        when (val res = apiClient.rescheduleBooking(b.id, selectedSlot)) {
+                                        when (val res = apiClient.rescheduleBooking(b.id, reschedSlot)) {
                                             is ApiResult.Success -> {
                                                 showReschedule = false
                                                 refresh()
