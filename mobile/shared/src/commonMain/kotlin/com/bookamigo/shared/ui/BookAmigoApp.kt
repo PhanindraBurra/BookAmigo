@@ -16,9 +16,11 @@ import com.bookamigo.shared.theme.BookAmigoTheme
 import com.bookamigo.shared.ui.components.*
 import com.bookamigo.shared.ui.screens.*
 import com.bookamigo.shared.ui.screens.PhoneOtpScreen
+import com.bookamigo.shared.ui.screens.WelcomeScreen
 import kotlinx.coroutines.launch
 
 sealed class Screen {
+    data object Welcome : Screen()
     data object Login : Screen()
     data class PhoneOtp(val role: String = "CUSTOMER") : Screen()
     data object Register : Screen()
@@ -49,8 +51,8 @@ fun BookAmigoApp(
             )
         }
 
-        val backStack = remember { mutableStateListOf<Screen>(Screen.Login) }
-        val screen = backStack.lastOrNull() ?: Screen.Login
+        val backStack = remember { mutableStateListOf<Screen>(Screen.Welcome) }
+        val screen = backStack.lastOrNull() ?: Screen.Welcome
         fun navigateTo(target: Screen) {
             if (backStack.lastOrNull() != target) backStack.add(target)
         }
@@ -79,6 +81,7 @@ fun BookAmigoApp(
         var errorMessage by remember { mutableStateOf<String?>(null) }
 
         val isAuthenticated = currentUser != null &&
+            screen != Screen.Welcome &&
             screen != Screen.Login &&
             screen != Screen.Register &&
             screen !is Screen.PhoneOtp
@@ -127,6 +130,11 @@ fun BookAmigoApp(
         ) { innerPadding ->
             Box(modifier = Modifier.fillMaxSize().padding(innerPadding).padding(20.dp)) {
                 when (val active = screen) {
+                    Screen.Welcome -> WelcomeScreen(
+                        onGetStarted = { navigateTo(Screen.Register) },
+                        onLogin = { navigateTo(Screen.Login) },
+                    )
+
                     Screen.Login -> LoginScreen(
                         platform = platform,
                         apiClient = apiClient,

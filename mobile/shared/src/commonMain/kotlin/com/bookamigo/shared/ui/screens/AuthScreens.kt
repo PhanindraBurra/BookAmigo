@@ -22,6 +22,81 @@ import com.bookamigo.shared.ui.components.*
 import kotlinx.coroutines.launch
 
 @Composable
+fun WelcomeScreen(
+    onGetStarted: () -> Unit,
+    onLogin: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BookAmigoColors.WarmBeigeBackground)
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Surface(
+            color = BookAmigoColors.NightNavyPrimary,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "BookAmigo",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = BookAmigoColors.OnDark,
+                )
+                Text(
+                    text = "NOW SERVING RAJAHMUNDRY",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BookAmigoColors.GoldenYellowAccent,
+                )
+                Text(
+                    text = "Trusted home care, right at your doorstep.",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = BookAmigoColors.OnDark,
+                )
+                Text(
+                    text = "Book background-verified AC technicians, electricians, plumbers, and home cleaners with transparent pricing.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BookAmigoColors.WarmBeigeSurface,
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf("Verified Pros", "Upfront Rates", "On-Time Slots").forEach { item ->
+                Surface(
+                    color = BookAmigoColors.WarmBeigeSurface,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = item,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = BookAmigoColors.NightNavyPrimary,
+                        modifier = Modifier.padding(10.dp),
+                    )
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            BookAmigoPrimaryButton(text = "Get Started", onClick = onGetStarted)
+            BookAmigoSecondaryButton(text = "Already have an account? Log in", onClick = onLogin)
+        }
+    }
+}
+
+@Composable
 fun LoginScreen(
     platform: String,
     apiClient: BookAmigoApiClient,
