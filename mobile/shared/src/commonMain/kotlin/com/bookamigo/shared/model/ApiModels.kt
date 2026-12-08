@@ -93,6 +93,8 @@ data class BookingSummaryDto(
     val status: String,
     val totalAmount: Int,
     val scheduledAt: String,
+    val agentId: String? = null,
+    val serviceId: String? = null,
 )
 
 @Serializable

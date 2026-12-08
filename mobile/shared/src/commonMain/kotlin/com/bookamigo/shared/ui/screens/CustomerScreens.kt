@@ -333,7 +333,7 @@ fun CustomerBookingsScreen(apiClient: BookAmigoApiClient) {
                                             reschedDate = isoDate
                                             reschedSlot = "${isoDate}T04:30:00.000Z"
                                             scope.launch {
-                                                when (val sRes = apiClient.getAvailableSlots(b.agentId ?: "", b.serviceId, isoDate, excludeBookingId = b.id)) {
+                                                when (val sRes = apiClient.getAvailableSlots(b.agentId ?: "", b.serviceId ?: "", isoDate, excludeBookingId = b.id)) {
                                                     is ApiResult.Success -> reschedStatus = "Slots loaded for $label"
                                                     is ApiResult.Error -> reschedStatus = sRes.message
                                                 }
