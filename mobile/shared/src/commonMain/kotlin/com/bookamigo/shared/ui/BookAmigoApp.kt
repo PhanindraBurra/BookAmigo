@@ -35,32 +35,55 @@ sealed class Screen {
 }
 
 @Composable
-fun BookAmigoApp(platform: String) {
+fun BookAmigoApp(
+    platform: String,
+    apiBaseUrl: String = "http://10.0.2.2:3000",
+) {
     BookAmigoTheme {
         val scope = rememberCoroutineScope()
         val tokenStorage = remember { createPlatformTokenStorage() }
-        val apiClient = remember {
+        val apiClient = remember(apiBaseUrl) {
             BookAmigoApiClient(
-                config = AppConfig(apiBaseUrl = "http://10.0.2.2:3000"),
+                config = AppConfig(apiBaseUrl = apiBaseUrl),
                 tokenStorage = tokenStorage,
             )
         }
 
-        var screen by remember { mutableStateOf<Screen>(Screen.Login) }
+        val backStack = remember { mutableStateListOf<Screen>(Screen.Login) }
+        val screen = backStack.lastOrNull() ?: Screen.Login
+        fun navigateTo(target: Screen) {
+            if (backStack.lastOrNull() != target) backStack.add(target)
+        }
+        fun navigateBack() {
+            if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+        }
+        fun replaceRoot(target: Screen) {
+            backStack.clear()
+            backStack.add(target)
+        }
         var currentUser by remember { mutableStateOf<AuthUser?>(null) }
         var loading by remember { mutableStateOf(false) }
         var errorMessage by remember { mutableStateOf<String?>(null) }
 
         val isAuthenticated = currentUser != null &&
             screen != Screen.Login &&
-            screen != Screen.Register
+            screen != Screen.Register &&
+            screen !is Screen.PhoneOtp
 
         Scaffold(
             containerColor = BookAmigoColors.WarmBeigeBackground,
             topBar = {
                 if (isAuthenticated) {
                     val roleLabel = if (currentUser?.role == UserRole.AGENT) "Professional" else "Customer"
-                    BookAmigoTopBar(title = "BookAmigo", subtitle = "$roleLabel · $platform")
+                    Column {
+                        BookAmigoTopBar(title = "BookAmigo", subtitle = "$roleLabel · $platform")
+                        if (backStack.size > 1) {
+                            BookAmigoSecondaryButton(
+                                text = "← Back",
+                                onClick = { navigateBack() },
+                            )
+                        }
+                    }
                 }
             },
             bottomBar = {
@@ -69,19 +92,19 @@ fun BookAmigoApp(platform: String) {
                     NavigationBar(containerColor = BookAmigoColors.WarmBeigeSurface) {
                         NavigationBarItem(
                             selected = screen == Screen.CustomerHome || screen == Screen.AgentDashboard,
-                            onClick = { screen = if (isAgent) Screen.AgentDashboard else Screen.CustomerHome },
+                            onClick = { replaceRoot(if (isAgent) Screen.AgentDashboard else Screen.CustomerHome) },
                             label = { Text(if (isAgent) "Dashboard" else "Home") },
                             icon = {},
                         )
                         NavigationBarItem(
                             selected = screen == Screen.CustomerBookings || screen == Screen.AgentJobs,
-                            onClick = { screen = if (isAgent) Screen.AgentJobs else Screen.CustomerBookings },
+                            onClick = { navigateTo(if (isAgent) Screen.AgentJobs else Screen.CustomerBookings) },
                             label = { Text(if (isAgent) "Jobs" else "Bookings") },
                             icon = {},
                         )
                         NavigationBarItem(
                             selected = screen == Screen.Profile,
-                            onClick = { screen = Screen.Profile },
+                            onClick = { navigateTo(Screen.Profile) },
                             label = { Text("Profile") },
                             icon = {},
                         )
