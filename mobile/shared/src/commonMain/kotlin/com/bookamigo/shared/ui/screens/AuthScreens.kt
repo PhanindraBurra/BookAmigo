@@ -106,6 +106,7 @@ fun LoginScreen(
     onNavigatePhoneOtp: (String) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    var selectedRole by remember { mutableStateOf("CUSTOMER") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
@@ -155,7 +156,22 @@ fun LoginScreen(
             BookAmigoErrorBanner(error!!)
             Spacer(Modifier.height(12.dp))
         }
-        BookAmigoTextField(value = email, onValueChange = { email = it }, label = "Email")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BookAmigoSecondaryButton(
+                text = if (selectedRole == "CUSTOMER") "✓ Customer" else "Customer",
+                modifier = Modifier.weight(1f),
+                onClick = { selectedRole = "CUSTOMER" },
+            )
+            BookAmigoSecondaryButton(
+                text = if (selectedRole == "AGENT") "✓ Service Professional" else "Service Professional",
+                modifier = Modifier.weight(1f),
+                onClick = { selectedRole = "AGENT" },
+            )
+        }
+        BookAmigoTextField(value = email, onValueChange = { email = it }, label = "Email Address")
         Spacer(Modifier.height(12.dp))
         BookAmigoTextField(value = password, onValueChange = { password = it }, label = "Password", isPassword = true)
         Spacer(Modifier.height(20.dp))
@@ -179,7 +195,7 @@ fun LoginScreen(
             },
         )
         Spacer(Modifier.height(12.dp))
-        BookAmigoSecondaryButton(text = "Sign in with Mobile OTP", onClick = { onNavigatePhoneOtp("CUSTOMER") })
+        BookAmigoSecondaryButton(text = "Sign in with Mobile OTP", onClick = { onNavigatePhoneOtp(selectedRole) })
         Spacer(Modifier.height(8.dp))
         BookAmigoSecondaryButton(text = "Create Account", onClick = onNavigateRegister)
     }
@@ -194,6 +210,7 @@ fun RegisterScreen(
 ) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
+    var selectedRole by remember { mutableStateOf("CUSTOMER") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
@@ -213,7 +230,22 @@ fun RegisterScreen(
         }
         BookAmigoTextField(value = name, onValueChange = { name = it }, label = "Full Name")
         Spacer(Modifier.height(12.dp))
-        BookAmigoTextField(value = email, onValueChange = { email = it }, label = "Email")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BookAmigoSecondaryButton(
+                text = if (selectedRole == "CUSTOMER") "✓ Customer" else "Customer",
+                modifier = Modifier.weight(1f),
+                onClick = { selectedRole = "CUSTOMER" },
+            )
+            BookAmigoSecondaryButton(
+                text = if (selectedRole == "AGENT") "✓ Service Professional" else "Service Professional",
+                modifier = Modifier.weight(1f),
+                onClick = { selectedRole = "AGENT" },
+            )
+        }
+        BookAmigoTextField(value = email, onValueChange = { email = it }, label = "Email Address")
         Spacer(Modifier.height(12.dp))
         BookAmigoTextField(value = password, onValueChange = { password = it }, label = "Password (min 8 chars)", isPassword = true)
         Spacer(Modifier.height(20.dp))
