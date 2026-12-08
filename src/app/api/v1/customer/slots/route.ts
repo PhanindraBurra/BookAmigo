@@ -22,15 +22,15 @@ export async function GET(req: NextRequest) {
   const [agent, service] = await Promise.all([
     db.agentProfile.findUnique({
       where: { id: agentId },
-      select: { id: true, verificationStatus: true, isAvailable: true },
+      select: { id: true, verificationStatus: true },
     }),
     db.service.findUnique({
       where: { id: serviceId },
-      select: { id: true, durationMinutes: true, isActive: true },
+      select: { id: true, isActive: true },
     }),
   ]);
 
-  if (!agent || agent.verificationStatus !== 'APPROVED' || !agent.isAvailable) {
+  if (!agent || agent.verificationStatus !== 'APPROVED') {
     return apiError('NOT_FOUND', 'Approved available professional not found.', 404);
   }
   if (!service || !service.isActive) {
@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
         status: { in: ['PENDING_PAYMENT', 'AWAITING_AGENT', 'ACCEPTED', 'IN_PROGRESS'] },
         scheduledAt: { gte: windowStart, lte: windowEnd },
       },
-      select: { scheduledAt: true, durationMinutes: true },
+      select: { scheduledAt: true, durationMins: true },
     }),
     db.agentTimeOff.findMany({
       where: {
@@ -60,10 +60,11 @@ export async function GET(req: NextRequest) {
     }),
   ]);
 
+  const defaultDurationMins = 60;
   const blockedIntervals = [
     ...bookings.map((b) => ({
       start: b.scheduledAt,
-      end: new Date(b.scheduledAt.getTime() + (b.durationMinutes || service.durationMinutes) * 60_000),
+      end: new Date(b.scheduledAt.getTime() + (b.durationMins || defaultDurationMins) * 60_000),
     })),
     ...timeOffs.map((t) => ({ start: t.startAt, end: t.endAt })),
   ];
@@ -71,7 +72,7 @@ export async function GET(req: NextRequest) {
   const slots = generateAvailableSlots({
     windowStart,
     windowEnd,
-    slotDurationMinutes: service.durationMinutes,
+    slotDurationMinutes: defaultDurationMins,
     blockedIntervals,
   }).map((s) => ({
     startIso: s.start.toISOString(),
