@@ -183,9 +183,12 @@ fun CustomerBookScreen(
                 modifier = Modifier.weight(1f),
             )
             BookAmigoSecondaryButton(
-                text = "Apply",
+                text = if (couponStatus == "Coupon applied") "Remove" else "Apply",
                 onClick = {
-                    if (couponCode.isNotBlank()) {
+                    if (couponStatus == "Coupon applied") {
+                        couponCode = ""
+                        couponStatus = null
+                    } else if (couponCode.isNotBlank()) {
                         scope.launch {
                             when (val res = apiClient.validateCoupon(couponCode.trim(), service.basePrice)) {
                                 is ApiResult.Success -> couponStatus = "Coupon applied"
@@ -197,6 +200,10 @@ fun CustomerBookScreen(
             )
         }
         couponStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        Text(
+            "Estimated Total: ₹${service.basePrice / 100}${if (couponStatus == "Coupon applied") " (Coupon applied)" else ""}",
+            fontWeight = FontWeight.SemiBold,
+        )
         BookAmigoPrimaryButton(
             text = "Confirm Booking",
             loading = loading,

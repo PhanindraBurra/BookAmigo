@@ -173,10 +173,34 @@ fun BookAmigoApp(platform: String) {
 
                     Screen.Profile -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         if (errorMessage != null) BookAmigoErrorBanner(errorMessage!!)
+                        var editName by remember(currentUser?.id) { mutableStateOf(currentUser?.name ?: "") }
+                        var editPhone by remember(currentUser?.id) { mutableStateOf("") }
+                        var profileStatus by remember { mutableStateOf<String?>(null) }
                         BookAmigoCard {
-                            Text(currentUser?.name ?: "User", fontWeight = FontWeight.Bold)
-                            Text(currentUser?.email ?: "")
+                            Text(currentUser?.email ?: "", fontWeight = FontWeight.Bold)
                             Text("Active Role: ${currentUser?.role ?: UserRole.CUSTOMER}")
+                            com.bookamigo.shared.ui.components.BookAmigoTextField(
+                                value = editName,
+                                onValueChange = { editName = it },
+                                label = "Full Name",
+                            )
+                            com.bookamigo.shared.ui.components.BookAmigoTextField(
+                                value = editPhone,
+                                onValueChange = { editPhone = it },
+                                label = "Phone Number",
+                            )
+                            BookAmigoPrimaryButton(
+                                text = "Save Profile",
+                                onClick = {
+                                    scope.launch {
+                                        when (val res = apiClient.updateProfile(editName.trim(), editPhone.trim())) {
+                                            is ApiResult.Success -> profileStatus = "Profile saved"
+                                            is ApiResult.Error -> profileStatus = res.message
+                                        }
+                                    }
+                                },
+                            )
+                            profileStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BookAmigoSecondaryButton(
