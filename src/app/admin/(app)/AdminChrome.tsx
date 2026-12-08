@@ -105,10 +105,6 @@ export function AdminChrome({
             })}
           </nav>
         )}
-            <button className="mt-1 font-medium text-slate-600 hover:underline">Sign out</button>
-          </form>
-        </div>
-      </aside>
 
       <div className="flex flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-[#132352] bg-[#0B1739] px-4 py-3 text-[#FAF6EE] sm:hidden">
