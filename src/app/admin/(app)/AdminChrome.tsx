@@ -145,9 +145,6 @@ export function AdminChrome({
             })}
           </nav>
         )}
-            <button className="text-xs font-medium text-slate-600 hover:underline">Sign out</button>
-          </form>
-        </header>
         <nav className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-2 py-2 sm:hidden">
           {navItems.map(({ href, label }) => (
             <Link
