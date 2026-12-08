@@ -472,20 +472,30 @@ fun RegisterScreen(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BookAmigoColors.WarmBeigeBackground)
+            .verticalScroll(rememberScrollState())
+            .imePadding()
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Text(
             text = "Create Account",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             color = BookAmigoColors.NightNavyPrimary,
         )
-        Spacer(Modifier.height(16.dp))
         if (error != null) {
             BookAmigoErrorBanner(error!!)
-            Spacer(Modifier.height(12.dp))
         }
-        BookAmigoTextField(value = name, onValueChange = { name = it }, label = "Full Name")
-        Spacer(Modifier.height(12.dp))
+        AuthInputField(
+            value = name,
+            onValueChange = { name = it },
+            label = "Full Name",
+            leadingIcon = Icons.Filled.Person,
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -496,13 +506,18 @@ fun RegisterScreen(
                 onClick = { selectedRole = "CUSTOMER" },
             )
             BookAmigoSecondaryButton(
-                text = if (selectedRole == "AGENT") "✓ Service Professional" else "Service Professional",
+                text = if (selectedRole == "AGENT") "✓ Service\nProfessional" else "Service\nProfessional",
                 modifier = Modifier.weight(1f),
                 onClick = { selectedRole = "AGENT" },
             )
         }
-        BookAmigoTextField(value = email, onValueChange = { email = it }, label = "Email Address")
-        Spacer(Modifier.height(12.dp))
+        AuthInputField(
+            value = email,
+            onValueChange = { email = it },
+            label = "Email Address",
+            leadingIcon = Icons.Filled.Email,
+            keyboardType = KeyboardType.Email,
+        )
         BookAmigoTextField(value = password, onValueChange = { password = it }, label = "Password (min 8 chars)", isPassword = true)
         Spacer(Modifier.height(20.dp))
         BookAmigoPrimaryButton(
