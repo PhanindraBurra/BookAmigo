@@ -1,20 +1,34 @@
 package com.bookamigo.shared.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import bookamigo.shared.generated.resources.Res
+import bookamigo.shared.generated.resources.rajahmundry_bridge_hero
+import org.jetbrains.compose.resources.painterResource
 import com.bookamigo.shared.model.AuthUser
 import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
@@ -126,7 +140,15 @@ fun LoginScreen(
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            Icon(
+                imageVector = Icons.Filled.Home,
+                contentDescription = "BookAmigo",
+                tint = BookAmigoColors.NightNavyPrimary,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(6.dp))
             Text(
                 text = "BOOKAMIGO",
                 style = MaterialTheme.typography.titleMedium,
@@ -134,23 +156,54 @@ fun LoginScreen(
                 color = BookAmigoColors.NightNavyPrimary,
             )
         }
-        Surface(
-            color = BookAmigoColors.NightNavyPrimary,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth(),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(BookAmigoColors.NightNavyPrimary),
         ) {
+            Image(
+                painter = painterResource(Res.drawable.rajahmundry_bridge_hero),
+                contentDescription = "Rajahmundry Godavari Bridge at sunset",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                BookAmigoColors.NightNavyPrimary.copy(alpha = 0.94f),
+                                BookAmigoColors.NightNavyPrimary.copy(alpha = 0.72f),
+                                Color.Transparent,
+                            )
+                        )
+                    )
+            )
             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
                     color = BookAmigoColors.GoldenYellowAccent,
                     shape = RoundedCornerShape(999.dp),
                 ) {
-                    Text(
-                        text = "Now serving Rajahmundry",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = BookAmigoColors.NightNavyPrimary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.LocationOn,
+                            contentDescription = null,
+                            tint = BookAmigoColors.NightNavyPrimary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "Now serving Rajahmundry",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = BookAmigoColors.NightNavyPrimary,
+                        )
+                    }
                 }
                 Text(
                     text = "Trusted Home\nServices",
