@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,12 +70,12 @@ fun PhoneOtpScreen(
                     text = if (role == "AGENT") "Professional Mobile Sign-In" else "Mobile Number Sign-In",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
-                    color = BookAmigoColors.NightNavy,
+                    color = BookAmigoColors.NightNavyPrimary,
                 )
                 Text(
                     text = "BookAmigo · Trusted Home Services",
                     style = MaterialTheme.typography.bodySmall,
-                    color = BookAmigoColors.DeepNavy,
+                    color = BookAmigoColors.NightNavySecondary,
                 )
             }
             Spacer(modifier = Modifier.height(16.dp))
