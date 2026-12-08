@@ -138,7 +138,11 @@ fun PhoneOtpScreen(
                                     statusMessage = res.reason
                                 }
                                 is FirebasePhoneAuthResult.Error -> {
-                                    statusMessage = res.message
+                                    statusMessage = if (res.message.contains("BILLING_NOT_ENABLED", ignoreCase = true)) {
+                                        "SMS OTP is temporarily unavailable. Please sign in with Email & Password below."
+                                    } else {
+                                        res.message
+                                    }
                                 }
                             }
                             isLoading = false
