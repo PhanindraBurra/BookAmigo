@@ -120,10 +120,10 @@ fun BookAmigoApp(
                         tokenStorage = tokenStorage,
                         onLoginSuccess = { user ->
                             currentUser = user
-                            screen = if (user.role == UserRole.AGENT) Screen.AgentDashboard else Screen.CustomerHome
+                            replaceRoot(if (user.role == UserRole.AGENT) Screen.AgentDashboard else Screen.CustomerHome)
                         },
-                        onNavigateRegister = { screen = Screen.Register },
-                        onNavigatePhoneOtp = { role -> screen = Screen.PhoneOtp(role) },
+                        onNavigateRegister = { navigateTo(Screen.Register) },
+                        onNavigatePhoneOtp = { role -> navigateTo(Screen.PhoneOtp(role)) },
                     )
 
                     is Screen.PhoneOtp -> PhoneOtpScreen(
@@ -132,11 +132,13 @@ fun BookAmigoApp(
                             when (val res = apiClient.verifyOtp(idToken, role)) {
                                 is com.bookamigo.shared.network.ApiResult.Success -> {
                                     currentUser = res.data.user
-                                    screen = if (res.data.user.role == UserRole.AGENT) {
-                                        Screen.AgentDashboard
-                                    } else {
-                                        Screen.CustomerHome
-                                    }
+                                    replaceRoot(
+                                        if (res.data.user.role == UserRole.AGENT) {
+                                            Screen.AgentDashboard
+                                        } else {
+                                            Screen.CustomerHome
+                                        }
+                                    )
                                     Result.success(Unit)
                                 }
                                 is com.bookamigo.shared.network.ApiResult.Error -> {
@@ -144,7 +146,7 @@ fun BookAmigoApp(
                                 }
                             }
                         },
-                        onFallbackEmailLogin = { screen = Screen.Login },
+                        onFallbackEmailLogin = { navigateBack() },
                     )
 
                     Screen.Register -> RegisterScreen(
@@ -152,28 +154,28 @@ fun BookAmigoApp(
                         tokenStorage = tokenStorage,
                         onRegisterSuccess = { user ->
                             currentUser = user
-                            screen = Screen.CustomerHome
+                            replaceRoot(Screen.CustomerHome)
                         },
-                        onBackToLogin = { screen = Screen.Login },
+                        onBackToLogin = { navigateBack() },
                     )
 
                     Screen.CustomerHome -> CustomerHomeScreen(
                         userName = currentUser?.name,
                         apiClient = apiClient,
-                        onSelectCategory = { cat -> screen = Screen.CustomerServices(cat.id, cat.name) },
+                        onSelectCategory = { cat -> navigateTo(Screen.CustomerServices(cat.id, cat.name)) },
                     )
 
                     is Screen.CustomerServices -> CustomerServicesScreen(
                         categoryId = active.categoryId,
                         categoryName = active.categoryName,
                         apiClient = apiClient,
-                        onSelectService = { svc -> screen = Screen.CustomerBook(svc) },
+                        onSelectService = { svc -> navigateTo(Screen.CustomerBook(svc)) },
                     )
 
                     is Screen.CustomerBook -> CustomerBookScreen(
                         service = active.service,
                         apiClient = apiClient,
-                        onBookingCreated = { screen = Screen.CustomerBookings },
+                        onBookingCreated = { navigateTo(Screen.CustomerBookings) },
                     )
 
                     Screen.CustomerBookings -> CustomerBookingsScreen(apiClient = apiClient)
@@ -304,12 +306,12 @@ fun BookAmigoApp(
                             BookAmigoSecondaryButton(
                                 text = "Wallet",
                                 modifier = Modifier.weight(1f),
-                                onClick = { screen = Screen.Wallet },
+                                onClick = { navigateTo(Screen.Wallet) },
                             )
                             BookAmigoSecondaryButton(
                                 text = "Notifications",
                                 modifier = Modifier.weight(1f),
-                                onClick = { screen = Screen.Notifications },
+                                onClick = { navigateTo(Screen.Notifications) },
                             )
                         }
                         val nextRole = if (currentUser?.role == UserRole.AGENT) UserRole.CUSTOMER else UserRole.AGENT
@@ -324,7 +326,7 @@ fun BookAmigoApp(
                                         is ApiResult.Success -> {
                                             tokenStorage.saveToken(res.data.token)
                                             currentUser = currentUser?.copy(role = res.data.role)
-                                            screen = if (res.data.role == UserRole.AGENT) Screen.AgentDashboard else Screen.CustomerHome
+                                            replaceRoot(if (res.data.role == UserRole.AGENT) Screen.AgentDashboard else Screen.CustomerHome)
                                         }
                                         is ApiResult.Error -> errorMessage = "${res.code}: ${res.message}"
                                     }
@@ -338,7 +340,7 @@ fun BookAmigoApp(
                                 scope.launch {
                                     apiClient.logout()
                                     currentUser = null
-                                    screen = Screen.Login
+                                    replaceRoot(Screen.Login)
                                 }
                             },
                         )
