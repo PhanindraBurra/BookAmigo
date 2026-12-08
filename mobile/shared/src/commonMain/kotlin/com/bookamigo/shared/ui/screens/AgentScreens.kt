@@ -311,11 +311,14 @@ fun AgentJobsScreen(
                                 onClick = {
                                     scope.launch {
                                         busyJobId = j.id
-                                        when (val r = apiClient.updateJobStatus(j.id, "IN_PROGRESS")) {
-                                            is ApiResult.Success -> refresh()
-                                            is ApiResult.Error -> error = "${r.code}: ${r.message}"
+                                        try {
+                                            when (val r = apiClient.updateJobStatus(j.id, "IN_PROGRESS")) {
+                                                is ApiResult.Success -> refresh()
+                                                is ApiResult.Error -> error = "${r.code}: ${r.message}"
+                                            }
+                                        } finally {
+                                            busyJobId = null
                                         }
-                                        busyJobId = null
                                     }
                                 },
                             )
@@ -329,11 +332,14 @@ fun AgentJobsScreen(
                                 onClick = {
                                     scope.launch {
                                         busyJobId = j.id
-                                        when (val r = apiClient.updateJobStatus(j.id, "COMPLETED")) {
-                                            is ApiResult.Success -> refresh()
-                                            is ApiResult.Error -> error = "${r.code}: ${r.message}"
+                                        try {
+                                            when (val r = apiClient.updateJobStatus(j.id, "COMPLETED")) {
+                                                is ApiResult.Success -> refresh()
+                                                is ApiResult.Error -> error = "${r.code}: ${r.message}"
+                                            }
+                                        } finally {
+                                            busyJobId = null
                                         }
-                                        busyJobId = null
                                     }
                                 },
                             )
