@@ -228,7 +228,10 @@ fun AgentDashboardScreen(
 }
 
 @Composable
-fun AgentJobsScreen(apiClient: BookAmigoApiClient) {
+fun AgentJobsScreen(
+    apiClient: BookAmigoApiClient,
+    onOpenChat: (String) -> Unit = {},
+) {
     val scope = rememberCoroutineScope()
     var jobs by remember { mutableStateOf<List<BookingSummaryDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -299,28 +302,36 @@ fun AgentJobsScreen(apiClient: BookAmigoApiClient) {
                                 },
                             )
                         }
-                        "ACCEPTED" -> BookAmigoPrimaryButton(
-                            text = "Start Job",
-                            onClick = {
-                                scope.launch {
-                                    when (val r = apiClient.updateJobStatus(j.id, "IN_PROGRESS")) {
-                                        is ApiResult.Success -> refresh()
-                                        is ApiResult.Error -> error = "${r.code}: ${r.message}"
+                        "ACCEPTED" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BookAmigoPrimaryButton(
+                                text = "Start Job",
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    scope.launch {
+                                        when (val r = apiClient.updateJobStatus(j.id, "IN_PROGRESS")) {
+                                            is ApiResult.Success -> refresh()
+                                            is ApiResult.Error -> error = "${r.code}: ${r.message}"
+                                        }
                                     }
-                                }
-                            },
-                        )
-                        "IN_PROGRESS" -> BookAmigoPrimaryButton(
-                            text = "Complete Job",
-                            onClick = {
-                                scope.launch {
-                                    when (val r = apiClient.updateJobStatus(j.id, "COMPLETED")) {
-                                        is ApiResult.Success -> refresh()
-                                        is ApiResult.Error -> error = "${r.code}: ${r.message}"
+                                },
+                            )
+                            BookAmigoSecondaryButton(text = "Chat", onClick = { onOpenChat(j.id) })
+                        }
+                        "IN_PROGRESS" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BookAmigoPrimaryButton(
+                                text = "Complete Job",
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    scope.launch {
+                                        when (val r = apiClient.updateJobStatus(j.id, "COMPLETED")) {
+                                            is ApiResult.Success -> refresh()
+                                            is ApiResult.Error -> error = "${r.code}: ${r.message}"
+                                        }
                                     }
-                                }
-                            },
-                        )
+                                },
+                            )
+                            BookAmigoSecondaryButton(text = "Chat", onClick = { onOpenChat(j.id) })
+                        }
                     }
                 }
             }

@@ -206,7 +206,10 @@ fun BookAmigoApp(
                         apiClient = apiClient,
                     )
 
-                    Screen.AgentJobs -> AgentJobsScreen(apiClient = apiClient)
+                    Screen.AgentJobs -> AgentJobsScreen(
+                        apiClient = apiClient,
+                        onOpenChat = { id -> navigateTo(Screen.BookingChat(id)) },
+                    )
 
                     Screen.Notifications -> NotificationsScreen(apiClient = apiClient)
 
