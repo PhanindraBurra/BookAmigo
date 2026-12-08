@@ -246,7 +246,12 @@ fun AgentJobsScreen(apiClient: BookAmigoApiClient) {
         }
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(Unit) {
+        refresh()
+        com.bookamigo.shared.network.BookingRealtimeManager(apiClient)
+            .observeSyncTicks()
+            .collect { refresh() }
+    }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (loading) {

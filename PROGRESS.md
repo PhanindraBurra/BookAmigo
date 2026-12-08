@@ -7,7 +7,12 @@
 - **Next.js Production Build**: `56/56` routes passing (`npx next build --webpack`, including `/api/health`)
 - **Prisma Migrations**: `0001_init` through `0005_realtime_rls` applied on `BookAmigo-Dev`
 
-## Completed Work Packages
+## Status Legend
+- **Backend/DB**: Automated unit (`26/26`), live DB integration (`2/2`), TypeScript (`0` errors), and Next.js production build (`56/56` routes) **VERIFIED**.
+- **Mobile Source (Android + iOS)**: **SOURCE IMPLEMENTED / RUNTIME UNVERIFIED** (pending owner-local Android APK build & physical-device verification; iOS native compilation deferred to GitHub macOS Runner).
+- **WP15-Q**: **IN PROGRESS** (source fixes committed; runtime & Stitch visual acceptance pending).
+
+## Completed Source Packages
 - **Firebase OTP & FCM**: Backend JWKS ID-token verification (`/api/v1/auth/otp`), atomic PostgreSQL `OtpRateLimit`, FCM HTTP v1 (`/api/v1/device-tokens`), Android `MainActivity.kt` & iOS `BookAmigoApp.swift` bridges, `PhoneOtpScreen.kt` (`+91` 10-digit input, `BILLING_NOT_ENABLED` friendly fallback).
 - **Supabase Storage & Realtime**: Signed upload/download URLs (`/api/v1/storage/signed-url` for `verification-docs`, `profile-photos`, `service-images`), private channel auth (`/api/v1/realtime/auth`), `BookingRealtimeManager.kt` (bounded 500-message dedup, backoff, `BookingChatScreen` integration).
 - **WP14 & WP15A Mobile**: `WelcomeScreen` (`mobile_welcome_screen/code.html`), `LoginScreen` with `Customer` / `Service Professional` role selector, `backStack` + `registerBackHandler`, `CustomerBookScreen` (providers, `upcomingIstDates`, `getAvailableSlots`, coupon apply/remove), `CustomerBookingsScreen` (reschedule, cancel confirmation, 1–5 star review), `Screen.Profile` (edit name, read-only verified phone, address edit/delete), `AgentDashboardScreen` (profile, `FilePickerAdapter` signed upload, 7-day availability, leave, services/pricing).
