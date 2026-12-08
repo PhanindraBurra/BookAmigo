@@ -30,8 +30,10 @@ class BookingRealtimeManager(
             return@flow
         }
         val channel = (authRes as ApiResult.Success).data["channel"] ?: "booking:$bookingId"
-        val seenIds = LinkedHashSet<String>()
+        val seenIds = ArrayDeque<String>()
+        val seenSet = HashSet<String>()
         val ordered = mutableListOf<ChatMessageDto>()
+        val maxSeen = 500
         var backoffMs = pollIntervalMs
 
         while (true) {
@@ -41,12 +43,16 @@ class BookingRealtimeManager(
                         backoffMs = pollIntervalMs
                         var changed = false
                         msgRes.data.messages.forEach { msg ->
-                            if (seenIds.add(msg.id)) {
+                            if (seenSet.add(msg.id)) {
+                                seenIds.addLast(msg.id)
+                                if (seenIds.size > maxSeen) {
+                                    seenSet.remove(seenIds.removeFirst())
+                                }
                                 ordered.add(msg)
                                 changed = true
                             }
                         }
-                        if (changed || seenIds.isEmpty()) {
+                        if (changed || seenSet.isEmpty()) {
                             emit(RealtimeState.Connected(channel = channel, messages = ordered.toList()))
                         }
                     }
