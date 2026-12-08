@@ -184,16 +184,15 @@ fun BookAmigoApp(platform: String) {
                                 onValueChange = { editName = it },
                                 label = "Full Name",
                             )
-                            com.bookamigo.shared.ui.components.BookAmigoTextField(
-                                value = editPhone,
-                                onValueChange = { editPhone = it },
-                                label = "Phone Number",
+                            Text(
+                                "Phone: Verified via OTP (read-only)",
+                                style = MaterialTheme.typography.bodySmall,
                             )
                             BookAmigoPrimaryButton(
                                 text = "Save Profile",
                                 onClick = {
                                     scope.launch {
-                                        when (val res = apiClient.updateProfile(editName.trim(), editPhone.trim())) {
+                                        when (val res = apiClient.updateProfile(editName.trim(), "")) {
                                             is ApiResult.Success -> profileStatus = "Profile saved"
                                             is ApiResult.Error -> profileStatus = res.message
                                         }

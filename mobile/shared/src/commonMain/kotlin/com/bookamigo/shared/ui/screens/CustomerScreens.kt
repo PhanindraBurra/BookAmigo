@@ -141,32 +141,35 @@ fun CustomerBookScreen(
                 }
             }
         }
-        var selectedDate by remember { mutableStateOf("2026-12-10") }
+        val dateOptions = listOf(
+            "Dec 9" to "2026-12-09",
+            "Dec 10" to "2026-12-10",
+            "Dec 11" to "2026-12-11",
+            "Dec 12" to "2026-12-12",
+        )
+        var selectedDate by remember { mutableStateOf(dateOptions[1].second) }
         var selectedSlotIso by remember { mutableStateOf("2026-12-10T04:30:00.000Z") }
         var slotStatus by remember { mutableStateOf<String?>(null) }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BookAmigoTextField(
-                value = selectedDate,
-                onValueChange = { selectedDate = it },
-                label = "Date (YYYY-MM-DD)",
-                modifier = Modifier.weight(1f),
-            )
-            BookAmigoSecondaryButton(
-                text = "Check Slots",
-                onClick = {
-                    scope.launch {
-                        slotStatus = "Checking availability..."
-                        when (val res = apiClient.getAvailableSlots("default", service.id, selectedDate.trim())) {
-                            is ApiResult.Success -> slotStatus = "Availability loaded for ${selectedDate.trim()}"
-                            is ApiResult.Error -> slotStatus = res.message
+            dateOptions.forEach { (label, isoDate) ->
+                BookAmigoSecondaryButton(
+                    text = if (selectedDate == isoDate) "✓ $label" else label,
+                    onClick = {
+                        selectedDate = isoDate
+                        scope.launch {
+                            slotStatus = "Checking availability..."
+                            when (val res = apiClient.getAvailableSlots("default", service.id, isoDate)) {
+                                is ApiResult.Success -> slotStatus = "Availability loaded for $label"
+                                is ApiResult.Error -> slotStatus = res.message
+                            }
                         }
-                    }
-                },
-            )
+                    },
+                )
+            }
         }
         slotStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         var couponCode by remember { mutableStateOf("") }
