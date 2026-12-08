@@ -10,6 +10,7 @@ export async function GET(req: NextRequest) {
   const agentId = req.nextUrl.searchParams.get('agentId');
   const serviceId = req.nextUrl.searchParams.get('serviceId');
   const dateStr = req.nextUrl.searchParams.get('date'); // YYYY-MM-DD in Asia/Kolkata
+  const excludeBookingId = req.nextUrl.searchParams.get('excludeBookingId');
 
   if (!agentId || !serviceId || !dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
     return apiError(
@@ -61,6 +62,7 @@ export async function GET(req: NextRequest) {
     db.booking.findMany({
       where: {
         agentId: agent.id,
+        ...(excludeBookingId ? { id: { not: excludeBookingId } } : {}),
         status: { in: ['PENDING_PAYMENT', 'AWAITING_AGENT', 'ACCEPTED', 'IN_PROGRESS'] },
         scheduledAt: { gte: windowStart, lte: windowEnd },
       },

@@ -85,11 +85,12 @@ test('Supabase Realtime formats booking channel and fails gracefully when unconf
   }
 });
 
-test('Customer slots route enforces auth, APPROVED agent, weeklyHours, and Asia/Kolkata timezone', () => {
+test('Customer slots route enforces auth, APPROVED agent, weeklyHours, excludeBookingId, and Asia/Kolkata timezone', () => {
   const slotsRoute = fs.readFileSync('src/app/api/v1/customer/slots/route.ts', 'utf8');
   assert.match(slotsRoute, /requireApiAuth/);
   assert.match(slotsRoute, /verificationStatus !== 'APPROVED'/);
   assert.match(slotsRoute, /weeklyHours/);
+  assert.match(slotsRoute, /excludeBookingId/);
   assert.match(slotsRoute, /\+05:30/);
   assert.match(slotsRoute, /generateAvailableSlots/);
 });

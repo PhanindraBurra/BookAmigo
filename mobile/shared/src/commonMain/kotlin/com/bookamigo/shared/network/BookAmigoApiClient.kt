@@ -98,8 +98,18 @@ class BookAmigoApiClient(
     suspend fun deleteAddress(addressId: String): ApiResult<Map<String, Boolean>> =
         post("/api/v1/customer/addresses/$addressId", mapOf("_method" to "DELETE"))
 
-    suspend fun getAvailableSlots(agentId: String, serviceId: String, date: String): ApiResult<Map<String, String>> =
-        get("/api/v1/customer/slots?agentId=$agentId&serviceId=$serviceId&date=$date")
+    suspend fun getProviders(): ApiResult<Map<String, List<Map<String, String>>>> =
+        get("/api/v1/customer/providers")
+
+    suspend fun getAvailableSlots(
+        agentId: String,
+        serviceId: String,
+        date: String,
+        excludeBookingId: String? = null,
+    ): ApiResult<Map<String, String>> {
+        val excludeParam = if (excludeBookingId != null) "&excludeBookingId=$excludeBookingId" else ""
+        return get("/api/v1/customer/slots?agentId=$agentId&serviceId=$serviceId&date=$date$excludeParam")
+    }
 
     suspend fun getAgentJobs(): ApiResult<JobsResponse> =
         get("/api/v1/agent/jobs")

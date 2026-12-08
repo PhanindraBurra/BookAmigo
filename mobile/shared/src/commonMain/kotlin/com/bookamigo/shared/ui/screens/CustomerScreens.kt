@@ -141,6 +141,30 @@ fun CustomerBookScreen(
                 }
             }
         }
+        var providers by remember { mutableStateOf<List<Map<String, String>>>(emptyList()) }
+        var selectedAgentId by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(service.id) {
+            when (val pRes = apiClient.getProviders()) {
+                is ApiResult.Success -> {
+                    providers = pRes.data["providers"] ?: emptyList()
+                    selectedAgentId = providers.firstOrNull()?.get("id")
+                }
+                is ApiResult.Error -> Unit
+            }
+        }
+        if (providers.isNotEmpty()) {
+            Text("Select Professional", fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                providers.take(3).forEach { prov ->
+                    val pid = prov["id"] ?: return@forEach
+                    val pname = prov["name"] ?: "Pro"
+                    BookAmigoSecondaryButton(
+                        text = if (selectedAgentId == pid) "✓ $pname" else pname,
+                        onClick = { selectedAgentId = pid },
+                    )
+                }
+            }
+        }
         val dateOptions = listOf(
             "Dec 9" to "2026-12-09",
             "Dec 10" to "2026-12-10",
@@ -162,9 +186,14 @@ fun CustomerBookScreen(
                         selectedDate = isoDate
                         scope.launch {
                             slotStatus = "Checking availability..."
-                            when (val res = apiClient.getAvailableSlots("default", service.id, isoDate)) {
-                                is ApiResult.Success -> slotStatus = "Availability loaded for $label"
-                                is ApiResult.Error -> slotStatus = res.message
+                            val agentId = selectedAgentId
+                            if (agentId == null) {
+                                slotStatus = "Select a professional first"
+                            } else {
+                                when (val res = apiClient.getAvailableSlots(agentId, service.id, isoDate)) {
+                                    is ApiResult.Success -> slotStatus = "Availability loaded for $label"
+                                    is ApiResult.Error -> slotStatus = res.message
+                                }
                             }
                         }
                     },
