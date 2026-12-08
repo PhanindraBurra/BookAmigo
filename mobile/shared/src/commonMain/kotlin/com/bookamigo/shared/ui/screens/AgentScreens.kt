@@ -153,6 +153,47 @@ fun AgentDashboardScreen(
                 )
                 leaveStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
+            var agentServices by remember { mutableStateOf<List<com.bookamigo.shared.model.ServiceDto>>(emptyList()) }
+            var svcStatus by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(Unit) {
+                when (val sRes = apiClient.getAgentServices()) {
+                    is ApiResult.Success -> agentServices = sRes.data.services
+                    is ApiResult.Error -> Unit
+                }
+            }
+            if (agentServices.isNotEmpty()) {
+                BookAmigoCard {
+                    Text("Services & Pricing", fontWeight = FontWeight.SemiBold)
+                    agentServices.take(5).forEach { svc ->
+                        var priceInr by remember(svc.id) { mutableStateOf((svc.basePrice / 100).toString()) }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(svc.name, modifier = Modifier.weight(1f))
+                            com.bookamigo.shared.ui.components.BookAmigoTextField(
+                                value = priceInr,
+                                onValueChange = { priceInr = it },
+                                label = "₹",
+                                modifier = Modifier.weight(0.6f),
+                            )
+                            BookAmigoSecondaryButton(
+                                text = "Save",
+                                onClick = {
+                                    val paise = (priceInr.toIntOrNull() ?: (svc.basePrice / 100)) * 100
+                                    scope.launch {
+                                        when (val res = apiClient.assignAgentService(svc.id, paise)) {
+                                            is ApiResult.Success -> svcStatus = "Saved ${svc.name} (₹${paise / 100})"
+                                            is ApiResult.Error -> svcStatus = res.message
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    svcStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                }
+            }
         }
     }
 }

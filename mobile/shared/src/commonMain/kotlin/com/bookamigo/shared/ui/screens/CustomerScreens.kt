@@ -365,7 +365,20 @@ fun CustomerBookingsScreen(apiClient: BookAmigoApiClient) {
                         var reviewComment by remember(b.id) { mutableStateOf("") }
                         BookAmigoSecondaryButton(
                             text = "Rate & Review",
-                            onClick = { showReview = !showReview },
+                            onClick = {
+                                showReview = !showReview
+                                if (showReview) {
+                                    scope.launch {
+                                        when (val rRes = apiClient.getReview(b.id)) {
+                                            is ApiResult.Success -> {
+                                                rRes.data["rating"]?.toIntOrNull()?.let { reviewRating = it }
+                                                rRes.data["comment"]?.let { reviewComment = it }
+                                            }
+                                            is ApiResult.Error -> Unit
+                                        }
+                                    }
+                                }
+                            },
                         )
                         if (showReview) {
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
