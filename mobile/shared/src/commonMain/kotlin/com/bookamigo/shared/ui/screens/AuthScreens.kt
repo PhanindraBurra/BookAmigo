@@ -1,5 +1,6 @@
 package com.bookamigo.shared.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -121,55 +122,99 @@ fun LoginScreen(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = "BOOKAMIGO",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = BookAmigoColors.NightNavyPrimary,
+            )
+        }
         Surface(
             color = BookAmigoColors.NightNavyPrimary,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
                     color = BookAmigoColors.GoldenYellowAccent,
                     shape = RoundedCornerShape(999.dp),
                 ) {
                     Text(
-                        text = "BOOKAMIGO",
+                        text = "Now serving Rajahmundry",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = BookAmigoColors.NightNavyPrimary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     )
                 }
                 Text(
-                    text = "Trusted Home Services",
+                    text = "Trusted Home\nServices",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = BookAmigoColors.OnDark,
                 )
                 Text(
-                    text = "Verified professionals at your doorstep.",
+                    text = "Verified professionals at\nyour doorstep.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = BookAmigoColors.GoldenYellowHighlight,
+                    color = BookAmigoColors.WarmBeigeSurface,
+                )
+                Box(
+                    modifier = Modifier
+                        .width(36.dp)
+                        .height(3.dp)
+                        .background(BookAmigoColors.GoldenYellowAccent, RoundedCornerShape(2.dp))
                 )
             }
         }
         if (error != null) {
             BookAmigoErrorBanner(error!!)
-            Spacer(Modifier.height(12.dp))
         }
-        Row(
+        Surface(
+            color = BookAmigoColors.WarmBeigeBackground,
+            shape = RoundedCornerShape(50),
+            border = BorderStroke(1.dp, BookAmigoColors.WarmBeigeSurface),
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            BookAmigoSecondaryButton(
-                text = if (selectedRole == "CUSTOMER") "✓ Customer" else "Customer",
-                modifier = Modifier.weight(1f),
-                onClick = { selectedRole = "CUSTOMER" },
-            )
-            BookAmigoSecondaryButton(
-                text = if (selectedRole == "AGENT") "✓ Service Professional" else "Service Professional",
-                modifier = Modifier.weight(1f),
-                onClick = { selectedRole = "AGENT" },
-            )
+            Row(modifier = Modifier.fillMaxWidth().padding(4.dp)) {
+                val custSelected = selectedRole == "CUSTOMER"
+                Surface(
+                    onClick = { selectedRole = "CUSTOMER" },
+                    color = if (custSelected) BookAmigoColors.NightNavyPrimary else BookAmigoColors.WarmBeigeBackground,
+                    shape = RoundedCornerShape(50),
+                    border = if (custSelected) BorderStroke(1.5.dp, BookAmigoColors.GoldenYellowAccent) else null,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "Customer",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (custSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
+                        )
+                    }
+                }
+                val proSelected = selectedRole == "AGENT"
+                Surface(
+                    onClick = { selectedRole = "AGENT" },
+                    color = if (proSelected) BookAmigoColors.NightNavyPrimary else BookAmigoColors.WarmBeigeBackground,
+                    shape = RoundedCornerShape(50),
+                    border = if (proSelected) BorderStroke(1.5.dp, BookAmigoColors.GoldenYellowAccent) else null,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(modifier = Modifier.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "Service\nProfessional",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (proSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
+                        )
+                    }
+                }
+            }
         }
         BookAmigoTextField(value = email, onValueChange = { email = it }, label = "Email Address")
         Spacer(Modifier.height(12.dp))
