@@ -134,8 +134,8 @@ fun LoginScreen(
             .background(BookAmigoColors.WarmBeigeBackground)
             .verticalScroll(rememberScrollState())
             .imePadding()
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -243,12 +243,20 @@ fun LoginScreen(
                     modifier = Modifier.weight(1f),
                 ) {
                     Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "Customer",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (custSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(
+                                imageVector = Icons.Filled.Person,
+                                contentDescription = null,
+                                tint = if (custSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "Customer",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (custSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
+                            )
+                        }
                     }
                 }
                 val proSelected = selectedRole == "AGENT"
@@ -260,12 +268,20 @@ fun LoginScreen(
                     modifier = Modifier.weight(1f),
                 ) {
                     Box(modifier = Modifier.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "Service\nProfessional",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (proSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(
+                                imageVector = Icons.Filled.Build,
+                                contentDescription = null,
+                                tint = if (proSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "Service\nProfessional",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (proSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
+                            )
+                        }
                     }
                 }
             }

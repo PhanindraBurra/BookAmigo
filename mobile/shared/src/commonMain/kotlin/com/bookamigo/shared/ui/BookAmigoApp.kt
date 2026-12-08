@@ -51,8 +51,8 @@ fun BookAmigoApp(
             )
         }
 
-        val backStack = remember { mutableStateListOf<Screen>(Screen.Welcome) }
-        val screen = backStack.lastOrNull() ?: Screen.Welcome
+        val backStack = remember { mutableStateListOf<Screen>(Screen.Login) }
+        val screen = backStack.lastOrNull() ?: Screen.Login
         fun navigateTo(target: Screen) {
             if (backStack.lastOrNull() != target) backStack.add(target)
         }
