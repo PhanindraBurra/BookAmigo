@@ -234,6 +234,7 @@ fun AgentJobsScreen(
 ) {
     val scope = rememberCoroutineScope()
     var jobs by remember { mutableStateOf<List<BookingSummaryDto>>(emptyList()) }
+    var busyJobId by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -305,13 +306,16 @@ fun AgentJobsScreen(
                         "ACCEPTED" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BookAmigoPrimaryButton(
                                 text = "Start Job",
+                                enabled = busyJobId != j.id,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     scope.launch {
+                                        busyJobId = j.id
                                         when (val r = apiClient.updateJobStatus(j.id, "IN_PROGRESS")) {
                                             is ApiResult.Success -> refresh()
                                             is ApiResult.Error -> error = "${r.code}: ${r.message}"
                                         }
+                                        busyJobId = null
                                     }
                                 },
                             )
@@ -320,13 +324,16 @@ fun AgentJobsScreen(
                         "IN_PROGRESS" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BookAmigoPrimaryButton(
                                 text = "Complete Job",
+                                enabled = busyJobId != j.id,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     scope.launch {
+                                        busyJobId = j.id
                                         when (val r = apiClient.updateJobStatus(j.id, "COMPLETED")) {
                                             is ApiResult.Success -> refresh()
                                             is ApiResult.Error -> error = "${r.code}: ${r.message}"
                                         }
+                                        busyJobId = null
                                     }
                                 },
                             )
