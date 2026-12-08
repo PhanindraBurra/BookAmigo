@@ -76,7 +76,7 @@ fun BookAmigoApp(
                 if (isAuthenticated) {
                     val roleLabel = if (currentUser?.role == UserRole.AGENT) "Professional" else "Customer"
                     Column {
-                        BookAmigoTopBar(title = "BookAmigo", subtitle = "$roleLabel · $platform")
+                        BookAmigoTopBar(title = "BookAmigo", subtitle = "$roleLabel · Trusted Home Services")
                         if (backStack.size > 1) {
                             BookAmigoSecondaryButton(
                                 text = "← Back",

@@ -59,6 +59,10 @@ object AndroidFilePickerBridge {
     var pickerAdapter: FilePickerAdapter? = null
 }
 
+object AndroidBackBridge {
+    var onBack: (() -> Boolean)? = null
+}
+
 actual fun createFilePickerAdapter(): FilePickerAdapter = object : FilePickerAdapter {
     override fun isConfigured(): Boolean = AndroidFilePickerBridge.pickerAdapter?.isConfigured() ?: false
     override suspend fun pickFile(allowedMimeTypes: List<String>): SelectedFile? =

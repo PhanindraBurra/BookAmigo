@@ -80,6 +80,16 @@ class MainActivity : ComponentActivity() {
         }
         runCatching { FirebaseApp.initializeApp(this) }
         runCatching { wireFirebaseAdapters() }
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val handled = com.bookamigo.shared.platform.AndroidBackBridge.onBack?.invoke() ?: false
+                if (!handled) {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            }
+        })
         setContent {
             BookAmigoApp(platform = platformName())
         }
