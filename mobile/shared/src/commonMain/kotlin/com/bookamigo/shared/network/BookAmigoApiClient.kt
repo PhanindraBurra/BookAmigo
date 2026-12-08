@@ -138,6 +138,23 @@ class BookAmigoApiClient(
     suspend fun getAgentEarnings(): ApiResult<EarningsResponse> =
         get("/api/v1/agent/earnings")
 
+    suspend fun getAgentProfile(): ApiResult<Map<String, String>> =
+        get("/api/v1/agent/profile")
+
+    suspend fun updateAgentProfile(displayName: String, bio: String): ApiResult<Map<String, Boolean>> =
+        post("/api/v1/agent/profile", mapOf("displayName" to displayName, "bio" to bio))
+
+    suspend fun requestSignedUploadUrl(
+        bucket: String,
+        fileName: String,
+        mimeType: String,
+        sizeBytes: Int,
+    ): ApiResult<Map<String, String>> =
+        post(
+            "/api/v1/storage/signed-url",
+            mapOf("bucket" to bucket, "fileName" to fileName, "mimeType" to mimeType, "sizeBytes" to sizeBytes.toString()),
+        )
+
     private suspend inline fun <reified Res> get(path: String): ApiResult<Res> {
         return try {
             val token = tokenStorage.getToken()

@@ -54,6 +54,22 @@ fun AgentDashboardScreen(
                 Text("Paid: ₹${(earnings?.paidPaise ?: 0) / 100}")
                 Text("Pending: ₹${(earnings?.pendingPaise ?: 0) / 100}")
             }
+            var docStatus by remember { mutableStateOf<String?>(null) }
+            BookAmigoCard {
+                Text("Verification & Profile", fontWeight = FontWeight.SemiBold)
+                BookAmigoSecondaryButton(
+                    text = "Request Verification Doc Upload URL",
+                    onClick = {
+                        scope.launch {
+                            when (val res = apiClient.requestSignedUploadUrl("verification-docs", "id-proof.pdf", "application/pdf", 1024)) {
+                                is ApiResult.Success -> docStatus = "Signed upload URL ready"
+                                is ApiResult.Error -> docStatus = res.message
+                            }
+                        }
+                    },
+                )
+                docStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
         }
     }
 }

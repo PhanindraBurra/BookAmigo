@@ -146,3 +146,64 @@ test(
     }
   }
 );
+
+test(
+  'WP14 DB concurrency: simultaneous Serializable booking attempts allow only one winner',
+  { skip: !canRunLiveDbTests },
+  async () => {
+    const customer = await db.user.findFirst({ where: { email: 'customer@bookamigo.dev' }, select: { id: true } });
+    const agent = await db.agentProfile.findFirst({ where: { verificationStatus: 'APPROVED' }, select: { id: true } });
+    const service = await db.service.findFirst({ where: { isActive: true }, select: { id: true, basePrice: true } });
+    assert.ok(customer && agent && service, 'Seeded customer, approved agent, and active service required');
+
+    const slotAt = new Date('2026-12-26T10:00:00.000Z');
+    const createdIds = [];
+
+    async function attempt() {
+      try {
+        const id = await db.$transaction(
+          async (tx) => {
+            const conflict = await tx.booking.findFirst({
+              where: {
+                agentId: agent.id,
+                scheduledAt: slotAt,
+                status: { in: ['PENDING_PAYMENT', 'AWAITING_AGENT', 'ACCEPTED', 'IN_PROGRESS'] },
+              },
+              select: { id: true },
+            });
+            if (conflict) throw new Error('SLOT_CONFLICT');
+            const created = await tx.booking.create({
+              data: {
+                customerId: customer.id,
+                agentId: agent.id,
+                serviceId: service.id,
+                scheduledAt: slotAt,
+                durationMins: 60,
+                totalAmount: service.basePrice,
+                status: 'AWAITING_AGENT',
+              },
+              select: { id: true },
+            });
+            return created.id;
+          },
+          { isolationLevel: 'Serializable' }
+        );
+        createdIds.push(id);
+        return { ok: true };
+      } catch {
+        return { ok: false };
+      }
+    }
+
+    try {
+      const results = await Promise.all([attempt(), attempt()]);
+      assert.equal(results.filter((r) => r.ok).length, 1);
+      assert.equal(results.filter((r) => !r.ok).length, 1);
+    } finally {
+      if (createdIds.length) {
+        await db.booking.deleteMany({ where: { id: { in: createdIds } } });
+      }
+      await db.$disconnect();
+    }
+  }
+);
