@@ -250,16 +250,26 @@ fun CustomerBookingsScreen(apiClient: BookAmigoApiClient) {
                             )
                         }
                         if (showReschedule) {
-                            BookAmigoTextField(
-                                value = newSlot,
-                                onValueChange = { newSlot = it },
-                                label = "New ISO DateTime",
+                            val slots = listOf(
+                                "09:00 AM" to "2026-12-10T03:30:00.000Z",
+                                "11:00 AM" to "2026-12-10T05:30:00.000Z",
+                                "02:00 PM" to "2026-12-10T08:30:00.000Z",
+                                "04:00 PM" to "2026-12-10T10:30:00.000Z",
                             )
+                            var selectedSlot by remember(b.id) { mutableStateOf(slots.first().second) }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                slots.forEach { (label, iso) ->
+                                    BookAmigoSecondaryButton(
+                                        text = if (selectedSlot == iso) "✓ $label" else label,
+                                        onClick = { selectedSlot = iso },
+                                    )
+                                }
+                            }
                             BookAmigoPrimaryButton(
                                 text = "Confirm Reschedule",
                                 onClick = {
                                     scope.launch {
-                                        when (val res = apiClient.rescheduleBooking(b.id, newSlot.trim())) {
+                                        when (val res = apiClient.rescheduleBooking(b.id, selectedSlot)) {
                                             is ApiResult.Success -> {
                                                 showReschedule = false
                                                 refresh()
@@ -273,22 +283,31 @@ fun CustomerBookingsScreen(apiClient: BookAmigoApiClient) {
                     }
                     if (b.status == "COMPLETED") {
                         var showReview by remember(b.id) { mutableStateOf(false) }
+                        var reviewRating by remember(b.id) { mutableStateOf(5) }
                         var reviewComment by remember(b.id) { mutableStateOf("") }
                         BookAmigoSecondaryButton(
                             text = "Rate & Review",
                             onClick = { showReview = !showReview },
                         )
                         if (showReview) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                (1..5).forEach { star ->
+                                    BookAmigoSecondaryButton(
+                                        text = if (star <= reviewRating) "★$star" else "☆$star",
+                                        onClick = { reviewRating = star },
+                                    )
+                                }
+                            }
                             BookAmigoTextField(
                                 value = reviewComment,
                                 onValueChange = { reviewComment = it },
-                                label = "Your Review (5★)",
+                                label = "Your Review",
                             )
                             BookAmigoPrimaryButton(
                                 text = "Submit Review",
                                 onClick = {
                                     scope.launch {
-                                        when (val res = apiClient.submitReview(b.id, 5, reviewComment.trim())) {
+                                        when (val res = apiClient.submitReview(b.id, reviewRating, reviewComment.trim())) {
                                             is ApiResult.Success -> {
                                                 showReview = false
                                                 refresh()

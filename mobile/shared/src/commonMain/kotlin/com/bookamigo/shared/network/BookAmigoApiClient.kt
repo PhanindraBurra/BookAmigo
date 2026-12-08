@@ -92,6 +92,12 @@ class BookAmigoApiClient(
     suspend fun validateCoupon(code: String, amountPaise: Int): ApiResult<Map<String, String>> =
         post("/api/v1/customer/coupons/validate", mapOf("code" to code, "amountPaise" to amountPaise.toString()))
 
+    suspend fun updateProfile(name: String, phone: String): ApiResult<Map<String, Boolean>> =
+        post("/api/v1/customer/profile", mapOf("name" to name, "phone" to phone))
+
+    suspend fun deleteAddress(addressId: String): ApiResult<Map<String, Boolean>> =
+        post("/api/v1/customer/addresses/$addressId", mapOf("_method" to "DELETE"))
+
     suspend fun getAgentJobs(): ApiResult<JobsResponse> =
         get("/api/v1/agent/jobs")
 
