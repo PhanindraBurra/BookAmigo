@@ -103,7 +103,27 @@ fun BookingChatScreen(
         }
     }
 
-    LaunchedEffect(bookingId) { refresh() }
+    LaunchedEffect(bookingId) {
+        com.bookamigo.shared.network.BookingRealtimeManager(apiClient)
+            .observeBookingChat(bookingId)
+            .collect { state ->
+                when (state) {
+                    is com.bookamigo.shared.network.RealtimeState.Connecting -> {
+                        loading = true
+                        error = null
+                    }
+                    is com.bookamigo.shared.network.RealtimeState.Connected -> {
+                        loading = false
+                        error = null
+                        messages = state.messages
+                    }
+                    is com.bookamigo.shared.network.RealtimeState.Error -> {
+                        loading = false
+                        error = state.message
+                    }
+                }
+            }
+    }
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
