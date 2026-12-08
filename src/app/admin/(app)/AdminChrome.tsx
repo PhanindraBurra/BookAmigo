@@ -80,10 +80,11 @@ export function AdminChrome({
         </nav>
         <div className="border-t border-slate-100 px-4 py-3 text-xs text-slate-400">
           {email}
-        <form action={adminLogout}>
-            <button className="text-xs font-medium text-[#FFD25A] hover:underline">Sign out</button>
+          <form action={adminLogout}>
+            <button className="mt-1 font-medium text-[#FFD25A] hover:underline">Sign out</button>
           </form>
-        </header>
+        </div>
+      </aside>
         {mobileNavOpen && (
           <nav className="flex flex-col gap-1 border-b border-[#EDE4D3] bg-[#0B1739] px-3 py-2 sm:hidden">
             {navItems.map(({ href, label, icon: Icon }) => {
