@@ -1,6 +1,10 @@
 package com.bookamigo.android
 
 import android.Manifest
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -69,11 +73,48 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (isDebuggable) {
+            installDebugCrashHandler()
+            showPendingCrashReportIfAny()
+        }
         runCatching { FirebaseApp.initializeApp(this) }
         runCatching { wireFirebaseAdapters() }
         setContent {
             BookAmigoApp(platform = platformName())
         }
+    }
+
+    private fun installDebugCrashHandler() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching {
+                val raw = android.util.Log.getStackTraceString(throwable)
+                val redacted = raw
+                    .replace(Regex("Bearer\\s+[A-Za-z0-9._-]+"), "Bearer [REDACTED]")
+                    .replace(Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"), "[EMAIL]")
+                    .replace(Regex("\\+\\d{8,15}"), "[PHONE]")
+                java.io.File(filesDir, "last_crash.txt").writeText(redacted.take(4000))
+            }
+            previous?.uncaughtException(thread, throwable)
+        }
+    }
+
+    private fun showPendingCrashReportIfAny() {
+        val file = java.io.File(filesDir, "last_crash.txt")
+        if (!file.exists()) return
+        val report = runCatching { file.readText() }.getOrNull().orEmpty()
+        file.delete()
+        if (report.isBlank()) return
+        AlertDialog.Builder(this)
+            .setTitle("Debug Crash Report")
+            .setMessage(report.take(1500))
+            .setPositiveButton("Copy") { _, _ ->
+                val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.setPrimaryClip(ClipData.newPlainText("BookAmigo Crash", report))
+            }
+            .setNegativeButton("Dismiss", null)
+            .show()
     }
 
     private fun wireFirebaseAdapters() {
