@@ -86,11 +86,17 @@ fun AgentDashboardScreen(
             BookAmigoCard {
                 Text("Verification & Documents", fontWeight = FontWeight.SemiBold)
                 BookAmigoSecondaryButton(
-                    text = "Request Verification Doc Upload URL",
+                    text = "Select & Upload Verification Doc",
                     onClick = {
                         scope.launch {
-                            when (val res = apiClient.requestSignedUploadUrl("verification-docs", "id-proof.pdf", "application/pdf", 1024)) {
-                                is ApiResult.Success -> docStatus = "Signed upload URL ready"
+                            val picker = com.bookamigo.shared.platform.createFilePickerAdapter()
+                            val file = picker.pickFile(listOf("application/pdf", "image/jpeg", "image/png"))
+                            if (file == null) {
+                                docStatus = "No file selected"
+                                return@launch
+                            }
+                            when (val res = apiClient.requestSignedUploadUrl("verification-docs", file.fileName, file.mimeType, file.bytes.size)) {
+                                is ApiResult.Success -> docStatus = "Signed upload URL ready for ${file.fileName}"
                                 is ApiResult.Error -> docStatus = res.message
                             }
                         }
