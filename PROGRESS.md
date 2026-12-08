@@ -15,7 +15,9 @@
 ## Completed Source Packages
 - **Firebase OTP & FCM**: Backend JWKS ID-token verification (`/api/v1/auth/otp`), atomic PostgreSQL `OtpRateLimit`, FCM HTTP v1 (`/api/v1/device-tokens`), Android `MainActivity.kt` & iOS `BookAmigoApp.swift` bridges, `PhoneOtpScreen.kt` (`+91` 10-digit input, `BILLING_NOT_ENABLED` friendly fallback).
 - **Supabase Storage & Realtime**: Signed upload/download URLs (`/api/v1/storage/signed-url` for `verification-docs`, `profile-photos`, `service-images`), private channel auth (`/api/v1/realtime/auth`), `BookingRealtimeManager.kt` (bounded 500-message dedup, backoff, `BookingChatScreen` integration).
-- **WP14 & WP15A Mobile**: `WelcomeScreen` (`mobile_welcome_screen/code.html`), `LoginScreen` with `Customer` / `Service Professional` role selector, `backStack` + `registerBackHandler`, `CustomerBookScreen` (providers, `upcomingIstDates`, `getAvailableSlots`, coupon apply/remove), `CustomerBookingsScreen` (reschedule, cancel confirmation, 1–5 star review), `Screen.Profile` (edit name, read-only verified phone, address edit/delete), `AgentDashboardScreen` (profile, `FilePickerAdapter` signed upload, 7-day availability, leave, services/pricing).
+- **WP15B & WP15C**: `AgentJobsScreen` (`observeSyncTicks`, `busyJobId` try/finally guard, `Accept`/`Reject`/`Start Job`/`Complete Job`/`Chat`), `AgentDashboardScreen` (earnings summary).
+- **WP16 (Admin Web)**: Verified `AdminChrome.tsx` Emerald Premium palette (`#FAF6EE`, `#EDE4D3`, `#0B1739`) and 11 Admin routes (`/admin/dashboard`..`/admin/audit-log`).
+- **WP17 (Pending)**: Direct Supabase WebSocket transport (currently using `BookingRealtimeManager` controlled polling fallback).
 
 ## Deferred External Dependencies (D17)
 - Cloud hosting (Vercel/Railway)
