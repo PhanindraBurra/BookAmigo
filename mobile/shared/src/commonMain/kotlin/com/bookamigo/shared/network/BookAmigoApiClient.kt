@@ -83,6 +83,15 @@ class BookAmigoApiClient(
     suspend fun sendBookingMessage(bookingId: String, body: String): ApiResult<Unit> =
         post("/api/v1/customer/bookings/$bookingId/messages", SendMessageRequest(body))
 
+    suspend fun rescheduleBooking(bookingId: String, scheduledAt: String): ApiResult<JobActionResponse> =
+        post("/api/v1/customer/bookings/$bookingId/reschedule", mapOf("scheduledAt" to scheduledAt))
+
+    suspend fun submitReview(bookingId: String, rating: Int, comment: String): ApiResult<Map<String, Boolean>> =
+        post("/api/v1/customer/bookings/$bookingId/review", mapOf("rating" to rating.toString(), "comment" to comment))
+
+    suspend fun validateCoupon(code: String, amountPaise: Int): ApiResult<Map<String, String>> =
+        post("/api/v1/customer/coupons/validate", mapOf("code" to code, "amountPaise" to amountPaise.toString()))
+
     suspend fun getAgentJobs(): ApiResult<JobsResponse> =
         get("/api/v1/agent/jobs")
 
