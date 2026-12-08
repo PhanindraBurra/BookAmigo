@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   const [agent, service] = await Promise.all([
     db.agentProfile.findUnique({
       where: { id: agentId },
-      select: { id: true, verificationStatus: true },
+      select: { id: true, verificationStatus: true, weeklyHours: true },
     }),
     db.service.findUnique({
       where: { id: serviceId },
@@ -37,9 +37,25 @@ export async function GET(req: NextRequest) {
     return apiError('NOT_FOUND', 'Active service not found.', 404);
   }
 
-  // Asia/Kolkata (+05:30) working window: 09:00 to 18:00 IST
-  const windowStart = new Date(`${dateStr}T09:00:00+05:30`);
-  const windowEnd = new Date(`${dateStr}T18:00:00+05:30`);
+  // Resolve Asia/Kolkata (+05:30) day-of-week working window from AgentProfile.weeklyHours
+  const dayOfWeek = new Date(`${dateStr}T12:00:00+05:30`).getUTCDay();
+  const weekly = Array.isArray(agent.weeklyHours)
+    ? (agent.weeklyHours as Array<{
+        dayOfWeek?: number;
+        startTime?: string;
+        endTime?: string;
+        isClosed?: boolean;
+      }>)
+    : [];
+  const dayEntry = weekly.find((w) => w.dayOfWeek === dayOfWeek);
+  if (dayEntry?.isClosed) {
+    return apiOk({ date: dateStr, timezone: 'Asia/Kolkata', slots: [] });
+  }
+  const startHhmm = dayEntry?.startTime || '09:00';
+  const endHhmm = dayEntry?.endTime || '18:00';
+
+  const windowStart = new Date(`${dateStr}T${startHhmm}:00+05:30`);
+  const windowEnd = new Date(`${dateStr}T${endHhmm}:00+05:30`);
 
   const [bookings, timeOffs] = await Promise.all([
     db.booking.findMany({
