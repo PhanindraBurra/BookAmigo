@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -14,6 +15,8 @@ import {
   Image,
   History,
   Activity,
+  Menu,
+  X,
 } from "lucide-react";
 import { Wordmark } from "@/components/Wordmark";
 import { adminLogout } from "./actions";
@@ -45,6 +48,7 @@ export function AdminChrome({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const navItems = reviewer ? REVIEWER_NAV : NAV_ITEMS;
 
   return (
@@ -76,18 +80,74 @@ export function AdminChrome({
         </nav>
         <div className="border-t border-slate-100 px-4 py-3 text-xs text-slate-400">
           {email}
-          <form action={adminLogout}>
+        <form action={adminLogout}>
+            <button className="text-xs font-medium text-[#FFD25A] hover:underline">Sign out</button>
+          </form>
+        </header>
+        {mobileNavOpen && (
+          <nav className="flex flex-col gap-1 border-b border-[#EDE4D3] bg-[#0B1739] px-3 py-2 sm:hidden">
+            {navItems.map(({ href, label, icon: Icon }) => {
+              const active = pathname === href || pathname.startsWith(href + "/");
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={() => setMobileNavOpen(false)}
+                  className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium ${
+                    active ? "bg-[#F4B624] text-[#0B1739]" : "text-[#FAF6EE]/85 hover:bg-[#132352]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  {label}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
             <button className="mt-1 font-medium text-slate-600 hover:underline">Sign out</button>
           </form>
         </div>
       </aside>
 
       <div className="flex flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 sm:hidden">
-          <span className="font-semibold text-[#FAF6EE]">
-            <Wordmark suffix={reviewer ? "Admin" : "Super Admin"} />
-          </span>
-          <form action={adminLogout}>
+        <header className="flex items-center justify-between border-b border-[#132352] bg-[#0B1739] px-4 py-3 text-[#FAF6EE] sm:hidden">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-label="Toggle admin navigation"
+              onClick={() => setMobileNavOpen((prev) => !prev)}
+              className="rounded p-1 text-[#FAF6EE] hover:bg-[#132352]"
+            >
+              {mobileNavOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+            <span className="font-semibold text-[#FAF6EE]">
+              <Wordmark suffix={reviewer ? "Admin" : "Super Admin"} />
+            </span>
+          </div>
+        <form action={adminLogout}>
+            <button className="text-xs font-medium text-[#FFD25A] hover:underline">Sign out</button>
+          </form>
+        </header>
+        {mobileNavOpen && (
+          <nav className="flex flex-col gap-1 border-b border-[#EDE4D3] bg-[#0B1739] px-3 py-2 sm:hidden">
+            {navItems.map(({ href, label, icon: Icon }) => {
+              const active = pathname === href || pathname.startsWith(href + "/");
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={() => setMobileNavOpen(false)}
+                  className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium ${
+                    active ? "bg-[#F4B624] text-[#0B1739]" : "text-[#FAF6EE]/85 hover:bg-[#132352]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  {label}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
             <button className="text-xs font-medium text-slate-600 hover:underline">Sign out</button>
           </form>
         </header>
