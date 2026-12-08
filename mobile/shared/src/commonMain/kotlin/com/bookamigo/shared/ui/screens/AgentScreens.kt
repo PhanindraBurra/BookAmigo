@@ -55,8 +55,36 @@ fun AgentDashboardScreen(
                 Text("Pending: ₹${(earnings?.pendingPaise ?: 0) / 100}")
             }
             var docStatus by remember { mutableStateOf<String?>(null) }
+            var displayName by remember { mutableStateOf("") }
+            var bio by remember { mutableStateOf("") }
+            var profileStatus by remember { mutableStateOf<String?>(null) }
             BookAmigoCard {
-                Text("Verification & Profile", fontWeight = FontWeight.SemiBold)
+                Text("Professional Profile", fontWeight = FontWeight.SemiBold)
+                com.bookamigo.shared.ui.components.BookAmigoTextField(
+                    value = displayName,
+                    onValueChange = { displayName = it },
+                    label = "Display Name",
+                )
+                com.bookamigo.shared.ui.components.BookAmigoTextField(
+                    value = bio,
+                    onValueChange = { bio = it },
+                    label = "Bio",
+                )
+                BookAmigoPrimaryButton(
+                    text = "Save Profile",
+                    onClick = {
+                        scope.launch {
+                            when (val res = apiClient.updateAgentProfile(displayName.trim(), bio.trim())) {
+                                is ApiResult.Success -> profileStatus = "Profile updated"
+                                is ApiResult.Error -> profileStatus = res.message
+                            }
+                        }
+                    },
+                )
+                profileStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+            BookAmigoCard {
+                Text("Verification & Documents", fontWeight = FontWeight.SemiBold)
                 BookAmigoSecondaryButton(
                     text = "Request Verification Doc Upload URL",
                     onClick = {
@@ -69,6 +97,38 @@ fun AgentDashboardScreen(
                     },
                 )
                 docStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+            var startTime by remember { mutableStateOf("09:00") }
+            var endTime by remember { mutableStateOf("18:00") }
+            var availStatus by remember { mutableStateOf<String?>(null) }
+            BookAmigoCard {
+                Text("Weekly Availability (IST)", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.bookamigo.shared.ui.components.BookAmigoTextField(
+                        value = startTime,
+                        onValueChange = { startTime = it },
+                        label = "Start (HH:mm)",
+                        modifier = Modifier.weight(1f),
+                    )
+                    com.bookamigo.shared.ui.components.BookAmigoTextField(
+                        value = endTime,
+                        onValueChange = { endTime = it },
+                        label = "End (HH:mm)",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                BookAmigoSecondaryButton(
+                    text = "Save Working Hours",
+                    onClick = {
+                        scope.launch {
+                            when (val res = apiClient.updateAgentAvailability(startTime.trim(), endTime.trim())) {
+                                is ApiResult.Success -> availStatus = "Working hours saved"
+                                is ApiResult.Error -> availStatus = res.message
+                            }
+                        }
+                    },
+                )
+                availStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
         }
     }

@@ -144,6 +144,18 @@ class BookAmigoApiClient(
     suspend fun updateAgentProfile(displayName: String, bio: String): ApiResult<Map<String, Boolean>> =
         post("/api/v1/agent/profile", mapOf("displayName" to displayName, "bio" to bio))
 
+    suspend fun getAgentAvailability(): ApiResult<Map<String, String>> =
+        get("/api/v1/agent/availability")
+
+    suspend fun updateAgentAvailability(startTime: String, endTime: String): ApiResult<Map<String, Boolean>> =
+        post("/api/v1/agent/availability", mapOf("startTime" to startTime, "endTime" to endTime))
+
+    suspend fun addAgentTimeOff(startAt: String, endAt: String, reason: String): ApiResult<Map<String, Boolean>> =
+        post("/api/v1/agent/time-off", mapOf("startAt" to startAt, "endAt" to endAt, "reason" to reason))
+
+    suspend fun getReview(bookingId: String): ApiResult<Map<String, String>> =
+        get("/api/v1/customer/bookings/$bookingId/review")
+
     suspend fun requestSignedUploadUrl(
         bucket: String,
         fileName: String,
