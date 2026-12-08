@@ -380,15 +380,29 @@ fun LoginScreen(
                 }
             }
         }
-        BookAmigoTextField(value = email, onValueChange = { email = it }, label = "Email Address")
-        Spacer(Modifier.height(12.dp))
-        BookAmigoTextField(value = password, onValueChange = { password = it }, label = "Password", isPassword = true)
-        Spacer(Modifier.height(20.dp))
-        BookAmigoPrimaryButton(
+        AuthInputField(
+            value = email,
+            onValueChange = { email = it },
+            label = "Email Address",
+            leadingIcon = Icons.Filled.Email,
+            keyboardType = KeyboardType.Email,
+        )
+        AuthInputField(
+            value = password,
+            onValueChange = { password = it },
+            label = "Password",
+            leadingIcon = Icons.Filled.Lock,
+            isPassword = true,
+            keyboardType = KeyboardType.Password,
+        )
+        AuthGradientButton(
             text = "Sign In",
             loading = loading,
-            enabled = email.isNotBlank() && password.isNotBlank(),
             onClick = {
+                if (email.isBlank() || password.isBlank()) {
+                    error = "Please enter your email address and password."
+                    return@AuthGradientButton
+                }
                 scope.launch {
                     loading = true
                     error = null
@@ -397,14 +411,27 @@ fun LoginScreen(
                             tokenStorage.saveToken(res.data.token)
                             onLoginSuccess(res.data.user)
                         }
-                        is ApiResult.Error -> error = "${res.code}: ${res.message}"
+                        is ApiResult.Error -> error = res.message
                     }
                     loading = false
                 }
             },
         )
-        Spacer(Modifier.height(12.dp))
-        BookAmigoSecondaryButton(text = "Sign in with Mobile OTP", onClick = { onNavigatePhoneOtp(selectedRole) })
+        OutlinedButton(
+            onClick = { onNavigatePhoneOtp(selectedRole) },
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.5.dp, BookAmigoColors.NightNavyPrimary),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = BookAmigoColors.NightNavyPrimary),
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.PhoneAndroid,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text("Sign in with Mobile OTP", fontWeight = FontWeight.SemiBold)
+        }
         Spacer(Modifier.height(8.dp))
         Column(
             modifier = Modifier
