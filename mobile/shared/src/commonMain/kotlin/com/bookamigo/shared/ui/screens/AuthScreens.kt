@@ -53,6 +53,72 @@ import com.bookamigo.shared.ui.components.*
 import kotlinx.coroutines.launch
 
 @Composable
+private fun AuthRoleSelector(
+    selectedRole: String,
+    onSelectRole: (String) -> Unit,
+) {
+    Surface(
+        color = BookAmigoColors.WarmBeigeBackground,
+        shape = RoundedCornerShape(50),
+        border = BorderStroke(1.dp, BookAmigoColors.WarmBeigeSurface),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth().padding(4.dp)) {
+            val custSelected = selectedRole == "CUSTOMER"
+            Surface(
+                onClick = { onSelectRole("CUSTOMER") },
+                color = if (custSelected) BookAmigoColors.NightNavyPrimary else BookAmigoColors.WarmBeigeBackground,
+                shape = RoundedCornerShape(50),
+                border = if (custSelected) BorderStroke(1.5.dp, BookAmigoColors.GoldenYellowAccent) else null,
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+            ) {
+                Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.Person,
+                            contentDescription = null,
+                            tint = if (custSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "Customer",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (custSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
+                        )
+                    }
+                }
+            }
+            val proSelected = selectedRole == "AGENT"
+            Surface(
+                onClick = { onSelectRole("AGENT") },
+                color = if (proSelected) BookAmigoColors.NightNavyPrimary else BookAmigoColors.WarmBeigeBackground,
+                shape = RoundedCornerShape(50),
+                border = if (proSelected) BorderStroke(1.5.dp, BookAmigoColors.GoldenYellowAccent) else null,
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+            ) {
+                Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.Build,
+                            contentDescription = null,
+                            tint = if (proSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "Service\nProfessional",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (proSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun AuthInputField(
     value: String,
     onValueChange: (String) -> Unit,
@@ -133,6 +199,9 @@ private fun AuthGradientButton(
         }
     }
 }
+
+@Composable
+fun WelcomeScreen(
     onGetStarted: () -> Unit,
     onLogin: () -> Unit,
 ) {
@@ -496,21 +565,10 @@ fun RegisterScreen(
             label = "Full Name",
             leadingIcon = Icons.Filled.Person,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            BookAmigoSecondaryButton(
-                text = if (selectedRole == "CUSTOMER") "✓ Customer" else "Customer",
-                modifier = Modifier.weight(1f),
-                onClick = { selectedRole = "CUSTOMER" },
-            )
-            BookAmigoSecondaryButton(
-                text = if (selectedRole == "AGENT") "✓ Service\nProfessional" else "Service\nProfessional",
-                modifier = Modifier.weight(1f),
-                onClick = { selectedRole = "AGENT" },
-            )
-        }
+        AuthRoleSelector(
+            selectedRole = selectedRole,
+            onSelectRole = { selectedRole = it },
+        )
         AuthInputField(
             value = email,
             onValueChange = { email = it },
