@@ -518,13 +518,22 @@ fun RegisterScreen(
             leadingIcon = Icons.Filled.Email,
             keyboardType = KeyboardType.Email,
         )
-        BookAmigoTextField(value = password, onValueChange = { password = it }, label = "Password (min 8 chars)", isPassword = true)
-        Spacer(Modifier.height(20.dp))
-        BookAmigoPrimaryButton(
-            text = "Register",
+        AuthInputField(
+            value = password,
+            onValueChange = { password = it },
+            label = "Password (min 8 chars)",
+            leadingIcon = Icons.Filled.Lock,
+            isPassword = true,
+            keyboardType = KeyboardType.Password,
+        )
+        AuthGradientButton(
+            text = "Create Account",
             loading = loading,
-            enabled = name.isNotBlank() && email.isNotBlank() && password.length >= 8,
             onClick = {
+                if (name.isBlank() || email.isBlank() || password.length < 8) {
+                    error = "Please enter your name, email address, and an 8+ character password."
+                    return@AuthGradientButton
+                }
                 scope.launch {
                     loading = true
                     error = null
@@ -533,13 +542,32 @@ fun RegisterScreen(
                             tokenStorage.saveToken(res.data.token)
                             onRegisterSuccess(res.data.user)
                         }
-                        is ApiResult.Error -> error = "${res.code}: ${res.message}"
+                        is ApiResult.Error -> error = res.message
                     }
                     loading = false
                 }
             },
         )
-        Spacer(Modifier.height(12.dp))
-        BookAmigoSecondaryButton(text = "Back to Sign In", onClick = onBackToLogin)
+        Column(
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .clickable { onBackToLogin() }
+                .padding(top = 8.dp, bottom = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "Already have an account? Sign In",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = BookAmigoColors.NightNavyPrimary,
+            )
+            Spacer(Modifier.height(2.dp))
+            Box(
+                modifier = Modifier
+                    .width(120.dp)
+                    .height(2.dp)
+                    .background(BookAmigoColors.GoldenYellowAccent)
+            )
+        }
     }
 }
