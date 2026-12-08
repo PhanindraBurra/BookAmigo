@@ -16,6 +16,14 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        val apiBaseUrl = (project.findProperty("BOOKAMIGO_API_BASE_URL") as? String)
+            ?: System.getenv("BOOKAMIGO_API_BASE_URL")
+            ?: "http://10.0.2.2:3000"
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {

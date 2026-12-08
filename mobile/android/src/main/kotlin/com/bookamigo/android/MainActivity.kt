@@ -91,7 +91,10 @@ class MainActivity : ComponentActivity() {
             }
         })
         setContent {
-            BookAmigoApp(platform = platformName())
+            BookAmigoApp(
+                platform = platformName(),
+                apiBaseUrl = BuildConfig.API_BASE_URL,
+            )
         }
     }
 
