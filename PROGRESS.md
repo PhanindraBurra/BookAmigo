@@ -1,0 +1,21 @@
+# BookAmigo — Development Progress
+
+## Verified Baseline
+- **Backend Unit Tests**: `26/26` passing (`npm test`)
+- **Live PostgreSQL Integration Tests**: `2/2` passing (`tests/integration/db.test.mjs` against `BookAmigo-Dev`, including `Serializable` booking concurrency test)
+- **TypeScript**: `0` errors (`npx tsc --noEmit`)
+- **Next.js Production Build**: `56/56` routes passing (`npx next build --webpack`, including `/api/health`)
+- **Prisma Migrations**: `0001_init` through `0005_realtime_rls` applied on `BookAmigo-Dev`
+
+## Completed Work Packages
+- **Firebase OTP & FCM**: Backend JWKS ID-token verification (`/api/v1/auth/otp`), atomic PostgreSQL `OtpRateLimit`, FCM HTTP v1 (`/api/v1/device-tokens`), Android `MainActivity.kt` & iOS `BookAmigoApp.swift` bridges, `PhoneOtpScreen.kt` (`+91` 10-digit input, `BILLING_NOT_ENABLED` friendly fallback).
+- **Supabase Storage & Realtime**: Signed upload/download URLs (`/api/v1/storage/signed-url` for `verification-docs`, `profile-photos`, `service-images`), private channel auth (`/api/v1/realtime/auth`), `BookingRealtimeManager.kt` (bounded 500-message dedup, backoff, `BookingChatScreen` integration).
+- **WP14 & WP15A Mobile**: `WelcomeScreen` (`mobile_welcome_screen/code.html`), `LoginScreen` with `Customer` / `Service Professional` role selector, `backStack` + `registerBackHandler`, `CustomerBookScreen` (providers, `upcomingIstDates`, `getAvailableSlots`, coupon apply/remove), `CustomerBookingsScreen` (reschedule, cancel confirmation, 1–5 star review), `Screen.Profile` (edit name, read-only verified phone, address edit/delete), `AgentDashboardScreen` (profile, `FilePickerAdapter` signed upload, 7-day availability, leave, services/pricing).
+
+## Deferred External Dependencies (D17)
+- Cloud hosting (Vercel/Railway)
+- Razorpay test/live credentials (`NEXT_PUBLIC_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`)
+- Google Maps API key (`NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`)
+- Firebase SMS billing (Blaze plan)
+- Native iOS compilation on GitHub macOS Runner
+- Owner-local Android APK build & physical-device runtime verification (`cd mobile; .\gradlew.bat :android:clean :android:assembleDebug; cd ..; .\mobile\scripts\verify-apk.ps1`)

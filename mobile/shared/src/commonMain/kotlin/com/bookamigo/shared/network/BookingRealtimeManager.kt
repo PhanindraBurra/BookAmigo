@@ -71,4 +71,14 @@ class BookingRealtimeManager(
             }
         }
     }
+
+    /**
+     * Emits periodic sync ticks for booking/job lists, cancelling cleanly on disposal or logout.
+     */
+    fun observeSyncTicks(intervalMs: Long = 15_000L): Flow<Unit> = flow {
+        while (true) {
+            delay(intervalMs)
+            emit(Unit)
+        }
+    }
 }
