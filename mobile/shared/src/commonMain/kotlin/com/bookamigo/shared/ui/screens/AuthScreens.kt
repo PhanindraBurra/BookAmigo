@@ -1,7 +1,12 @@
 package com.bookamigo.shared.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,19 +37,45 @@ fun LoginScreen(
     var error by remember { mutableStateOf<String?>(null) }
 
     Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BookAmigoColors.WarmBeigeBackground)
+            .verticalScroll(rememberScrollState())
+            .imePadding()
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(
-            text = "BookAmigo",
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold,
+        Surface(
             color = BookAmigoColors.NightNavyPrimary,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text("Trusted Home Services", style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(24.dp))
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Surface(
+                    color = BookAmigoColors.GoldenYellowAccent,
+                    shape = RoundedCornerShape(999.dp),
+                ) {
+                    Text(
+                        text = "BOOKAMIGO",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = BookAmigoColors.NightNavyPrimary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+                Text(
+                    text = "Trusted Home Services",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = BookAmigoColors.OnDark,
+                )
+                Text(
+                    text = "Verified professionals at your doorstep.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BookAmigoColors.GoldenYellowHighlight,
+                )
+            }
+        }
         if (error != null) {
             BookAmigoErrorBanner(error!!)
             Spacer(Modifier.height(12.dp))
