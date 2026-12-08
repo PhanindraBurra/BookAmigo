@@ -66,7 +66,7 @@ private fun AuthRoleSelector(
         modifier = Modifier.fillMaxWidth(),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(4.dp)) {
-            val useStacked = maxWidth < 330.dp || fontScale > 1.25f
+            val useStacked = maxWidth < 270.dp || fontScale > 1.35f
             if (useStacked) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     RolePill(
