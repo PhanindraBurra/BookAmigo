@@ -1,0 +1,9 @@
+# Firebase App Hosting runtime settings only.
+# Secret and public environment values are provisioned in the Firebase console
+# or Cloud Secret Manager; no credentials belong in this repository.
+runConfig:
+  minInstances: 0
+  maxInstances: 10
+  concurrency: 40
+  cpu: 1
+  memoryMiB: 1024
