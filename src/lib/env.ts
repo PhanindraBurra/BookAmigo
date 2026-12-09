@@ -16,6 +16,7 @@ const serverEnvSchema = z.object({
   DIRECT_URL: z.string().min(1).optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional().or(z.literal('')),
   SUPABASE_SECRET_KEY: z.string().optional().or(z.literal('')),
+  SUPABASE_JWT_SECRET: z.string().optional().or(z.literal('')),
   JWT_SECRET: z.string().min(16).optional(),
   SUPER_ADMIN_KEY: z.string().min(8).optional().or(z.literal('')),
   RAZORPAY_KEY_SECRET: z.string().optional().or(z.literal('')),

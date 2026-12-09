@@ -65,7 +65,12 @@ test('WP9: mobile realtime transport requires authorized server config and uses 
   const client = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/network/BookAmigoApiClient.kt', 'utf8');
   assert.match(route, /requireApiAuth/);
   assert.match(route, /NEXT_PUBLIC_SUPABASE_ANON_KEY/);
+  assert.match(route, /SUPABASE_JWT_SECRET/);
+  assert.match(route, /setSubject\(auth\.session\.userId\)/);
   assert.match(client, /ktor\.client\.plugins\.websocket/);
   assert.match(client, /phx_join/);
   assert.match(client, /access_token/);
+  assert.match(client, /phx_reply/);
+  assert.match(client, /heartbeat/);
+  assert.match(client, /withTimeout\(240_000\)/);
 });

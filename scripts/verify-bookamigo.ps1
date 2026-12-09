@@ -25,15 +25,25 @@ if ($Scope -in @('mobile','all')) {
     Push-Location (Join-Path $root 'mobile'); try { & .\gradlew.bat :android:assembleDebug; if ($LASTEXITCODE -ne 0) { throw 'Android build failed.' } } finally { Pop-Location }
     & (Join-Path $root 'mobile\scripts\verify-apk.ps1') -ApkPath $apk
     if (-not (Test-Path $adb)) { throw "ADB not found at $adb" }
+    & $adb kill-server | Out-Null
+    & $adb start-server | Out-Null
     if ((& $adb get-state 2>$null) -ne 'device') {
-        if (-not (Get-Process emulator -ErrorAction SilentlyContinue)) { Start-Process $emu -ArgumentList '-avd',$Avd,'-no-snapshot-save','-no-boot-anim' -WindowStyle Hidden }
+        $avdProcess = @(Get-CimInstance Win32_Process -Filter "Name = 'emulator.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match "-avd\s+$Avd(\s|$)" })
+        if ($avdProcess.Count -gt 0) { $avdProcess | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Start-Sleep -Seconds 2 }
+        Start-Process $emu -ArgumentList '-avd',$Avd,'-no-snapshot-save','-no-boot-anim' -WindowStyle Hidden
         $ready = $false
         1..45 | ForEach-Object {
-            if ((& $adb get-state 2>$null) -eq 'device') { $ready = $true; return }
+            if ((& $adb get-state 2>$null) -eq 'device' -and (& $adb shell getprop sys.boot_completed 2>$null).Trim() -eq '1') { $ready = $true; return }
             Start-Sleep -Seconds 2
         }
         if (-not $ready) { throw "AVD $Avd did not reach device state within 90 seconds." }
     }
+    $packageReady = $false
+    1..30 | ForEach-Object {
+        if ((& $adb shell cmd package list packages 2>$null) -match 'com.bookamigo') { $packageReady = $true; return }
+        Start-Sleep -Seconds 2
+    }
+    if (-not $packageReady) { throw "AVD $Avd reached transport state but Android package service is not ready." }
     & $adb install -r $apk; if ($LASTEXITCODE -ne 0) { throw 'APK install failed.' }
     & $adb shell am force-stop com.bookamigo.app
     & $adb shell am start -n com.bookamigo.app/com.bookamigo.android.MainActivity

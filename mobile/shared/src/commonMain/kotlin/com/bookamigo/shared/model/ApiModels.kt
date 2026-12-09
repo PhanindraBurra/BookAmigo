@@ -192,6 +192,7 @@ data class MessagesResponse(
 data class RealtimeConfigResponse(
     val url: String,
     val anonKey: String,
+    val realtimeToken: String,
 )
 
 @Serializable

@@ -13,6 +13,10 @@ import io.ktor.client.plugins.websocket.*
 import io.ktor.websocket.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 
 sealed class ApiResult<out T> {
@@ -274,16 +278,34 @@ class BookAmigoApiClient(
     fun observeRealtime(channel: String): Flow<Unit> = flow {
         val config = getRealtimeConfig()
         if (config !is ApiResult.Success) throw IllegalStateException("Realtime configuration unavailable")
-        val token = tokenStorage.getToken() ?: throw IllegalStateException("Session expired")
         val wsBase = config.data.url.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://")
         val wsUrl = "$wsBase/realtime/v1/websocket?apikey=${config.data.anonKey}&vsn=1.0.0"
         client.webSocket(urlString = wsUrl) {
-            send(Frame.Text("{\"topic\":\"$channel\",\"event\":\"phx_join\",\"payload\":{\"access_token\":\"$token\"},\"ref\":\"1\"}"))
-            for (frame in incoming) {
-                if (frame is Frame.Text) {
-                    val text = frame.readText()
-                    if (text.contains("broadcast") || text.contains("chat.message") || text.contains("booking.status_changed")) emit(Unit)
-                    if (text.contains("phx_error")) throw IllegalStateException("Realtime channel rejected")
+            coroutineScope {
+                val heartbeat = launch {
+                    while (true) {
+                        delay(25_000)
+                        send(Frame.Text("{\"topic\":\"phoenix\",\"event\":\"heartbeat\",\"payload\":{},\"ref\":\"hb\"}"))
+                    }
+                }
+                try {
+                    send(Frame.Text("{\"topic\":\"$channel\",\"event\":\"phx_join\",\"payload\":{\"access_token\":\"${config.data.realtimeToken}\"},\"ref\":\"1\"}"))
+                    var joined = false
+                    withTimeout(240_000) {
+                        for (frame in incoming) {
+                            if (frame is Frame.Text) {
+                                val text = frame.readText()
+                                if (text.contains("\"event\":\"phx_reply\"") && text.contains("\"status\":\"ok\"")) joined = true
+                                if (text.contains("phx_error") || (text.contains("phx_reply") && text.contains("\"status\":\"error\""))) {
+                                    throw IllegalStateException("Realtime channel rejected")
+                                }
+                                if (text.contains("broadcast") || text.contains("chat.message") || text.contains("booking.status_changed")) emit(Unit)
+                            }
+                        }
+                    }
+                    if (!joined) throw IllegalStateException("Realtime channel join was not acknowledged")
+                } finally {
+                    heartbeat.cancel()
                 }
             }
         }
