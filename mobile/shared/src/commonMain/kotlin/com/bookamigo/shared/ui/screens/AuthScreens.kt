@@ -560,6 +560,10 @@ fun RegisterScreen(
             title = "Create Account",
             subtitle = "Join BookAmigo to book\ntrusted home services.",
         )
+        AuthRoleSelector(
+            selectedRole = selectedRole,
+            onSelectRole = { selectedRole = it },
+        )
         if (error != null) {
             BookAmigoErrorBanner(error!!)
         }
@@ -568,10 +572,6 @@ fun RegisterScreen(
             onValueChange = { name = it },
             label = "Full Name",
             leadingIcon = Icons.Filled.Person,
-        )
-        AuthRoleSelector(
-            selectedRole = selectedRole,
-            onSelectRole = { selectedRole = it },
         )
         AuthInputField(
             value = email,
