@@ -11,16 +11,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,7 +55,7 @@ internal fun AuthBrandHeader() {
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Icon(
-            imageVector = Icons.Filled.Home,
+            imageVector = AuthIcons.Roof,
             contentDescription = "BookAmigo",
             tint = BookAmigoColors.GoldenYellowAccent,
             modifier = Modifier.size(28.dp),
@@ -131,7 +123,7 @@ internal fun AuthHeroBanner(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.LocationOn,
+                        imageVector = AuthIcons.Location,
                         contentDescription = null,
                         tint = BookAmigoColors.NightNavyPrimary,
                         modifier = Modifier.size(14.dp),
@@ -226,14 +218,14 @@ internal fun AuthRoleSelector(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     RolePill(
                         label = "Customer",
-                        icon = Icons.Filled.Person,
+                        icon = AuthIcons.Customer,
                         selected = selectedRole == "CUSTOMER",
                         onClick = { onSelectRole("CUSTOMER") },
                         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                     )
                     RolePill(
                         label = "Service Professional",
-                        icon = Icons.Filled.Build,
+                        icon = AuthIcons.Professional,
                         selected = selectedRole == "AGENT",
                         onClick = { onSelectRole("AGENT") },
                         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
@@ -246,14 +238,14 @@ internal fun AuthRoleSelector(
                 ) {
                     RolePill(
                         label = "Customer",
-                        icon = Icons.Filled.Person,
+                        icon = AuthIcons.Customer,
                         selected = selectedRole == "CUSTOMER",
                         onClick = { onSelectRole("CUSTOMER") },
                         modifier = Modifier.weight(1f).fillMaxHeight().defaultMinSize(minHeight = 48.dp),
                     )
                     RolePill(
                         label = "Service\nProfessional",
-                        icon = Icons.Filled.Build,
+                        icon = AuthIcons.Professional,
                         selected = selectedRole == "AGENT",
                         onClick = { onSelectRole("AGENT") },
                         modifier = Modifier.weight(1f).fillMaxHeight().defaultMinSize(minHeight = 48.dp),
@@ -371,7 +363,7 @@ internal fun AuthGradientButton(
                 )
                 if (!loading) {
                     Icon(
-                        imageVector = Icons.Filled.ArrowForward,
+                        imageVector = AuthIcons.Arrow,
                         contentDescription = null,
                         tint = BookAmigoColors.NightNavyPrimary,
                         modifier = Modifier.size(18.dp),
@@ -484,14 +476,14 @@ fun LoginScreen(
             value = email,
             onValueChange = { email = it },
             label = "Email Address",
-            leadingIcon = Icons.Filled.Email,
+            leadingIcon = AuthIcons.Email,
             keyboardType = KeyboardType.Email,
         )
         AuthInputField(
             value = password,
             onValueChange = { password = it },
             label = "Password",
-            leadingIcon = Icons.Filled.Lock,
+            leadingIcon = AuthIcons.Password,
             isPassword = true,
             keyboardType = KeyboardType.Password,
         )
@@ -525,7 +517,7 @@ fun LoginScreen(
             modifier = Modifier.fillMaxWidth().height(50.dp),
         ) {
             Icon(
-                imageVector = Icons.Filled.PhoneAndroid,
+                imageVector = AuthIcons.Mobile,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -589,20 +581,20 @@ fun RegisterScreen(
             value = name,
             onValueChange = { name = it },
             label = "Full Name",
-            leadingIcon = Icons.Filled.Person,
+            leadingIcon = AuthIcons.Customer,
         )
         AuthInputField(
             value = email,
             onValueChange = { email = it },
             label = "Email Address",
-            leadingIcon = Icons.Filled.Email,
+            leadingIcon = AuthIcons.Email,
             keyboardType = KeyboardType.Email,
         )
         AuthInputField(
             value = password,
             onValueChange = { password = it },
             label = "Password (min 8 chars)",
-            leadingIcon = Icons.Filled.Lock,
+            leadingIcon = AuthIcons.Password,
             isPassword = true,
             keyboardType = KeyboardType.Password,
         )

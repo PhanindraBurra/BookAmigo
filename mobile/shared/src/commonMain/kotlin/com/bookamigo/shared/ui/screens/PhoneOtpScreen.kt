@@ -13,8 +13,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +29,7 @@ import com.bookamigo.shared.platform.FirebasePhoneAuthResult
 import com.bookamigo.shared.platform.createFirebaseAuthAdapter
 import com.bookamigo.shared.theme.BookAmigoColors
 import com.bookamigo.shared.ui.components.BookAmigoCard
+import com.bookamigo.shared.ui.components.AuthIcons
 import com.bookamigo.shared.ui.components.BookAmigoPrimaryButton
 import com.bookamigo.shared.ui.components.BookAmigoSecondaryButton
 import com.bookamigo.shared.ui.components.BookAmigoTextField
@@ -91,7 +90,7 @@ fun PhoneOtpScreen(
                 value = phoneDigits,
                 onValueChange = { input -> phoneDigits = input.filter { it.isDigit() }.take(10) },
                 label = "Mobile Number",
-                leadingIcon = Icons.Filled.Phone,
+                leadingIcon = AuthIcons.Mobile,
                 keyboardType = KeyboardType.Phone,
                 enabled = !isLoading && verificationId == null,
             )
@@ -102,7 +101,7 @@ fun PhoneOtpScreen(
                     value = otpCode,
                     onValueChange = { input -> otpCode = input.filter { it.isDigit() }.take(6) },
                     label = "6-Digit OTP",
-                    leadingIcon = Icons.Filled.Lock,
+                    leadingIcon = AuthIcons.Password,
                     keyboardType = KeyboardType.Number,
                     enabled = !isLoading,
                 )
