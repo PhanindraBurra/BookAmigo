@@ -11,18 +11,33 @@ $emu = 'C:\Users\venuc\AppData\Local\Android\Sdk\emulator\emulator.exe'
 $apk = Join-Path $root 'mobile\android\build\outputs\apk\debug\android-debug.apk'
 New-Item -ItemType Directory -Force (Join-Path $root $ScreenshotDir) | Out-Null
 function Use-BookAmigoNode24 {
-    $node24 = 'C:\Program Files\nodejs'
-    if (Test-Path (Join-Path $node24 'node.exe')) {
-        $env:PATH = "$node24;" + (($env:PATH -split ';' | Where-Object { $_ -notmatch 'fnm_multishells' }) -join ';')
+    $candidates = @(
+        $env:BOOKAMIGO_NODE24,
+        'C:\Program Files\nodejs24',
+        'C:\Users\venuc\AppData\Roaming\fnm\node-versions\v24.14.0\installation',
+        'C:\Users\venuc\AppData\Roaming\fnm\node-versions\v24.\installation'
+    ) | Where-Object { $_ }
+    $nodePath = $null
+    foreach ($candidate in $candidates) {
+        if (Test-Path (Join-Path $candidate 'node.exe')) { $nodePath = $candidate; break }
     }
-    $version = (& node -v).Trim()
-    if (-not $version.StartsWith('v24.')) { throw "BookAmigo requires Node 24; found $version." }
+    if (-not $nodePath) { throw 'BookAmigo quality gate requires an installed Node 24 runtime. Set BOOKAMIGO_NODE24 to its existing installation directory; refusing to fall back to Node 20/22.' }
+    $env:PATH = "$nodePath;" + (($env:PATH -split ';' | Where-Object { $_ -notmatch 'fnm_multishells|nodejs' }) -join ';')
+    $version = (& (Join-Path $nodePath 'node.exe') -v).Trim()
+    if (-not $version.StartsWith('v24.')) { throw "BookAmigo requires Node 24; resolved $nodePath but found $version." }
+    $env:BOOKAMIGO_NODE24_RESOLVED = $nodePath
+}
+
+function Invoke-BookAmigoGradle([string[]]$Arguments) {
+    $installed = 'C:\Users\venuc\.gradle\wrapper\dists\gradle-8.9-bin\90cnw93cvbtalezasaz0blq0a\gradle-8.9\bin\gradle.bat'
+    if (Test-Path $installed) { & $installed @Arguments } else { & .\gradlew.bat @Arguments }
+    if ($LASTEXITCODE -ne 0) { throw 'Android build failed.' }
 }
 
 if ($Scope -in @('backend','all')) { Use-BookAmigoNode24; Push-Location $root; try { & npm test; if ($LASTEXITCODE -ne 0) { throw 'Backend tests failed.' } } finally { Pop-Location } }
 if ($Scope -eq 'admin') { Use-BookAmigoNode24; Push-Location $root; try { & npx next build --webpack; if ($LASTEXITCODE -ne 0) { throw 'Next.js build failed.' } } finally { Pop-Location } }
 if ($Scope -in @('mobile','all')) {
-    Push-Location (Join-Path $root 'mobile'); try { & .\gradlew.bat :android:assembleDebug; if ($LASTEXITCODE -ne 0) { throw 'Android build failed.' } } finally { Pop-Location }
+    Push-Location (Join-Path $root 'mobile'); try { Invoke-BookAmigoGradle @(':android:assembleDebug') } finally { Pop-Location }
     & (Join-Path $root 'mobile\scripts\verify-apk.ps1') -ApkPath $apk
     if (-not (Test-Path $adb)) { throw "ADB not found at $adb" }
     & $adb kill-server | Out-Null
