@@ -123,39 +123,41 @@ fun PhoneOtpScreen(
             }
 
             if (verificationId == null) {
-                Button(
-                    onClick = {
-                        isLoading = true
-                        statusMessage = null
-                        scope.launch {
-                            when (val res = firebaseAuth.sendOtp(normalizedPhone)) {
-                                is FirebasePhoneAuthResult.CodeSent -> {
-                                    verificationId = res.verificationId
-                                    cooldownSeconds = 60
-                                }
-                                is FirebasePhoneAuthResult.Verified -> {
-                                    onVerifiedIdToken(res.idToken, role)
-                                        .onFailure { statusMessage = it.message }
-                                }
-                                is FirebasePhoneAuthResult.Unavailable -> {
-                                    statusMessage = res.reason
-                                }
-                                is FirebasePhoneAuthResult.Error -> {
-                                    statusMessage = if (res.message.contains("BILLING_NOT_ENABLED", ignoreCase = true)) {
-                                        "SMS OTP is temporarily unavailable. Please sign in with Email & Password below."
-                                    } else {
-                                        res.message
+                    AuthGradientButton(
+                        text = if (isLoading) "Sending OTP..." else "Send OTP",
+                        loading = isLoading,
+                        onClick = {
+                            if (phoneDigits.length != 10) {
+                                statusMessage = "Please enter a valid 10-digit mobile number."
+                                return@AuthGradientButton
+                            }
+                            isLoading = true
+                            statusMessage = null
+                            scope.launch {
+                                when (val res = firebaseAuth.sendOtp(normalizedPhone)) {
+                                    is FirebasePhoneAuthResult.CodeSent -> {
+                                        verificationId = res.verificationId
+                                        cooldownSeconds = 60
+                                    }
+                                    is FirebasePhoneAuthResult.Verified -> {
+                                        onVerifiedIdToken(res.idToken, role)
+                                            .onFailure { statusMessage = it.message }
+                                    }
+                                    is FirebasePhoneAuthResult.Unavailable -> {
+                                        statusMessage = res.reason
+                                    }
+                                    is FirebasePhoneAuthResult.Error -> {
+                                        statusMessage = if (res.message.contains("BILLING_NOT_ENABLED", ignoreCase = true)) {
+                                            "SMS OTP is temporarily unavailable. Please sign in with Email & Password below."
+                                        } else {
+                                            res.message
+                                        }
                                     }
                                 }
+                                isLoading = false
                             }
-                            isLoading = false
-                        }
-                    },
-                    enabled = !isLoading && phoneDigits.length == 10,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(if (isLoading) "Sending OTP..." else "Send OTP")
-                }
+                        },
+                    )
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -211,6 +213,16 @@ fun PhoneOtpScreen(
                         enabled = !isLoading && cooldownSeconds == 0,
                     ) {
                         Text(if (cooldownSeconds > 0) "Resend (${cooldownSeconds}s)" else "Resend")
+                    }
+                    TextButton(
+                        onClick = {
+                            verificationId = null
+                            otpCode = ""
+                            statusMessage = null
+                        },
+                        enabled = !isLoading,
+                    ) {
+                        Text("Change Number", color = BookAmigoColors.NightNavySecondary)
                     }
                 }
             }
