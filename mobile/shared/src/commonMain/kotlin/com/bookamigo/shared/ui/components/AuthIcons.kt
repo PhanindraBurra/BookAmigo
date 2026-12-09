@@ -21,7 +21,7 @@ private fun outlineIcon(path: String, name: String): ImageVector =
 object AuthIcons {
     val Roof = outlineIcon("M3 11 12 3l9 8M6 9v11h12V9M9 20v-5h6v5M9 9h2v2H9zM13 9h2v2h-2z", "Roof")
     val Customer = outlineIcon("M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8", "Customer")
-    val Professional = outlineIcon("M4 21v-2a8 8 0 0 1 16 0v2M7 10V7a5 5 0 0 1 10 0v3M5 10h14M9 14h6", "Professional")
+    val Professional = outlineIcon("M3 12h18v4H3zM6 12V9a6 6 0 0 1 12 0v3M7 16v5M17 16v5M14 5l3 3-6 6-3-3 6-6M14 5l2-2 3 3-2 2", "Professional")
     val Email = outlineIcon("M3 5h18v14H3zM3 6l9 7 9-7", "Email")
     val Password = outlineIcon("M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2", "Password")
     val Visibility = outlineIcon("M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6", "Visibility")

@@ -18,6 +18,7 @@
 - **WP15B & WP15C**: `AgentJobsScreen` (`observeSyncTicks`, `busyJobId` try/finally guard, `Accept`/`Reject`/`Start Job`/`Complete Job`/`Chat`), `AgentDashboardScreen` (earnings summary).
 - **WP16 (Admin Web)**: Verified `AdminChrome.tsx` Emerald Premium palette (`#FAF6EE`, `#EDE4D3`, `#0B1739`) and 11 Admin routes (`/admin/dashboard`..`/admin/audit-log`).
 - **WP17 (Pending)**: Direct Supabase WebSocket transport (currently using `BookingRealtimeManager` controlled polling fallback).
+- **Auth runtime defects (IN PROGRESS)**: owner-reported top spacing, professional safety icon, and bottom-wave boundary correction applied; AVD verification pending this checkpoint.
 
 ## Deferred External Dependencies (D17)
 - Cloud hosting (Vercel/Railway)

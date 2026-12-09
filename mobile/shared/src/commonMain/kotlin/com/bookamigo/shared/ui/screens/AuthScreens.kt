@@ -49,6 +49,12 @@ import com.bookamigo.shared.theme.BookAmigoColors
 import com.bookamigo.shared.ui.components.*
 import kotlinx.coroutines.launch
 
+private fun authCustomerError(message: String): String = when {
+    message.contains("timeout", ignoreCase = true) || message.contains("connect", ignoreCase = true) -> "We couldn't reach BookAmigo right now. Check your connection and try again."
+    message.contains("invalid", ignoreCase = true) || message.contains("credentials", ignoreCase = true) -> "The email or password doesn't match our records."
+    else -> "We couldn't sign you in right now. Please try again."
+}
+
 @Composable
 internal fun AuthBrandHeader() {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -160,20 +166,30 @@ internal fun AuthAdaptiveScaffold(
         contentAlignment = Alignment.TopCenter,
     ) {
         Canvas(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(120.dp),
+            modifier = Modifier.fillMaxSize(),
         ) {
             val wave = Path().apply {
-                moveTo(0f, size.height * .45f)
-                cubicTo(size.width * .2f, size.height * .15f, size.width * .42f, size.height * .85f, size.width * .68f, size.height * .5f)
-                cubicTo(size.width * .84f, size.height * .25f, size.width * .94f, size.height * .2f, size.width, size.height * .1f)
-                lineTo(size.width, size.height)
-                lineTo(0f, size.height)
-                close()
+                val top = size.height - 120.dp.toPx()
+                moveTo(0f, top + 24.dp.toPx())
+                cubicTo(size.width * .2f, top - 8.dp.toPx(), size.width * .42f, top + 62.dp.toPx(), size.width * .68f, top + 28.dp.toPx())
+                cubicTo(size.width * .84f, top + 4.dp.toPx(), size.width * .94f, top - 2.dp.toPx(), size.width, top - 18.dp.toPx())
             }
-            drawPath(wave, BookAmigoColors.GoldenYellowAccent.copy(alpha = .10f))
+            drawPath(
+                wave,
+                BookAmigoColors.GoldenYellowAccent.copy(alpha = .12f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 24.dp.toPx()),
+            )
+            val lowerWave = Path().apply {
+                val top = size.height - 92.dp.toPx()
+                moveTo(0f, top + 20.dp.toPx())
+                cubicTo(size.width * .22f, top - 10.dp.toPx(), size.width * .48f, top + 46.dp.toPx(), size.width * .72f, top + 18.dp.toPx())
+                cubicTo(size.width * .86f, top + 2.dp.toPx(), size.width * .94f, top - 2.dp.toPx(), size.width, top - 12.dp.toPx())
+            }
+            drawPath(
+                lowerWave,
+                BookAmigoColors.GoldenYellowAccent.copy(alpha = .08f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 12.dp.toPx()),
+            )
         }
         val viewportHeight = maxHeight
         Column(
@@ -182,7 +198,8 @@ internal fun AuthAdaptiveScaffold(
                 .fillMaxWidth()
                 .heightIn(min = viewportHeight)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .padding(top = 4.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
         )
@@ -492,7 +509,7 @@ fun LoginScreen(
                             tokenStorage.saveToken(res.data.token)
                             onLoginSuccess(res.data.user)
                         }
-                        is ApiResult.Error -> error = res.message
+                        is ApiResult.Error -> error = authCustomerError(res.message)
                     }
                     loading = false
                 }
@@ -603,7 +620,7 @@ fun RegisterScreen(
                             tokenStorage.saveToken(res.data.token)
                             onRegisterSuccess(res.data.user)
                         }
-                        is ApiResult.Error -> error = res.message
+                        is ApiResult.Error -> error = authCustomerError(res.message)
                     }
                     loading = false
                 }
