@@ -7,3 +7,32 @@ runConfig:
   concurrency: 40
   cpu: 1
   memoryMiB: 1024
+
+# Secret IDs only; values are created in Cloud Secret Manager by the owner.
+# Public NEXT_PUBLIC_* values are configured in the App Hosting backend settings
+# for the selected Firebase project and are intentionally not hardcoded here.
+env:
+  - variable: DATABASE_URL
+    secret: bookamigo-staging-database-url
+    availability: [RUNTIME]
+  - variable: DIRECT_URL
+    secret: bookamigo-staging-direct-url
+    availability: [BUILD]
+  - variable: SUPABASE_SERVICE_ROLE_KEY
+    secret: bookamigo-staging-supabase-service-role-key
+    availability: [RUNTIME]
+  - variable: SUPABASE_JWT_SECRET
+    secret: bookamigo-staging-supabase-jwt-secret
+    availability: [RUNTIME]
+  - variable: JWT_SECRET
+    secret: bookamigo-staging-jwt-secret
+    availability: [RUNTIME]
+  - variable: SUPER_ADMIN_KEY
+    secret: bookamigo-staging-super-admin-key
+    availability: [RUNTIME]
+  - variable: FIREBASE_ADMIN_CLIENT_EMAIL
+    secret: bookamigo-staging-firebase-admin-client-email
+    availability: [RUNTIME]
+  - variable: FIREBASE_ADMIN_PRIVATE_KEY
+    secret: bookamigo-staging-firebase-admin-private-key
+    availability: [RUNTIME]
