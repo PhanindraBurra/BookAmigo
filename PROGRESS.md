@@ -28,6 +28,6 @@
 - Cloud hosting (Vercel/Railway)
 - Razorpay test/live credentials (`NEXT_PUBLIC_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`)
 - Google Maps API key (`NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`)
-- Firebase SMS billing (Blaze plan) — owner activated; live OTP console/device verification remains pending
+- Firebase SMS billing (Blaze plan) — owner activated; native Android/iOS OTP flow and Play-Integrity-compatible app verification are source-verified. Live SMS delivery remains pending Firebase Console fictional test-number configuration or a real device/number.
 - Native iOS compilation on GitHub macOS Runner
 - Owner-local Android APK build & physical-device runtime verification (`cd mobile; .\gradlew.bat :android:clean :android:assembleDebug; cd ..; .\mobile\scripts\verify-apk.ps1`)

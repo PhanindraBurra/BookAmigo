@@ -49,10 +49,17 @@ test('OTP route enforces atomic PostgreSQL rate limiting, Admin block, and accou
 
 test('Firebase Phone Auth remains native-only and Android uses the real verification flow', () => {
   const android = fs.readFileSync('mobile/android/src/main/kotlin/com/bookamigo/android/MainActivity.kt', 'utf8');
+  const ios = fs.readFileSync('mobile/ios/BookAmigoApp/BookAmigoApp.swift', 'utf8');
   assert.match(android, /PhoneAuthOptions\.newBuilder/);
+  assert.match(android, /\.setActivity\(this@MainActivity\)/);
   assert.match(android, /PhoneAuthProvider\.verifyPhoneNumber/);
+  assert.match(android, /onVerificationCompleted/);
   assert.match(android, /signInWithCredential/);
   assert.match(android, /getIdToken/);
+  assert.doesNotMatch(android, /forceRecaptcha|disableAppVerification|testPhoneNumber/);
+  assert.match(ios, /didRegisterForRemoteNotificationsWithDeviceToken/);
+  assert.match(ios, /Messaging\.messaging\(\)\.apnsToken/);
+  assert.match(ios, /verifyPhoneNumber/);
 });
 
 import {
