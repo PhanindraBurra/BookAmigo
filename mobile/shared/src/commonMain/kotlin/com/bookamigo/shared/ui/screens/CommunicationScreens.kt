@@ -3,7 +3,9 @@ package com.bookamigo.shared.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -14,6 +16,12 @@ import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
 import com.bookamigo.shared.ui.components.*
 import kotlinx.coroutines.launch
+
+private fun communicationError(message: String): String = when {
+    message.contains("timeout", ignoreCase = true) || message.contains("connect", ignoreCase = true) -> "We couldn't reach BookAmigo right now. Check your connection and try again."
+    message.contains("forbidden", ignoreCase = true) || message.contains("unauthorized", ignoreCase = true) -> "This conversation is not available for your account."
+    else -> "We couldn't complete that request. Please try again."
+}
 
 @Composable
 fun NotificationsScreen(apiClient: BookAmigoApiClient) {
@@ -26,7 +34,7 @@ fun NotificationsScreen(apiClient: BookAmigoApiClient) {
         error = null
         when (val res = apiClient.getNotifications()) {
             is ApiResult.Success -> items = res.data.notifications
-            is ApiResult.Error -> error = "${res.code}: ${res.message}"
+            is ApiResult.Error -> error = communicationError(res.message)
         }
         loading = false
     }
@@ -61,7 +69,7 @@ fun WalletScreen(apiClient: BookAmigoApiClient) {
         error = null
         when (val res = apiClient.getWallet()) {
             is ApiResult.Success -> balancePaise = res.data.balancePaise
-            is ApiResult.Error -> error = "${res.code}: ${res.message}"
+            is ApiResult.Error -> error = communicationError(res.message)
         }
         loading = false
     }
@@ -90,6 +98,8 @@ fun BookingChatScreen(
     var draft by remember { mutableStateOf("") }
     var loading by remember(bookingId) { mutableStateOf(true) }
     var error by remember(bookingId) { mutableStateOf<String?>(null) }
+    var sending by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
 
     fun refresh() {
         scope.launch {
@@ -119,14 +129,17 @@ fun BookingChatScreen(
                     }
                     is com.bookamigo.shared.network.RealtimeState.Error -> {
                         loading = false
-                        error = state.message
+                        error = communicationError(state.message)
                     }
                 }
             }
+        }
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
     }
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(state = listState, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (loading) {
                 item { BookAmigoSkeletonCard() }
             } else if (error != null) {
@@ -136,25 +149,30 @@ fun BookingChatScreen(
             } else {
                 items(messages) { m ->
                     BookAmigoCard {
-                        Text(m.body)
+                        Text(m.body, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.height(4.dp))
+                        Text("${m.senderId.takeLast(6)} · ${m.createdAt}", style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
         }
         BookAmigoTextField(value = draft, onValueChange = { draft = it }, label = "Message")
         BookAmigoPrimaryButton(
-            text = "Send",
-            enabled = draft.isNotBlank(),
+            text = if (sending) "Sending…" else "Send",
+            loading = sending,
+            enabled = draft.isNotBlank() && !sending,
             onClick = {
                 val text = draft.trim()
                 scope.launch {
+                    sending = true
                     when (val res = apiClient.sendBookingMessage(bookingId, text)) {
                         is ApiResult.Success -> {
                             draft = ""
                             refresh()
                         }
-                        is ApiResult.Error -> error = "${res.code}: ${res.message}"
+                        is ApiResult.Error -> error = communicationError(res.message)
                     }
+                    sending = false
                 }
             },
         )
