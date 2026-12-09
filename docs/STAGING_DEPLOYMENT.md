@@ -49,3 +49,27 @@ Release builds reject non-HTTPS endpoints. Verify the embedded endpoint, `/api/h
 ## Approval gate
 
 No hosting account, DNS record, paid plan, deployment, or secret upload is authorized by this document. Owner approval is required for the selected host, staging hostname, monthly budget, and secret provisioning.
+
+## Owner-console configuration template
+
+Create these values in the host secret manager; replace angle-bracket placeholders and never commit the resulting file:
+
+```text
+NODE_ENV=production
+DATABASE_URL=<supabase-pooled-postgresql-url>
+DIRECT_URL=<supabase-direct-postgresql-url>
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<supabase-anon-key>
+SUPABASE_SERVICE_ROLE_KEY=<server-only-service-role-key>
+SUPABASE_JWT_SECRET=<server-only-supabase-jwt-secret>
+JWT_SECRET=<random-32-plus-character-session-secret>
+SUPER_ADMIN_KEY=<development-only-admin-bootstrap-secret>
+FIREBASE_ADMIN_CLIENT_EMAIL=<firebase-admin-service-account-email>
+FIREBASE_ADMIN_PRIVATE_KEY=<firebase-admin-private-key-with-newlines-preserved>
+NEXT_PUBLIC_FIREBASE_API_KEY=<firebase-web-api-key>
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=<firebase-project>.firebaseapp.com
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=<firebase-project-id>
+NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=<restricted-maps-key-when-approved>
+```
+
+Before release, verify `DATABASE_URL` is the pooled Supabase URL, `DIRECT_URL` is used only for migrations, all server-only values are marked secret, and no `10.0.2.2`, localhost, test OTP fixture flag, Razorpay live key, or private key appears in the mobile release configuration.
