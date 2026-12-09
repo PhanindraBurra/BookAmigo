@@ -62,6 +62,19 @@ test('Firebase Phone Auth remains native-only and Android uses the real verifica
   assert.match(ios, /verifyPhoneNumber/);
 });
 
+test('OTP verification stage uses a stable accessible layout and one logical six-digit input', () => {
+  const screen = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/ui/screens/PhoneOtpScreen.kt', 'utf8');
+  assert.match(screen, /BasicTextField/);
+  assert.match(screen, /take\(6\)/);
+  assert.match(screen, /repeat\(6\)/);
+  assert.match(screen, /text = if \(isLoading\) "Verifying\.\.\." else "Verify OTP"/);
+  assert.match(screen, /enabled = !isLoading && otpCode\.length == 6/);
+  assert.match(screen, /cooldownSeconds > 0/);
+  assert.match(screen, /Resend OTP/);
+  assert.match(screen, /Text\("Change Number"/);
+  assert.doesNotMatch(screen, /Row\(\s*modifier = Modifier\.fillMaxWidth\(\),\s*horizontalArrangement = Arrangement\.spacedBy\(12\.dp\)/s);
+});
+
 import {
   isSupabaseStorageConfigured,
   validateUploadInput,

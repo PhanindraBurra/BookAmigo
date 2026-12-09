@@ -1,18 +1,20 @@
 package com.bookamigo.shared.ui.screens
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Button
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +23,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -52,12 +61,17 @@ fun PhoneOtpScreen(
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     var cooldownSeconds by remember { mutableStateOf(0) }
+    val otpFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(cooldownSeconds) {
         if (cooldownSeconds > 0) {
             delay(1000L)
             cooldownSeconds -= 1
         }
+    }
+
+    LaunchedEffect(verificationId) {
+        if (verificationId != null) otpFocusRequester.requestFocus()
     }
 
     AuthAdaptiveScaffold {
@@ -97,14 +111,52 @@ fun PhoneOtpScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             if (verificationId != null) {
-                AuthInputField(
-                    value = otpCode,
-                    onValueChange = { input -> otpCode = input.filter { it.isDigit() }.take(6) },
-                    label = "6-Digit OTP",
-                    leadingIcon = AuthIcons.Password,
-                    keyboardType = KeyboardType.Number,
-                    enabled = !isLoading,
+                Text(
+                    text = "Enter the 6-digit code sent to +91 ${phoneDigits.take(2)}••••••${phoneDigits.takeLast(2)}",
+                    color = BookAmigoColors.NightNavyPrimary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .alpha(0.01f)
+                        .focusRequester(otpFocusRequester)
+                        .semantics { contentDescription = "6-digit OTP input" },
+                ) {
+                    BasicTextField(
+                        value = otpCode,
+                        onValueChange = { input -> otpCode = input.filter { it.isDigit() }.take(6) },
+                        enabled = !isLoading,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        textStyle = TextStyle(color = Color.Transparent),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.Transparent),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !isLoading) { otpFocusRequester.requestFocus() },
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    repeat(6) { index ->
+                        val digit = otpCode.getOrNull(index)?.toString().orEmpty()
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(56.dp)
+                                .border(1.5.dp, BookAmigoColors.NightNavySecondary, RoundedCornerShape(12.dp))
+                                .background(Color.White, RoundedCornerShape(12.dp)),
+                            contentAlignment = androidx.compose.ui.Alignment.Center,
+                        ) {
+                            Text(digit, style = MaterialTheme.typography.headlineSmall, color = BookAmigoColors.NightNavyPrimary)
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
@@ -154,39 +206,65 @@ fun PhoneOtpScreen(
                         },
                     )
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Button(
-                        onClick = {
-                            val vid = verificationId ?: return@Button
+                AuthGradientButton(
+                    text = if (isLoading) "Verifying..." else "Verify OTP",
+                    loading = isLoading,
+                    enabled = !isLoading && otpCode.length == 6,
+                    onClick = {
+                        val vid = verificationId ?: return@AuthGradientButton
+                        isLoading = true
+                        statusMessage = null
+                        scope.launch {
+                            when (val res = firebaseAuth.verifyOtp(vid, otpCode)) {
+                                is FirebasePhoneAuthResult.Verified -> onVerifiedIdToken(res.idToken, selectedRole)
+                                    .onFailure { statusMessage = it.message }
+                                is FirebasePhoneAuthResult.Unavailable -> statusMessage = res.reason
+                                is FirebasePhoneAuthResult.Error -> statusMessage = res.message
+                                is FirebasePhoneAuthResult.CodeSent -> Unit
+                            }
+                            isLoading = false
+                        }
+                    },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        if (cooldownSeconds == 0) {
                             isLoading = true
                             statusMessage = null
                             scope.launch {
-                                when (val res = firebaseAuth.verifyOtp(vid, otpCode.trim())) {
-                                    is FirebasePhoneAuthResult.Verified -> {
-                                        onVerifiedIdToken(res.idToken, selectedRole)
-                                            .onFailure { statusMessage = it.message }
+                                when (val res = firebaseAuth.sendOtp(normalizedPhone)) {
+                                    is FirebasePhoneAuthResult.CodeSent -> {
+                                        verificationId = res.verificationId
+                                        cooldownSeconds = 60
                                     }
-                                    is FirebasePhoneAuthResult.Unavailable -> {
-                                        statusMessage = res.reason
-                                    }
-                                    is FirebasePhoneAuthResult.Error -> {
-                                        statusMessage = res.message
-                                    }
-                                    is FirebasePhoneAuthResult.CodeSent -> Unit
+                                    is FirebasePhoneAuthResult.Unavailable -> statusMessage = res.reason
+                                    is FirebasePhoneAuthResult.Error -> statusMessage = res.message
+                                    is FirebasePhoneAuthResult.Verified -> Unit
                                 }
                                 isLoading = false
                             }
-                        },
-                        enabled = !isLoading && otpCode.trim().length == 6,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(if (isLoading) "Verifying..." else "Verify OTP")
-                    }
-
-                    OutlinedButton(
+                        }
+                    },
+                    enabled = !isLoading && cooldownSeconds == 0,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (cooldownSeconds > 0) "Resend OTP (${cooldownSeconds}s)" else "Resend OTP")
+                }
+                TextButton(
+                    onClick = {
+                        verificationId = null
+                        otpCode = ""
+                        statusMessage = null
+                        cooldownSeconds = 0
+                    },
+                    enabled = !isLoading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Change Number", color = BookAmigoColors.NightNavySecondary)
+                }
+                /*
+                OutlinedButton(
                         onClick = {
                             if (cooldownSeconds == 0) {
                                 isLoading = true
@@ -220,6 +298,7 @@ fun PhoneOtpScreen(
                         Text("Change Number", color = BookAmigoColors.NightNavySecondary)
                     }
                 }
+                */
             }
 
             Spacer(modifier = Modifier.height(8.dp))

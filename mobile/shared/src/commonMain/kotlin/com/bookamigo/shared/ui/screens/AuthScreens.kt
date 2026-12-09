@@ -351,10 +351,12 @@ internal fun AuthInputField(
 internal fun AuthGradientButton(
     text: String,
     loading: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Surface(
-        onClick = { if (!loading) onClick() },
+        onClick = { if (enabled && !loading) onClick() },
+        enabled = enabled && !loading,
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
         modifier = Modifier.fillMaxWidth().height(50.dp),

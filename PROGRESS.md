@@ -23,6 +23,7 @@
 - **WP17 (SOURCE IMPLEMENTED / LIVE PENDING)**: Authenticated `/api/v1/realtime/config`, Ktor WebSocket transport using Supabase Phoenix `phx_join`, booking-channel authorization, cancellation with flow lifecycle, and bounded message resync; live verification requires configured public Supabase keys and a reachable hosted API.
 - **Auth runtime defects (VERIFIED)**: root cause was the authenticated shell's unconditional `padding(innerPadding).padding(20.dp)` in `BookAmigoApp.kt`, combined with the auth scaffold's own safe-area/scroll handling. Auth now receives the full root viewport and owns one scroll container; initial, keyboard and validation-error runtime states were verified on `Medium_Phone`.
 - **Auth regression protection (VERIFIED)**: `tests/unit/mobile-auth-layout.test.mjs` asserts the root auth viewport branch, exactly one auth scroll container, no artificial minimum viewport, safe-area/IME handling, shared HardHat geometry and friendly error mapping.
+- **AUTH-005 OTP verification layout**: Source corrected to one logical six-digit input with six visual cells, stable full-width Verify OTP, separate Resend OTP/countdown and Change Number. Entry-state runtime capture passed; verification-stage runtime and SMS delivery remain pending until a Firebase fictional test number or reachable physical-device SMS is available.
 
 ## Deferred External Dependencies (D17)
 - Cloud hosting (Vercel/Railway)
