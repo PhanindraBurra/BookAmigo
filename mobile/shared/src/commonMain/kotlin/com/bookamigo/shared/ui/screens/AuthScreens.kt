@@ -54,7 +54,7 @@ import com.bookamigo.shared.ui.components.*
 import kotlinx.coroutines.launch
 
 @Composable
-private fun AuthAdaptiveScaffold(
+internal fun AuthAdaptiveScaffold(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(
@@ -210,7 +210,7 @@ private fun AuthInputField(
 }
 
 @Composable
-private fun AuthGradientButton(
+internal fun AuthGradientButton(
     text: String,
     loading: Boolean,
     onClick: () -> Unit,

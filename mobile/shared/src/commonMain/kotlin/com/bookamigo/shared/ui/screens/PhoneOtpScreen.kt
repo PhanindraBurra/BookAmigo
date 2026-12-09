@@ -57,29 +57,20 @@ fun PhoneOtpScreen(
         }
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = BookAmigoColors.WarmBeigeBackground) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .imePadding()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            BookAmigoCard {
-                Text(
-                    text = if (role == "AGENT") "Professional Mobile Sign-In" else "Mobile Number Sign-In",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = BookAmigoColors.NightNavyPrimary,
-                )
-                Text(
-                    text = "BookAmigo · Trusted Home Services",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BookAmigoColors.NightNavySecondary,
-                )
-            }
-            Spacer(modifier = Modifier.height(16.dp))
+    AuthAdaptiveScaffold {
+        BookAmigoCard {
+            Text(
+                text = if (role == "AGENT") "Service Professional Sign-In" else "Mobile Number Sign-In",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = BookAmigoColors.NightNavyPrimary,
+            )
+            Text(
+                text = "BookAmigo · Trusted Home Services",
+                style = MaterialTheme.typography.bodySmall,
+                color = BookAmigoColors.NightNavySecondary,
+            )
+        }
 
             if (!firebaseAuth.isConfigured()) {
                 Surface(
@@ -224,13 +215,12 @@ fun PhoneOtpScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             TextButton(
                 onClick = onFallbackEmailLogin,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Sign in with Email & Password instead")
+                Text("Sign in with Email & Password instead", color = BookAmigoColors.NightNavyPrimary)
             }
-        }
     }
 }
