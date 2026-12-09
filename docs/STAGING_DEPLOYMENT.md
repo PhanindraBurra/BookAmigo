@@ -1,0 +1,49 @@
+# BookAmigo secure staging deployment
+
+This project is ready for a controlled HTTPS staging deployment. Deployment approval and a hosted origin are still required before a physical-device APK can authenticate.
+
+## Recommended host
+
+Railway is the simplest fit for the existing Next.js server: it runs the existing `npm run build` / `npm start` process, supports a persistent service and health checks, and leaves Supabase PostgreSQL as the database. Vercel is a suitable alternative for the Next.js HTTP routes if the team prefers its managed deployment model.
+
+## Build and start
+
+```text
+Node: 24.14.0
+Build: npm run build
+Start: npm start
+Health: /api/health
+```
+
+The service must listen on the host-provided `PORT` and must not depend on a developer workstation or `10.0.2.2`.
+
+## Required deployment variables
+
+Set these in the host secret manager; do not commit them:
+
+- `DATABASE_URL`: Supabase pooled connection string for runtime Prisma traffic.
+- `DIRECT_URL`: Supabase direct connection string for Prisma migrations/administration only.
+- `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+- `SUPABASE_SERVICE_ROLE_KEY`.
+- `JWT_SECRET` and `SUPER_ADMIN_KEY`.
+- Firebase public configuration plus `FIREBASE_ADMIN_CLIENT_EMAIL` and `FIREBASE_ADMIN_PRIVATE_KEY` for FCM/OTP contracts.
+
+Razorpay variables remain deferred and must not be enabled for this staging gate. Production secrets must be separate from BookAmigo-Dev secrets.
+
+## Database safety
+
+Use the existing Supabase project and Prisma schema. Before release, run `npx prisma migrate status` against the deployment environment and apply only committed migrations. Do not reset or recreate the database. Use the Supabase pooled URL for the application and retain the direct URL only for migration operations.
+
+## Mobile endpoint configuration
+
+The debug APK default is emulator-only: `http://10.0.2.2:3000`. A physical-device build must be created only after an approved HTTPS staging origin exists:
+
+```powershell
+.\gradlew.bat :android:assembleDebug -PBOOKAMIGO_API_BASE_URL=https://<approved-staging-host>
+```
+
+Release builds reject non-HTTPS endpoints. Verify the embedded endpoint, `/api/health`, both development accounts, role routing, session restoration and logout before distributing the APK.
+
+## Approval gate
+
+No hosting account, DNS record, paid plan, deployment, or secret upload is authorized by this document. Owner approval is required for the selected host, staging hostname, monthly budget, and secret provisioning.
