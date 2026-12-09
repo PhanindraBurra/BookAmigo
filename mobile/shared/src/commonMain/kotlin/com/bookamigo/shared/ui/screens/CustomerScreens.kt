@@ -1,10 +1,13 @@
 package com.bookamigo.shared.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,6 +29,7 @@ fun CustomerHomeScreen(
     var categories by remember { mutableStateOf<List<ServiceCategoryDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         loading = true
@@ -37,25 +41,66 @@ fun CustomerHomeScreen(
         loading = false
     }
 
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val visibleCategories = categories.filter { category ->
+        query.isBlank() || category.name.contains(query, ignoreCase = true) || category.group.orEmpty().contains(query, ignoreCase = true)
+    }
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
-            BookAmigoCard {
-                Text("Welcome, ${userName ?: "Customer"}", fontWeight = FontWeight.Bold)
-                Text("Browse verified home services in Rajahmundry.")
+            Surface(
+                color = com.bookamigo.shared.theme.BookAmigoColors.NightNavyPrimary,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Good day, ${userName ?: "Customer"}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = com.bookamigo.shared.theme.BookAmigoColors.OnDark)
+                    Text("Trusted home services, right at your doorstep.", color = com.bookamigo.shared.theme.BookAmigoColors.WarmBeigeSurface)
+                    BookAmigoStatusBadge(label = "⌖ Rajahmundry", isPositive = true)
+                }
             }
+        }
+        item {
+            BookAmigoTextField(value = query, onValueChange = { query = it }, label = "Search services, e.g. AC repair")
+        }
+        item {
+            Text("Popular categories", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
         if (loading) {
             item { BookAmigoSkeletonCard() }
             item { BookAmigoSkeletonCard() }
         } else if (error != null) {
-            item { BookAmigoErrorBanner(error!!) }
+            item { BookAmigoErrorBanner("We couldn't load services right now. Check your connection and try again.") }
         } else if (categories.isEmpty()) {
             item { BookAmigoEmptyState("No Service Categories", "Categories will appear once configured in BookAmigo-Dev.") }
         } else {
-            items(categories) { cat ->
-                BookAmigoCard(modifier = Modifier.clickable { onSelectCategory(cat) }) {
-                    Text(cat.name, fontWeight = FontWeight.SemiBold)
-                    if (!cat.group.isNullOrBlank()) BookAmigoStatusBadge(label = cat.group)
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(visibleCategories.take(8)) { cat ->
+                        Surface(
+                            color = com.bookamigo.shared.theme.BookAmigoColors.WarmBeigeSurface,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                            modifier = Modifier.width(150.dp).clickable { onSelectCategory(cat) },
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(cat.name, fontWeight = FontWeight.SemiBold)
+                                Text(cat.group ?: "Verified professionals", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            }
+            if (visibleCategories.isEmpty()) {
+                item { BookAmigoEmptyState("No Matching Categories", "Try a different service or browse all categories.") }
+            } else {
+                item { Text("Explore all services", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+                items(visibleCategories) { cat ->
+                    BookAmigoCard(modifier = Modifier.clickable { onSelectCategory(cat) }) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(cat.name, fontWeight = FontWeight.SemiBold)
+                            Text("→", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+                        if (!cat.group.isNullOrBlank()) BookAmigoStatusBadge(label = cat.group)
+                    }
                 }
             }
         }
