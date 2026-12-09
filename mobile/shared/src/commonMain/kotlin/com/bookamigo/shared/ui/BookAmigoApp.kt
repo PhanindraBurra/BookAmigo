@@ -128,7 +128,14 @@ fun BookAmigoApp(
                 }
             },
         ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize().padding(innerPadding).padding(20.dp)) {
+            // Auth screens own their safe-area and scroll viewport. Applying the authenticated
+            // shell padding here was reserving a second top/bottom region and clipping auth content.
+            val contentModifier = if (isAuthenticated) {
+                Modifier.fillMaxSize().padding(innerPadding).padding(20.dp)
+            } else {
+                Modifier.fillMaxSize()
+            }
+            Box(modifier = contentModifier) {
                 when (val active = screen) {
                     Screen.Welcome -> WelcomeScreen(
                         onGetStarted = { navigateTo(Screen.Register) },
