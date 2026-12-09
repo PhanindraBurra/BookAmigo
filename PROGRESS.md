@@ -14,6 +14,7 @@
 
 ## Completed Source Packages
 - **Firebase OTP & FCM**: Backend JWKS ID-token verification (`/api/v1/auth/otp`), atomic PostgreSQL `OtpRateLimit`, FCM HTTP v1 (`/api/v1/device-tokens`), Android `MainActivity.kt` & iOS `BookAmigoApp.swift` bridges, `PhoneOtpScreen.kt` (`+91` 10-digit input, `BILLING_NOT_ENABLED` friendly fallback).
+- **Firebase Phone Auth owner update**: Blaze billing is acknowledged; native Phone Auth restrictions were removed. Verified Android package `com.bookamigo.app`; debug SHA-1 `EF:AE:95:43:8D:5B:20:A6:D9:BA:C1:32:D4:45:E7:4B:92:62:CF:2D`; debug SHA-256 `00:EC:62:EF:4A:37:AC:4D:20:8B:B6:A8:E6:17:5B:82:A7:00:38:89:F3:11:81:C4:D3:D4:6E:18:EA:7F:28:7A`. APK/runtime verified; live SMS delivery remains pending until Firebase Console Phone provider, India SMS region, fingerprints, and fictional test numbers are confirmed.
 - **Supabase Storage & Realtime**: Signed upload/download URLs (`/api/v1/storage/signed-url` for `verification-docs`, `profile-photos`, `service-images`), private channel auth (`/api/v1/realtime/auth`), `BookingRealtimeManager.kt` (bounded 500-message dedup, backoff, `BookingChatScreen` integration).
 - **WP15B & WP15C**: `AgentJobsScreen` (`observeSyncTicks`, `busyJobId` try/finally guard, `Accept`/`Reject`/`Start Job`/`Complete Job`/`Chat`), `AgentDashboardScreen` (earnings summary).
 - **WP16 (Admin Web)**: Verified `AdminChrome.tsx` Emerald Premium palette (`#FAF6EE`, `#EDE4D3`, `#0B1739`) and 11 Admin routes (`/admin/dashboard`..`/admin/audit-log`).
@@ -25,6 +26,6 @@
 - Cloud hosting (Vercel/Railway)
 - Razorpay test/live credentials (`NEXT_PUBLIC_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`)
 - Google Maps API key (`NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`)
-- Firebase SMS billing (Blaze plan)
+- Firebase SMS billing (Blaze plan) — owner activated; live OTP console/device verification remains pending
 - Native iOS compilation on GitHub macOS Runner
 - Owner-local Android APK build & physical-device runtime verification (`cd mobile; .\gradlew.bat :android:clean :android:assembleDebug; cd ..; .\mobile\scripts\verify-apk.ps1`)

@@ -14,7 +14,7 @@ paths:
       summary: Email and password login
   /auth/otp:
     post:
-      summary: Mobile OTP authentication (returns 503 PROVIDER_UNAVAILABLE while Firebase Auth is disabled)
+      summary: Mobile OTP authentication via verified Firebase ID token exchange
   /auth/refresh:
     post:
       summary: Refresh authenticated session token

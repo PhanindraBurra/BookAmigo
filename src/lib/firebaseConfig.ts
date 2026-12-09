@@ -6,10 +6,7 @@ export interface FirebasePublicConfig {
   projectId: string;
 }
 
-/**
- * Public Firebase configuration for FCM push notifications only.
- * Never includes Firebase Admin private keys.
- */
+/** Public Firebase configuration. Never includes Firebase Admin private keys. */
 export function getFirebasePublicConfig(): FirebasePublicConfig {
   const env = getPublicEnv();
   return {
@@ -20,5 +17,6 @@ export function getFirebasePublicConfig(): FirebasePublicConfig {
 }
 
 export function isFirebasePhoneAuthEnabled(): boolean {
-  return false; // Disabled per architecture decision D16 until separate owner approval
+  const config = getFirebasePublicConfig();
+  return Boolean(config.apiKey && config.authDomain && config.projectId);
 }

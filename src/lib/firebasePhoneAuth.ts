@@ -1,18 +1,14 @@
-/**
- * Compatibility contract for existing frontend phone-auth imports.
- * Per BookAmigo architecture: Firebase is reserved exclusively for FCM push notifications;
- * Firebase Authentication is NOT enabled without separate owner approval.
- */
+/** Compatibility contract for legacy web imports; native mobile adapters perform Phone Auth. */
 export interface ConfirmationResult {
   verificationId: string;
 }
 
 export async function sendPhoneCode(_phone: string): Promise<ConfirmationResult> {
-  throw new Error('Firebase Phone Authentication is disabled.');
+  throw new Error('Use the native Firebase Phone Auth adapter.');
 }
 
 export async function confirmPhoneCode(_result: ConfirmationResult, _code: string): Promise<string> {
-  throw new Error('Firebase Phone Authentication is disabled.');
+  throw new Error('Use the native Firebase Phone Auth adapter.');
 }
 
 export function phoneAuthErrorMessage(err: unknown): string {
@@ -20,7 +16,5 @@ export function phoneAuthErrorMessage(err: unknown): string {
 }
 
 export async function verifyFirebasePhoneToken(): Promise<never> {
-  throw new Error(
-    'Firebase Phone Authentication is disabled. Use BookAmigo server-managed authentication or obtain owner approval.'
-  );
+  throw new Error('Use the authenticated native Firebase ID token with the BookAmigo OTP API.');
 }
