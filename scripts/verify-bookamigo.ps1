@@ -20,7 +20,7 @@ function Use-BookAmigoNode24 {
 }
 
 if ($Scope -in @('backend','all')) { Use-BookAmigoNode24; Push-Location $root; try { & npm test; if ($LASTEXITCODE -ne 0) { throw 'Backend tests failed.' } } finally { Pop-Location } }
-if ($Scope -eq 'admin') { Use-BookAmigoNode24; Push-Location $root; try { & npm run build; if ($LASTEXITCODE -ne 0) { throw 'Next.js build failed.' } } finally { Pop-Location } }
+if ($Scope -eq 'admin') { Use-BookAmigoNode24; Push-Location $root; try { & npx next build --webpack; if ($LASTEXITCODE -ne 0) { throw 'Next.js build failed.' } } finally { Pop-Location } }
 if ($Scope -in @('mobile','all')) {
     Push-Location (Join-Path $root 'mobile'); try { & .\gradlew.bat :android:assembleDebug; if ($LASTEXITCODE -ne 0) { throw 'Android build failed.' } } finally { Pop-Location }
     & (Join-Path $root 'mobile\scripts\verify-apk.ps1') -ApkPath $apk
