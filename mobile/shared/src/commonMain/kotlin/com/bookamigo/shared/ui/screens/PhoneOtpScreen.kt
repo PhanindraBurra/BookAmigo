@@ -58,19 +58,11 @@ fun PhoneOtpScreen(
     }
 
     AuthAdaptiveScaffold {
-        BookAmigoCard {
-            Text(
-                text = if (role == "AGENT") "Service Professional Sign-In" else "Mobile Number Sign-In",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = BookAmigoColors.NightNavyPrimary,
-            )
-            Text(
-                text = "BookAmigo · Trusted Home Services",
-                style = MaterialTheme.typography.bodySmall,
-                color = BookAmigoColors.NightNavySecondary,
-            )
-        }
+        AuthBrandHeader()
+        AuthHeroBanner(
+            title = if (role == "AGENT") "Service Professional\nSign-In" else "Mobile Number\nSign-In",
+            subtitle = "Get a secure OTP to access\nyour BookAmigo account.",
+        )
 
             if (!firebaseAuth.isConfigured()) {
                 Surface(

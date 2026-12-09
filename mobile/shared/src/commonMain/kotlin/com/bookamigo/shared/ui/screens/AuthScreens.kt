@@ -54,6 +54,116 @@ import com.bookamigo.shared.ui.components.*
 import kotlinx.coroutines.launch
 
 @Composable
+internal fun AuthBrandHeader() {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Home,
+            contentDescription = "BookAmigo",
+            tint = BookAmigoColors.GoldenYellowAccent,
+            modifier = Modifier.size(28.dp),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Book",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = BookAmigoColors.NightNavyPrimary,
+            )
+            Text(
+                text = "Amigo",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = BookAmigoColors.GoldenYellowAccent,
+            )
+        }
+        Text(
+            text = "— HOME SERVICES —",
+            style = MaterialTheme.typography.labelSmall,
+            color = BookAmigoColors.NightNavySecondary,
+        )
+    }
+}
+
+@Composable
+internal fun AuthHeroBanner(
+    title: String,
+    subtitle: String,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(BookAmigoColors.NightNavyPrimary),
+    ) {
+        Image(
+            painter = painterResource(Res.drawable.rajahmundry_bridge_hero),
+            contentDescription = "Rajahmundry Godavari Bridge at sunset",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize(),
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            BookAmigoColors.NightNavyPrimary.copy(alpha = 0.94f),
+                            BookAmigoColors.NightNavyPrimary.copy(alpha = 0.72f),
+                            Color.Transparent,
+                        )
+                    )
+                )
+        )
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(
+                color = BookAmigoColors.GoldenYellowAccent,
+                shape = RoundedCornerShape(999.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.LocationOn,
+                        contentDescription = null,
+                        tint = BookAmigoColors.NightNavyPrimary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "Now serving Rajahmundry",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = BookAmigoColors.NightNavyPrimary,
+                    )
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = BookAmigoColors.OnDark,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = BookAmigoColors.WarmBeigeSurface,
+            )
+            Box(
+                modifier = Modifier
+                    .width(36.dp)
+                    .height(3.dp)
+                    .background(BookAmigoColors.GoldenYellowAccent, RoundedCornerShape(2.dp))
+            )
+        }
+    }
+}
+
+@Composable
 internal fun AuthAdaptiveScaffold(
     content: @Composable ColumnScope.() -> Unit,
 ) {
