@@ -96,6 +96,7 @@ internal fun AuthHeroBanner(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 190.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(BookAmigoColors.NightNavyPrimary),
     ) {
@@ -190,7 +191,7 @@ internal fun AuthAdaptiveScaffold(
 }
 
 @Composable
-private fun AuthRoleSelector(
+internal fun AuthRoleSelector(
     selectedRole: String,
     onSelectRole: (String) -> Unit,
 ) {
@@ -280,13 +281,14 @@ private fun RolePill(
 }
 
 @Composable
-private fun AuthInputField(
+internal fun AuthInputField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
     leadingIcon: ImageVector,
     isPassword: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Text,
+    enabled: Boolean = true,
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
     OutlinedTextField(
@@ -294,11 +296,11 @@ private fun AuthInputField(
         onValueChange = onValueChange,
         placeholder = { Text(label) },
         leadingIcon = {
-            Icon(
-                imageVector = leadingIcon,
-                contentDescription = null,
-                tint = BookAmigoColors.NightNavySecondary,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(imageVector = leadingIcon, contentDescription = null, tint = BookAmigoColors.NightNavySecondary)
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.width(1.dp).height(30.dp).background(BookAmigoColors.NightNavySecondary.copy(alpha = .45f)))
+            }
         },
         trailingIcon = if (isPassword) {
             {
@@ -314,6 +316,7 @@ private fun AuthInputField(
         visualTransformation = if (isPassword && !passwordVisible) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         singleLine = true,
+        enabled = enabled,
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth(),
     )
@@ -454,136 +457,11 @@ fun LoginScreen(
 
     AuthAdaptiveScaffold {
         AuthBrandHeader()
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(BookAmigoColors.NightNavyPrimary),
-        ) {
-            Image(
-                painter = painterResource(Res.drawable.rajahmundry_bridge_hero),
-                contentDescription = "Rajahmundry Godavari Bridge at sunset",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize(),
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                BookAmigoColors.NightNavyPrimary.copy(alpha = 0.94f),
-                                BookAmigoColors.NightNavyPrimary.copy(alpha = 0.72f),
-                                Color.Transparent,
-                            )
-                        )
-                    )
-            )
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(
-                    color = BookAmigoColors.GoldenYellowAccent,
-                    shape = RoundedCornerShape(999.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.LocationOn,
-                            contentDescription = null,
-                            tint = BookAmigoColors.NightNavyPrimary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = "Now serving Rajahmundry",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = BookAmigoColors.NightNavyPrimary,
-                        )
-                    }
-                }
-                Text(
-                    text = "Trusted Home\nServices",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = BookAmigoColors.OnDark,
-                )
-                Text(
-                    text = "Verified professionals at\nyour doorstep.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BookAmigoColors.WarmBeigeSurface,
-                )
-                Box(
-                    modifier = Modifier
-                        .width(36.dp)
-                        .height(3.dp)
-                        .background(BookAmigoColors.GoldenYellowAccent, RoundedCornerShape(2.dp))
-                )
-            }
-        }
+        AuthHeroBanner(title = "Trusted Home\nServices", subtitle = "Verified professionals at\nyour doorstep.")
         if (error != null) {
             BookAmigoErrorBanner(error!!)
         }
-        Surface(
-            color = BookAmigoColors.WarmBeigeBackground,
-            shape = RoundedCornerShape(50),
-            border = BorderStroke(1.dp, BookAmigoColors.WarmBeigeSurface),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(modifier = Modifier.fillMaxWidth().padding(4.dp)) {
-                val custSelected = selectedRole == "CUSTOMER"
-                Surface(
-                    onClick = { selectedRole = "CUSTOMER" },
-                    color = if (custSelected) BookAmigoColors.NightNavyPrimary else BookAmigoColors.WarmBeigeBackground,
-                    shape = RoundedCornerShape(50),
-                    border = if (custSelected) BorderStroke(1.5.dp, BookAmigoColors.GoldenYellowAccent) else null,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(
-                                imageVector = Icons.Filled.Person,
-                                contentDescription = null,
-                                tint = if (custSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = "Customer",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (custSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
-                            )
-                        }
-                    }
-                }
-                val proSelected = selectedRole == "AGENT"
-                Surface(
-                    onClick = { selectedRole = "AGENT" },
-                    color = if (proSelected) BookAmigoColors.NightNavyPrimary else BookAmigoColors.WarmBeigeBackground,
-                    shape = RoundedCornerShape(50),
-                    border = if (proSelected) BorderStroke(1.5.dp, BookAmigoColors.GoldenYellowAccent) else null,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Box(modifier = Modifier.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(
-                                imageVector = Icons.Filled.Build,
-                                contentDescription = null,
-                                tint = if (proSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = "Service\nProfessional",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (proSelected) BookAmigoColors.OnDark else BookAmigoColors.NightNavyPrimary,
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        AuthRoleSelector(selectedRole = selectedRole, onSelectRole = { selectedRole = it })
         AuthInputField(
             value = email,
             onValueChange = { email = it },
@@ -681,10 +559,6 @@ fun RegisterScreen(
         AuthHeroBanner(
             title = "Create Account",
             subtitle = "Join BookAmigo to book\ntrusted home services.",
-        )
-        AuthRoleSelector(
-            selectedRole = selectedRole,
-            onSelectRole = { selectedRole = it },
         )
         if (error != null) {
             BookAmigoErrorBanner(error!!)

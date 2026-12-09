@@ -12,6 +12,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +46,7 @@ fun PhoneOtpScreen(
 ) {
     val scope = rememberCoroutineScope()
     var phoneDigits by remember { mutableStateOf("") }
+    var selectedRole by remember { mutableStateOf(role) }
     val normalizedPhone = "+91$phoneDigits"
     var otpCode by remember { mutableStateOf("") }
     var verificationId by remember { mutableStateOf<String?>(null) }
@@ -60,8 +64,12 @@ fun PhoneOtpScreen(
     AuthAdaptiveScaffold {
         AuthBrandHeader()
         AuthHeroBanner(
-            title = if (role == "AGENT") "Service Professional\nSign-In" else "Mobile Number\nSign-In",
+            title = if (selectedRole == "AGENT") "Service Professional\nSign-In" else "Mobile Number\nSign-In",
             subtitle = "Get a secure OTP to access\nyour BookAmigo account.",
+        )
+        AuthRoleSelector(
+            selectedRole = selectedRole,
+            onSelectRole = { selectedRole = it },
         )
 
             if (!firebaseAuth.isConfigured()) {
@@ -79,28 +87,24 @@ fun PhoneOtpScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
-            OutlinedTextField(
+            AuthInputField(
                 value = phoneDigits,
                 onValueChange = { input -> phoneDigits = input.filter { it.isDigit() }.take(10) },
-                label = { Text("Mobile Number") },
-                prefix = { Text("+91 ") },
-                placeholder = { Text("10-digit mobile number") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                singleLine = true,
+                label = "Mobile Number",
+                leadingIcon = Icons.Filled.Phone,
+                keyboardType = KeyboardType.Phone,
                 enabled = !isLoading && verificationId == null,
-                modifier = Modifier.fillMaxWidth(),
             )
             Spacer(modifier = Modifier.height(12.dp))
 
             if (verificationId != null) {
-                OutlinedTextField(
+                AuthInputField(
                     value = otpCode,
                     onValueChange = { input -> otpCode = input.filter { it.isDigit() }.take(6) },
-                    label = { Text("6-Digit OTP") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
+                    label = "6-Digit OTP",
+                    leadingIcon = Icons.Filled.Lock,
+                    keyboardType = KeyboardType.Number,
                     enabled = !isLoading,
-                    modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(modifier = Modifier.height(12.dp))
             }
@@ -132,7 +136,7 @@ fun PhoneOtpScreen(
                                         cooldownSeconds = 60
                                     }
                                     is FirebasePhoneAuthResult.Verified -> {
-                                        onVerifiedIdToken(res.idToken, role)
+                                        onVerifiedIdToken(res.idToken, selectedRole)
                                             .onFailure { statusMessage = it.message }
                                     }
                                     is FirebasePhoneAuthResult.Unavailable -> {
@@ -163,7 +167,7 @@ fun PhoneOtpScreen(
                             scope.launch {
                                 when (val res = firebaseAuth.verifyOtp(vid, otpCode.trim())) {
                                     is FirebasePhoneAuthResult.Verified -> {
-                                        onVerifiedIdToken(res.idToken, role)
+                                        onVerifiedIdToken(res.idToken, selectedRole)
                                             .onFailure { statusMessage = it.message }
                                     }
                                     is FirebasePhoneAuthResult.Unavailable -> {
