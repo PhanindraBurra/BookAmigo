@@ -45,7 +45,7 @@ test('WP9: location tracking privacy and lifecycle', async () => {
   );
 });
 
-test('WP9: FCM device token ownership and Firebase Auth disabled', async () => {
+test('WP9: FCM device token ownership and native Firebase Auth boundary', async () => {
   const { assertCanRegisterDeviceToken } = await import('../../src/lib/notifications.ts');
   const { verifyFirebasePhoneToken } = await import('../../src/lib/firebasePhoneAuth.ts');
 
@@ -57,7 +57,7 @@ test('WP9: FCM device token ownership and Firebase Auth disabled', async () => {
       platform: 'ANDROID',
     })
   );
-  await assert.rejects(() => verifyFirebasePhoneToken(), /disabled/);
+  await assert.rejects(() => verifyFirebasePhoneToken(), /native Firebase ID token/);
 });
 
 test('WP9: mobile realtime transport requires authorized server config and uses Supabase WebSocket join', () => {
