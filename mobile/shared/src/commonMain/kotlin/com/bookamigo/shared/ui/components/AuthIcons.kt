@@ -28,5 +28,6 @@ object AuthIcons {
     val Visibility = outlineIcon("M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6", "Visibility")
     val Mobile = outlineIcon("M7 2h10v20H7zM11 19h2", "Mobile")
     val Location = outlineIcon("M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12zM12 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4", "Location")
+    val Warning = outlineIcon("M12 3 2.5 20h19L12 3zM12 9v5M12 17h.01", "Warning")
     val Arrow = outlineIcon("M5 12h14M13 6l6 6-6 6", "Arrow")
 }

@@ -157,13 +157,12 @@ internal fun AuthHeroBanner(
 internal fun AuthAdaptiveScaffold(
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    BoxWithConstraints(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(BookAmigoColors.WarmBeigeBackground)
             .statusBarsPadding()
             .imePadding(),
-        contentAlignment = Alignment.TopCenter,
     ) {
         Canvas(
             modifier = Modifier.fillMaxSize(),
@@ -191,18 +190,28 @@ internal fun AuthAdaptiveScaffold(
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 12.dp.toPx()),
             )
         }
-        val viewportHeight = maxHeight
         Column(
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
-                .heightIn(min = viewportHeight)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 14.dp)
-                .padding(top = 4.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp)
+                .align(Alignment.TopCenter),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
         )
+    }
+}
+
+@Composable
+private fun AuthInlineError(message: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(imageVector = AuthIcons.Warning, contentDescription = null, tint = BookAmigoColors.ErrorRed, modifier = Modifier.size(18.dp))
+        Text(message, color = BookAmigoColors.ErrorRed, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -474,9 +483,6 @@ fun LoginScreen(
     AuthAdaptiveScaffold {
         AuthBrandHeader()
         AuthHeroBanner(title = "Trusted Home\nServices", subtitle = "Verified professionals at\nyour doorstep.")
-        if (error != null) {
-            BookAmigoErrorBanner(error!!)
-        }
         AuthRoleSelector(selectedRole = selectedRole, onSelectRole = { selectedRole = it })
         AuthInputField(
             value = email,
@@ -515,6 +521,7 @@ fun LoginScreen(
                 }
             },
         )
+        if (error != null) AuthInlineError(error!!)
         OutlinedButton(
             onClick = { onNavigatePhoneOtp(selectedRole) },
             shape = RoundedCornerShape(14.dp),
