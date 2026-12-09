@@ -13,6 +13,7 @@ New-Item -ItemType Directory -Force (Join-Path $root $ScreenshotDir) | Out-Null
 function Use-BookAmigoNode24 {
     $candidates = @(
         $env:BOOKAMIGO_NODE24,
+        'C:\Program Files\nodejs',
         'C:\Program Files\nodejs24',
         'C:\Users\venuc\AppData\Roaming\fnm\node-versions\v24.14.0\installation',
         'C:\Users\venuc\AppData\Roaming\fnm\node-versions\v24.\installation'
