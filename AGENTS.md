@@ -11,6 +11,8 @@
 - Scrollable screens require gesture, keyboard, viewport and accessibility-font testing.
 - Every coherent work package requires applicable regression tests and verified local Git checkpoints.
 - Approved reference designs are mandatory visual acceptance criteria.
+- Use the project skill at `skills/bookamigo-quality-gate/SKILL.md` and the scoped gate `scripts/verify-bookamigo.ps1` for coherent work packages.
+- Definition of done: source, compilation, relevant regression tests, runtime visual evidence, interaction evidence, and a verified local Git checkpoint are all present; any unavailable dependency is recorded as a blocker.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
