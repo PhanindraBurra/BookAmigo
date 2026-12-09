@@ -7,20 +7,27 @@ import { formatRs } from "@/lib/money";
 export default async function AdminBookingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; page?: string }>;
 }) {
-  const { status } = await searchParams;
+  const { status, page: pageParam } = await searchParams;
+  const page = Math.max(1, Number(pageParam ?? "1") || 1);
+  const pageSize = 25;
+  const where = status ? { status: status as never } : {};
 
-  const bookings = await db.booking.findMany({
-    where: status ? { status: status as never } : {},
+  const [bookings, total] = await Promise.all([
+    db.booking.findMany({
+    where,
     include: {
       service: true,
       agent: true,
       customer: { include: { customerProfile: true } },
     },
     orderBy: { createdAt: "desc" },
-    take: 100,
-  });
+    skip: (page - 1) * pageSize,
+    take: pageSize,
+    }),
+    db.booking.count({ where }),
+  ]);
 
   const statuses = [
     "AWAITING_AGENT",
@@ -59,6 +66,13 @@ export default async function AdminBookingsPage({
             {s.replaceAll("_", " ")}
           </a>
         ))}
+      </div>
+      <div className="flex items-center justify-between text-xs text-slate-500">
+        <span>Showing {total === 0 ? 0 : (page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total}</span>
+        <div className="flex gap-2">
+          {page > 1 && <a href={`/admin/bookings?${new URLSearchParams({ ...(status ? { status } : {}), page: String(page - 1) })}`} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium hover:bg-slate-50">Previous</a>}
+          {page * pageSize < total && <a href={`/admin/bookings?${new URLSearchParams({ ...(status ? { status } : {}), page: String(page + 1) })}`} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium hover:bg-slate-50">Next</a>}
+        </div>
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">

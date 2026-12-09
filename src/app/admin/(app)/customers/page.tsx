@@ -4,27 +4,34 @@ import { toggleCustomerStatus } from "./actions";
 export default async function AdminCustomersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; page?: string }>;
 }) {
   const { q } = await searchParams;
+  const page = Math.max(1, Number((await searchParams).page ?? "1") || 1);
+  const pageSize = 25;
+  const where = {
+    role: "CUSTOMER" as const,
+    ...(q
+      ? {
+          OR: [
+            { phone: { contains: q, mode: "insensitive" as const } },
+            { email: { contains: q, mode: "insensitive" as const } },
+            { customerProfile: { name: { contains: q, mode: "insensitive" as const } } },
+          ],
+        }
+      : {}),
+  };
 
-  const customers = await db.user.findMany({
-    where: {
-      role: "CUSTOMER",
-      ...(q
-        ? {
-            OR: [
-              { phone: { contains: q, mode: "insensitive" } },
-              { email: { contains: q, mode: "insensitive" } },
-              { customerProfile: { name: { contains: q, mode: "insensitive" } } },
-            ],
-          }
-        : {}),
-    },
+  const [customers, total] = await Promise.all([
+    db.user.findMany({
+    where,
     include: { customerProfile: true, _count: { select: { bookingsAsCustomer: true } } },
     orderBy: { createdAt: "desc" },
-    take: 100,
-  });
+    skip: (page - 1) * pageSize,
+    take: pageSize,
+    }),
+    db.user.count({ where }),
+  ]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -98,6 +105,13 @@ export default async function AdminCustomersPage({
             )}
           </tbody>
         </table>
+      </div>
+      <div className="flex items-center justify-between text-xs text-slate-500">
+        <span>Showing {total === 0 ? 0 : (page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total}</span>
+        <div className="flex gap-2">
+          {page > 1 && <a href={`/admin/customers?${new URLSearchParams({ ...(q ? { q } : {}), page: String(page - 1) })}`} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium hover:bg-slate-50">Previous</a>}
+          {page * pageSize < total && <a href={`/admin/customers?${new URLSearchParams({ ...(q ? { q } : {}), page: String(page + 1) })}`} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium hover:bg-slate-50">Next</a>}
+        </div>
       </div>
     </div>
   );
