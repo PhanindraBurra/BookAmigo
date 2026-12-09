@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import bookamigo.shared.generated.resources.Res
 import bookamigo.shared.generated.resources.rajahmundry_bridge_hero
+import bookamigo.shared.generated.resources.bookamigo_logo
 import org.jetbrains.compose.resources.painterResource
 import com.bookamigo.shared.model.AuthUser
 import com.bookamigo.shared.network.ApiResult
@@ -49,37 +50,12 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun AuthBrandHeader() {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Icon(
-            imageVector = AuthIcons.Roof,
-            contentDescription = "BookAmigo",
-            tint = BookAmigoColors.GoldenYellowAccent,
-            modifier = Modifier.size(28.dp),
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "Book",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = BookAmigoColors.NightNavyPrimary,
-            )
-            Text(
-                text = "Amigo",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = BookAmigoColors.GoldenYellowAccent,
-            )
-        }
-        Text(
-            text = "— HOME SERVICES —",
-            style = MaterialTheme.typography.labelSmall,
-            color = BookAmigoColors.NightNavySecondary,
-        )
-    }
+    Image(
+        painter = painterResource(Res.drawable.bookamigo_logo),
+        contentDescription = "BookAmigo Home Services",
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxWidth().height(112.dp),
+    )
 }
 
 @Composable
