@@ -19,6 +19,7 @@
 - **WP16 (Admin Web)**: Verified `AdminChrome.tsx` Emerald Premium palette (`#FAF6EE`, `#EDE4D3`, `#0B1739`) and 11 Admin routes (`/admin/dashboard`..`/admin/audit-log`).
 - **WP17 (Pending)**: Direct Supabase WebSocket transport (currently using `BookingRealtimeManager` controlled polling fallback).
 - **Auth runtime defects (VERIFIED)**: root cause was the authenticated shell's unconditional `padding(innerPadding).padding(20.dp)` in `BookAmigoApp.kt`, combined with the auth scaffold's own safe-area/scroll handling. Auth now receives the full root viewport and owns one scroll container; initial, keyboard and validation-error runtime states were verified on `Medium_Phone`.
+- **Auth regression protection (VERIFIED)**: `tests/unit/mobile-auth-layout.test.mjs` asserts the root auth viewport branch, exactly one auth scroll container, no artificial minimum viewport, safe-area/IME handling, shared HardHat geometry and friendly error mapping.
 
 ## Deferred External Dependencies (D17)
 - Cloud hosting (Vercel/Railway)
