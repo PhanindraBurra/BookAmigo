@@ -17,6 +17,12 @@ import com.bookamigo.shared.network.BookAmigoApiClient
 import com.bookamigo.shared.ui.components.*
 import kotlinx.coroutines.launch
 
+private fun agentError(message: String): String = when {
+    message.contains("timeout", ignoreCase = true) || message.contains("connect", ignoreCase = true) -> "We couldn't reach BookAmigo right now. Check your connection and try again."
+    message.contains("unauthorized", ignoreCase = true) || message.contains("forbidden", ignoreCase = true) -> "Your professional session needs attention. Please sign in again."
+    else -> "We couldn't complete that request. Please try again."
+}
+
 @Composable
 fun AgentDashboardScreen(
     agentStatus: String?,
@@ -32,7 +38,7 @@ fun AgentDashboardScreen(
         error = null
         when (val res = apiClient.getAgentEarnings()) {
             is ApiResult.Success -> earnings = res.data.totals
-            is ApiResult.Error -> error = "${res.code}: ${res.message}"
+            is ApiResult.Error -> error = agentError(res.message)
         }
         loading = false
     }
@@ -78,7 +84,7 @@ fun AgentDashboardScreen(
                         scope.launch {
                             when (val res = apiClient.updateAgentProfile(displayName.trim(), bio.trim())) {
                                 is ApiResult.Success -> profileStatus = "Profile updated"
-                                is ApiResult.Error -> profileStatus = res.message
+                                is ApiResult.Error -> profileStatus = agentError(res.message)
                             }
                         }
                     },
@@ -106,11 +112,11 @@ fun AgentDashboardScreen(
                                         docStatus = "Uploading ${file.fileName}..."
                                         when (val up = apiClient.uploadBytesToSignedUrl(signedUrl, file.mimeType, file.bytes)) {
                                             is ApiResult.Success -> docStatus = "Uploaded ${file.fileName}"
-                                            is ApiResult.Error -> docStatus = up.message
+                                            is ApiResult.Error -> docStatus = agentError(up.message)
                                         }
                                     }
                                 }
-                                is ApiResult.Error -> docStatus = res.message
+                                is ApiResult.Error -> docStatus = agentError(res.message)
                             }
                         }
                     },
@@ -149,10 +155,14 @@ fun AgentDashboardScreen(
                 BookAmigoSecondaryButton(
                     text = "Save Working Hours",
                     onClick = {
+                        if (!Regex("^([01]\\d|2[0-3]):[0-5]\\d$").matches(startTime.trim()) || !Regex("^([01]\\d|2[0-3]):[0-5]\\d$").matches(endTime.trim())) {
+                            availStatus = "Use 24-hour times such as 09:00 and 18:00."
+                            return@BookAmigoSecondaryButton
+                        }
                         scope.launch {
                             when (val res = apiClient.updateAgentAvailability(startTime.trim(), endTime.trim())) {
                                 is ApiResult.Success -> availStatus = "Working hours saved"
-                                is ApiResult.Error -> availStatus = res.message
+                                is ApiResult.Error -> availStatus = agentError(res.message)
                             }
                         }
                     },
@@ -175,7 +185,7 @@ fun AgentDashboardScreen(
                         scope.launch {
                             when (val res = apiClient.addAgentTimeOff("${tomorrow}T00:00:00+05:30", "${tomorrow}T23:59:59+05:30", leaveReason.trim())) {
                                 is ApiResult.Success -> leaveStatus = "Leave added for $tomorrow"
-                                is ApiResult.Error -> leaveStatus = res.message
+                                is ApiResult.Error -> leaveStatus = agentError(res.message)
                             }
                         }
                     },
@@ -213,7 +223,7 @@ fun AgentDashboardScreen(
                                     scope.launch {
                                         when (val res = apiClient.assignAgentService(svc.id, paise)) {
                                             is ApiResult.Success -> svcStatus = "Saved ${svc.name} (₹${paise / 100})"
-                                            is ApiResult.Error -> svcStatus = res.message
+                                            is ApiResult.Error -> svcStatus = agentError(res.message)
                                         }
                                     }
                                 },
@@ -244,7 +254,7 @@ fun AgentJobsScreen(
             error = null
             when (val res = apiClient.getAgentJobs()) {
                 is ApiResult.Success -> jobs = res.data.jobs
-                is ApiResult.Error -> error = "${res.code}: ${res.message}"
+                is ApiResult.Error -> error = agentError(res.message)
             }
             loading = false
         }
@@ -285,7 +295,7 @@ fun AgentJobsScreen(
                                     scope.launch {
                                         when (val r = apiClient.acceptJob(j.id)) {
                                             is ApiResult.Success -> refresh()
-                                            is ApiResult.Error -> error = "${r.code}: ${r.message}"
+                                            is ApiResult.Error -> error = agentError(r.message)
                                         }
                                     }
                                 },
@@ -297,7 +307,7 @@ fun AgentJobsScreen(
                                     scope.launch {
                                         when (val r = apiClient.rejectJob(j.id)) {
                                             is ApiResult.Success -> refresh()
-                                            is ApiResult.Error -> error = "${r.code}: ${r.message}"
+                                            is ApiResult.Error -> error = agentError(r.message)
                                         }
                                     }
                                 },
@@ -314,7 +324,7 @@ fun AgentJobsScreen(
                                         try {
                                             when (val r = apiClient.updateJobStatus(j.id, "IN_PROGRESS")) {
                                                 is ApiResult.Success -> refresh()
-                                                is ApiResult.Error -> error = "${r.code}: ${r.message}"
+                                                is ApiResult.Error -> error = agentError(r.message)
                                             }
                                         } finally {
                                             busyJobId = null
@@ -335,7 +345,7 @@ fun AgentJobsScreen(
                                         try {
                                             when (val r = apiClient.updateJobStatus(j.id, "COMPLETED")) {
                                                 is ApiResult.Success -> refresh()
-                                                is ApiResult.Error -> error = "${r.code}: ${r.message}"
+                                                is ApiResult.Error -> error = agentError(r.message)
                                             }
                                         } finally {
                                             busyJobId = null
