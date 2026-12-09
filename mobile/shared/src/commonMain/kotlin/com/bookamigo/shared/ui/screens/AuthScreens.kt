@@ -1,6 +1,7 @@
 package com.bookamigo.shared.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -176,6 +178,22 @@ internal fun AuthAdaptiveScaffold(
             .imePadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
+        Canvas(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(120.dp),
+        ) {
+            val wave = Path().apply {
+                moveTo(0f, size.height * .45f)
+                cubicTo(size.width * .2f, size.height * .15f, size.width * .42f, size.height * .85f, size.width * .68f, size.height * .5f)
+                cubicTo(size.width * .84f, size.height * .25f, size.width * .94f, size.height * .2f, size.width, size.height * .1f)
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+            drawPath(wave, BookAmigoColors.GoldenYellowAccent.copy(alpha = .10f))
+        }
         val viewportHeight = maxHeight
         Column(
             modifier = Modifier
