@@ -51,16 +51,19 @@ fun PhoneOtpScreen(
     firebaseAuth: FirebaseAuthAdapter = remember { createFirebaseAuthAdapter() },
     onVerifiedIdToken: suspend (idToken: String, role: String) -> Result<Unit>,
     onFallbackEmailLogin: () -> Unit,
+    initialPhoneDigits: String = "",
+    initialVerificationId: String? = null,
+    initialCooldownSeconds: Int = 0,
 ) {
     val scope = rememberCoroutineScope()
-    var phoneDigits by remember { mutableStateOf("") }
+    var phoneDigits by remember { mutableStateOf(initialPhoneDigits) }
     var selectedRole by remember { mutableStateOf(role) }
     val normalizedPhone = "+91$phoneDigits"
     var otpCode by remember { mutableStateOf("") }
-    var verificationId by remember { mutableStateOf<String?>(null) }
+    var verificationId by remember { mutableStateOf(initialVerificationId) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(false) }
-    var cooldownSeconds by remember { mutableStateOf(0) }
+    var cooldownSeconds by remember { mutableStateOf(initialCooldownSeconds) }
     val otpFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(cooldownSeconds) {

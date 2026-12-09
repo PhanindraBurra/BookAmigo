@@ -75,6 +75,14 @@ test('OTP verification stage uses a stable accessible layout and one logical six
   assert.doesNotMatch(screen, /Row\(\s*modifier = Modifier\.fillMaxWidth\(\),\s*horizontalArrangement = Arrangement\.spacedBy\(12\.dp\)/s);
 });
 
+test('OTP verification fixture is debug-only and cannot authenticate or enter production navigation', () => {
+  const activity = fs.readFileSync('mobile/android/src/main/kotlin/com/bookamigo/android/MainActivity.kt', 'utf8');
+  assert.match(activity, /isDebuggable && intent\.getBooleanExtra\("BOOKAMIGO_OTP_FIXTURE", false\)/);
+  assert.match(activity, /Fixture does not authenticate/);
+  assert.match(activity, /DebugOtpFixtureAdapter/);
+  assert.match(activity, /initialVerificationId = "fixture-verification-id"/);
+});
+
 import {
   isSupabaseStorageConfigured,
   validateUploadInput,

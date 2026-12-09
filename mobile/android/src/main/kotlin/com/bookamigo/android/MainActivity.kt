@@ -25,6 +25,7 @@ import com.bookamigo.shared.platform.PushNotificationAdapter
 import com.bookamigo.shared.platform.SelectedFile
 import com.bookamigo.shared.platform.platformName
 import com.bookamigo.shared.ui.BookAmigoApp
+import com.bookamigo.shared.ui.screens.PhoneOtpScreen
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseException
 import com.google.firebase.auth.FirebaseAuth
@@ -99,11 +100,30 @@ class MainActivity : ComponentActivity() {
             }
         })
         setContent {
-            BookAmigoApp(
-                platform = platformName(),
-                apiBaseUrl = BuildConfig.API_BASE_URL,
-            )
+            if (isDebuggable && intent.getBooleanExtra("BOOKAMIGO_OTP_FIXTURE", false)) {
+                PhoneOtpScreen(
+                    firebaseAuth = DebugOtpFixtureAdapter,
+                    initialPhoneDigits = "9876543210",
+                    initialVerificationId = "fixture-verification-id",
+                    initialCooldownSeconds = 42,
+                    onVerifiedIdToken = { _, _ -> Result.failure(IllegalStateException("Fixture does not authenticate")) },
+                    onFallbackEmailLogin = { finish() },
+                )
+            } else {
+                BookAmigoApp(
+                    platform = platformName(),
+                    apiBaseUrl = BuildConfig.API_BASE_URL,
+                )
+            }
         }
+    }
+
+    private object DebugOtpFixtureAdapter : FirebaseAuthAdapter {
+        override fun isConfigured(): Boolean = true
+        override suspend fun sendOtp(phoneNumber: String): FirebasePhoneAuthResult =
+            FirebasePhoneAuthResult.CodeSent("fixture-verification-id")
+        override suspend fun verifyOtp(verificationId: String, code: String): FirebasePhoneAuthResult =
+            FirebasePhoneAuthResult.Error("Fixture error: enter a valid test code.")
     }
 
     private fun installDebugCrashHandler() {
