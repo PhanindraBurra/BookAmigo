@@ -453,25 +453,7 @@ fun LoginScreen(
     var error by remember { mutableStateOf<String?>(null) }
 
     AuthAdaptiveScaffold {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Home,
-                contentDescription = "BookAmigo",
-                tint = BookAmigoColors.NightNavyPrimary,
-                modifier = Modifier.size(22.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = "BOOKAMIGO",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.ExtraBold,
-                color = BookAmigoColors.NightNavyPrimary,
-            )
-        }
+        AuthBrandHeader()
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -695,11 +677,14 @@ fun RegisterScreen(
     var error by remember { mutableStateOf<String?>(null) }
 
     AuthAdaptiveScaffold {
-        Text(
-            text = "Create Account",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = BookAmigoColors.NightNavyPrimary,
+        AuthBrandHeader()
+        AuthHeroBanner(
+            title = "Create Account",
+            subtitle = "Join BookAmigo to book\ntrusted home services.",
+        )
+        AuthRoleSelector(
+            selectedRole = selectedRole,
+            onSelectRole = { selectedRole = it },
         )
         if (error != null) {
             BookAmigoErrorBanner(error!!)
