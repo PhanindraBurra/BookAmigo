@@ -74,3 +74,14 @@ test('WP9: mobile realtime transport requires authorized server config and uses 
   assert.match(client, /heartbeat/);
   assert.match(client, /withTimeout\(240_000\)/);
 });
+
+test('Security: Realtime RLS isolates booking participants and OTP fixture is debug-only', () => {
+  const rls = fs.readFileSync('prisma/migrations/0005_realtime_rls/migration.sql', 'utf8');
+  const activity = fs.readFileSync('mobile/android/src/main/kotlin/com/bookamigo/android/MainActivity.kt', 'utf8');
+  assert.match(rls, /TO authenticated/);
+  assert.match(rls, /b\."customerId"/);
+  assert.match(rls, /ap\."userId"/);
+  assert.match(rls, /realtime\.topic\(\) LIKE 'booking:%'/);
+  assert.match(activity, /isDebuggable && intent\.getBooleanExtra\("BOOKAMIGO_OTP_FIXTURE", false\)/);
+  assert.match(activity, /Fixture does not authenticate/);
+});
