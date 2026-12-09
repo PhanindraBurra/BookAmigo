@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -38,7 +40,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import bookamigo.shared.generated.resources.Res
 import bookamigo.shared.generated.resources.rajahmundry_bridge_hero
-import bookamigo.shared.generated.resources.bookamigo_logo
 import org.jetbrains.compose.resources.painterResource
 import com.bookamigo.shared.model.AuthUser
 import com.bookamigo.shared.network.ApiResult
@@ -50,12 +51,24 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun AuthBrandHeader() {
-    Image(
-        painter = painterResource(Res.drawable.bookamigo_logo),
-        contentDescription = "BookAmigo Home Services",
-        contentScale = ContentScale.Fit,
-        modifier = Modifier.fillMaxWidth().height(112.dp),
-    )
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Canvas(Modifier.fillMaxWidth().height(52.dp)) {
+            val navy = BookAmigoColors.NightNavyPrimary
+            val gold = BookAmigoColors.GoldenYellowAccent
+            drawLine(gold, Offset(size.width * .31f, size.height * .72f), Offset(size.width * .5f, size.height * .08f), 5.dp.toPx())
+            drawLine(gold, Offset(size.width * .5f, size.height * .08f), Offset(size.width * .69f, size.height * .72f), 5.dp.toPx())
+            val cell = 6.dp.toPx()
+            for (row in 0..1) for (col in 0..1) {
+                drawRect(gold, Offset(size.width * .5f - cell * 1.1f + col * cell * 1.25f, size.height * .27f + row * cell * 1.25f), Size(cell, cell))
+            }
+        }
+        Row {
+            Text("Book", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = BookAmigoColors.NightNavyPrimary)
+            Text("Amigo", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = BookAmigoColors.GoldenYellowAccent)
+        }
+        Box(Modifier.width(180.dp).height(3.dp).background(BookAmigoColors.GoldenYellowAccent))
+        Text("HOME SERVICES", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+    }
 }
 
 @Composable

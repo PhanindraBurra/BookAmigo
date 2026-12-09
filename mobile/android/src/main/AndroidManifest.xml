@@ -5,6 +5,7 @@
         android:allowBackup="false"
         android:label="BookAmigo"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="${usesCleartextTraffic}"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".MainActivity"

@@ -20,12 +20,14 @@ android {
 
     buildTypes {
         debug {
+            manifestPlaceholders["usesCleartextTraffic"] = true
             val debugUrl = (project.findProperty("BOOKAMIGO_API_BASE_URL") as? String)
                 ?: System.getenv("BOOKAMIGO_API_BASE_URL")
                 ?: "http://10.0.2.2:3000"
             buildConfigField("String", "API_BASE_URL", "\"$debugUrl\"")
         }
         release {
+            manifestPlaceholders["usesCleartextTraffic"] = false
             val releaseUrl = (project.findProperty("BOOKAMIGO_API_BASE_URL") as? String)
                 ?: System.getenv("BOOKAMIGO_API_BASE_URL")
                 ?: "https://api.bookamigo.in"
