@@ -20,6 +20,12 @@ import com.bookamigo.shared.network.BookAmigoApiClient
 import com.bookamigo.shared.ui.components.*
 import kotlinx.coroutines.launch
 
+private fun customerError(message: String): String = when {
+    message.contains("timeout", ignoreCase = true) || message.contains("connect", ignoreCase = true) -> "We couldn't reach BookAmigo right now. Check your connection and try again."
+    message.contains("unauthorized", ignoreCase = true) || message.contains("forbidden", ignoreCase = true) -> "Your session needs attention. Please sign in again."
+    else -> "Something went wrong. Please try again."
+}
+
 @Composable
 fun CustomerHomeScreen(
     userName: String?,
@@ -36,7 +42,7 @@ fun CustomerHomeScreen(
         error = null
         when (val res = apiClient.getCategories()) {
             is ApiResult.Success -> categories = res.data.categories
-            is ApiResult.Error -> error = "${res.code}: ${res.message}"
+            is ApiResult.Error -> error = customerError(res.message)
         }
         loading = false
     }
@@ -117,30 +123,35 @@ fun CustomerServicesScreen(
     var services by remember(categoryId) { mutableStateOf<List<ServiceDto>>(emptyList()) }
     var loading by remember(categoryId) { mutableStateOf(true) }
     var error by remember(categoryId) { mutableStateOf<String?>(null) }
+    var query by remember(categoryId) { mutableStateOf("") }
 
     LaunchedEffect(categoryId) {
         loading = true
         error = null
         when (val res = apiClient.getServices(categoryId)) {
             is ApiResult.Success -> services = res.data.services
-            is ApiResult.Error -> error = "${res.code}: ${res.message}"
+            is ApiResult.Error -> error = customerError(res.message)
         }
         loading = false
     }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text(categoryName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        item { BookAmigoTextField(value = query, onValueChange = { query = it }, label = "Search in $categoryName") }
         if (loading) {
             item { BookAmigoSkeletonCard() }
         } else if (error != null) {
             item { BookAmigoErrorBanner(error!!) }
-        } else if (services.isEmpty()) {
+        } else if (services.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }.isEmpty()) {
             item { BookAmigoEmptyState("No Services", "No active services in this category.") }
         } else {
-            items(services) { svc ->
+            items(services.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }) { svc ->
                 BookAmigoCard(modifier = Modifier.clickable { onSelectService(svc) }) {
-                    Text(svc.name, fontWeight = FontWeight.SemiBold)
-                    Text("Base price: ₹${svc.basePrice / 100}/hr")
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(svc.name, fontWeight = FontWeight.SemiBold)
+                        Text("₹${svc.basePrice / 100}", fontWeight = FontWeight.Bold)
+                    }
+                    Text("Verified professional service · transparent pricing", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -165,7 +176,7 @@ fun CustomerBookScreen(
                 addresses = res.data.addresses
                 selectedAddressId = addresses.firstOrNull()?.id
             }
-            is ApiResult.Error -> error = "${res.code}: ${res.message}"
+            is ApiResult.Error -> error = customerError(res.message)
         }
     }
 
@@ -213,7 +224,7 @@ fun CustomerBookScreen(
         val dateOptions = remember { com.bookamigo.shared.platform.upcomingIstDates(4) }
         var selectedDate by remember { mutableStateOf(dateOptions.firstOrNull()?.second ?: "") }
         var selectedSlotIso by remember { mutableStateOf("${selectedDate}T04:30:00.000Z") }
-        var slotStatus by remember { mutableStateOf<String?>(null) }
+        var slots by remember { mutableStateOf<List<String>>(emptyList()) }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -225,14 +236,17 @@ fun CustomerBookScreen(
                     onClick = {
                         selectedDate = isoDate
                         scope.launch {
-                            slotStatus = "Checking availability..."
+                            slots = emptyList()
                             val agentId = selectedAgentId
                             if (agentId == null) {
-                                slotStatus = "Select a professional first"
+                                error = "Select a professional to see available times."
                             } else {
                                 when (val res = apiClient.getAvailableSlots(agentId, service.id, isoDate)) {
-                                    is ApiResult.Success -> slotStatus = "Availability loaded for $label"
-                                    is ApiResult.Error -> slotStatus = res.message
+                                    is ApiResult.Success -> {
+                                        slots = res.data["slots"].orEmpty().split(',', '|').map { it.trim() }.filter { it.isNotEmpty() }
+                                        if (slots.isEmpty()) error = "No times are available on $label. Choose another date."
+                                    }
+                                    is ApiResult.Error -> error = customerError(res.message)
                                 }
                             }
                         }
@@ -240,7 +254,17 @@ fun CustomerBookScreen(
                 )
             }
         }
-        slotStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        if (slots.isNotEmpty()) {
+            Text("Available times", fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                slots.take(6).forEach { slot ->
+                    BookAmigoSecondaryButton(
+                        text = if (selectedSlotIso.endsWith(slot)) "✓ $slot" else slot,
+                        onClick = { selectedSlotIso = if (slot.contains("T")) slot else "${selectedDate}T$slot:00.000Z" },
+                    )
+                }
+            }
+        }
         var couponCode by remember { mutableStateOf("") }
         var couponStatus by remember { mutableStateOf<String?>(null) }
         Row(
@@ -287,7 +311,7 @@ fun CustomerBookScreen(
                     error = null
                     when (val res = apiClient.createBooking(service.id, addrId, selectedSlotIso)) {
                         is ApiResult.Success -> onBookingCreated()
-                        is ApiResult.Error -> error = "${res.code}: ${res.message}"
+                        is ApiResult.Error -> error = customerError(res.message)
                     }
                     loading = false
                 }
@@ -309,7 +333,7 @@ fun CustomerBookingsScreen(apiClient: BookAmigoApiClient) {
             error = null
             when (val res = apiClient.getCustomerBookings()) {
                 is ApiResult.Success -> bookings = res.data.bookings
-                is ApiResult.Error -> error = "${res.code}: ${res.message}"
+                is ApiResult.Error -> error = customerError(res.message)
             }
             loading = false
         }
@@ -359,7 +383,7 @@ fun CustomerBookingsScreen(apiClient: BookAmigoApiClient) {
                                                 confirmCancel = false
                                                 refresh()
                                             }
-                                            is ApiResult.Error -> error = "${res.code}: ${res.message}"
+                                            is ApiResult.Error -> error = customerError(res.message)
                                         }
                                     }
                                 },
@@ -397,7 +421,7 @@ fun CustomerBookingsScreen(apiClient: BookAmigoApiClient) {
                                                 showReschedule = false
                                                 refresh()
                                             }
-                                            is ApiResult.Error -> error = "${res.code}: ${res.message}"
+                                            is ApiResult.Error -> error = customerError(res.message)
                                         }
                                     }
                                 },
@@ -448,7 +472,7 @@ fun CustomerBookingsScreen(apiClient: BookAmigoApiClient) {
                                                 showReview = false
                                                 refresh()
                                             }
-                                            is ApiResult.Error -> error = "${res.code}: ${res.message}"
+                                            is ApiResult.Error -> error = customerError(res.message)
                                         }
                                     }
                                 },
