@@ -189,6 +189,12 @@ data class MessagesResponse(
 )
 
 @Serializable
+data class RealtimeConfigResponse(
+    val url: String,
+    val anonKey: String,
+)
+
+@Serializable
 data class SendMessageRequest(
     val body: String,
 )

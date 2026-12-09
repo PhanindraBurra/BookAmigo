@@ -9,6 +9,10 @@ import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
+import io.ktor.client.plugins.websocket.*
+import io.ktor.websocket.*
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
 
 sealed class ApiResult<out T> {
@@ -21,6 +25,7 @@ class BookAmigoApiClient(
     private val tokenStorage: SecureTokenStorage,
 ) {
     private val client = HttpClient {
+        install(WebSockets)
         install(ContentNegotiation) {
             json(
                 Json {
@@ -262,4 +267,25 @@ class BookAmigoApiClient(
 
     suspend fun authorizeBookingRealtime(bookingId: String): ApiResult<Map<String, String>> =
         post("/api/v1/realtime/auth", mapOf("bookingId" to bookingId))
+
+    suspend fun getRealtimeConfig(): ApiResult<RealtimeConfigResponse> =
+        get("/api/v1/realtime/config")
+
+    fun observeRealtime(channel: String): Flow<Unit> = flow {
+        val config = getRealtimeConfig()
+        if (config !is ApiResult.Success) throw IllegalStateException("Realtime configuration unavailable")
+        val token = tokenStorage.getToken() ?: throw IllegalStateException("Session expired")
+        val wsBase = config.data.url.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://")
+        val wsUrl = "$wsBase/realtime/v1/websocket?apikey=${config.data.anonKey}&vsn=1.0.0"
+        client.webSocket(urlString = wsUrl) {
+            send(Frame.Text("{\"topic\":\"$channel\",\"event\":\"phx_join\",\"payload\":{\"access_token\":\"$token\"},\"ref\":\"1\"}"))
+            for (frame in incoming) {
+                if (frame is Frame.Text) {
+                    val text = frame.readText()
+                    if (text.contains("broadcast") || text.contains("chat.message") || text.contains("booking.status_changed")) emit(Unit)
+                    if (text.contains("phx_error")) throw IllegalStateException("Realtime channel rejected")
+                }
+            }
+        }
+    }
 }

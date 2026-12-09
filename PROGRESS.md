@@ -17,7 +17,7 @@
 - **Supabase Storage & Realtime**: Signed upload/download URLs (`/api/v1/storage/signed-url` for `verification-docs`, `profile-photos`, `service-images`), private channel auth (`/api/v1/realtime/auth`), `BookingRealtimeManager.kt` (bounded 500-message dedup, backoff, `BookingChatScreen` integration).
 - **WP15B & WP15C**: `AgentJobsScreen` (`observeSyncTicks`, `busyJobId` try/finally guard, `Accept`/`Reject`/`Start Job`/`Complete Job`/`Chat`), `AgentDashboardScreen` (earnings summary).
 - **WP16 (Admin Web)**: Verified `AdminChrome.tsx` Emerald Premium palette (`#FAF6EE`, `#EDE4D3`, `#0B1739`) and 11 Admin routes (`/admin/dashboard`..`/admin/audit-log`).
-- **WP17 (Pending)**: Direct Supabase WebSocket transport (currently using `BookingRealtimeManager` controlled polling fallback).
+- **WP17 (SOURCE IMPLEMENTED / LIVE PENDING)**: Authenticated `/api/v1/realtime/config`, Ktor WebSocket transport using Supabase Phoenix `phx_join`, booking-channel authorization, cancellation with flow lifecycle, and bounded message resync; live verification requires configured public Supabase keys and a reachable hosted API.
 - **Auth runtime defects (VERIFIED)**: root cause was the authenticated shell's unconditional `padding(innerPadding).padding(20.dp)` in `BookAmigoApp.kt`, combined with the auth scaffold's own safe-area/scroll handling. Auth now receives the full root viewport and owns one scroll container; initial, keyboard and validation-error runtime states were verified on `Medium_Phone`.
 - **Auth regression protection (VERIFIED)**: `tests/unit/mobile-auth-layout.test.mjs` asserts the root auth viewport branch, exactly one auth scroll container, no artificial minimum viewport, safe-area/IME handling, shared HardHat geometry and friendly error mapping.
 

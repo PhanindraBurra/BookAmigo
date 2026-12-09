@@ -6,6 +6,8 @@ This project is ready for a controlled HTTPS staging deployment. Deployment appr
 
 Railway is the simplest fit for the existing Next.js server: it runs the existing `npm run build` / `npm start` process, supports a persistent service and health checks, and leaves Supabase PostgreSQL as the database. Vercel is a suitable alternative for the Next.js HTTP routes if the team prefers its managed deployment model.
 
+Firebase App Hosting is technically compatible when the selected backend supports the Node 24 runtime, but it does not replace Supabase: the app still needs the existing pooled `DATABASE_URL`, direct `DIRECT_URL` for migrations, server secrets, and a public HTTPS origin. It also adds Firebase billing/Blaze requirements and does not remove separate FCM configuration. Railway remains the lower-friction staging choice; Firebase App Hosting is a valid owner-approved alternative if Firebase consolidation is preferred.
+
 ## Build and start
 
 ```text

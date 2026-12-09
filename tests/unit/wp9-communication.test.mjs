@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 
 test('WP9: booking chat authorization and message validation', async () => {
   const { assertCanAccessBookingChat, validateChatMessageBody } = await import('../../src/lib/chatGuards.ts');
@@ -57,4 +58,14 @@ test('WP9: FCM device token ownership and Firebase Auth disabled', async () => {
     })
   );
   await assert.rejects(() => verifyFirebasePhoneToken(), /disabled/);
+});
+
+test('WP9: mobile realtime transport requires authorized server config and uses Supabase WebSocket join', () => {
+  const route = fs.readFileSync('src/app/api/v1/realtime/config/route.ts', 'utf8');
+  const client = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/network/BookAmigoApiClient.kt', 'utf8');
+  assert.match(route, /requireApiAuth/);
+  assert.match(route, /NEXT_PUBLIC_SUPABASE_ANON_KEY/);
+  assert.match(client, /ktor\.client\.plugins\.websocket/);
+  assert.match(client, /phx_join/);
+  assert.match(client, /access_token/);
 });

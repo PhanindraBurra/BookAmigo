@@ -4,6 +4,7 @@ import com.bookamigo.shared.model.ChatMessageDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 
 sealed interface RealtimeState {
@@ -61,7 +62,20 @@ class BookingRealtimeManager(
                         backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
                     }
                 }
-                delay(backoffMs)
+                if (backoffMs == pollIntervalMs) {
+                    apiClient.observeRealtime(channel).collect {
+                        when (val sync = apiClient.getBookingMessages(bookingId)) {
+                            is ApiResult.Success -> {
+                                var changed = false
+                                sync.data.messages.forEach { msg ->
+                                    if (seenSet.add(msg.id)) { ordered.add(msg); changed = true }
+                                }
+                                if (changed) emit(RealtimeState.Connected(channel, ordered.toList()))
+                            }
+                            is ApiResult.Error -> emit(RealtimeState.Error(sync.messageForRealtime()))
+                        }
+                    }
+                } else delay(backoffMs)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -71,6 +85,8 @@ class BookingRealtimeManager(
             }
         }
     }
+
+    private fun ApiResult.Error.messageForRealtime(): String = message
 
     /**
      * Emits periodic sync ticks for booking/job lists, cancelling cleanly on disposal or logout.

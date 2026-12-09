@@ -25,7 +25,15 @@ if ($Scope -in @('mobile','all')) {
     Push-Location (Join-Path $root 'mobile'); try { & .\gradlew.bat :android:assembleDebug; if ($LASTEXITCODE -ne 0) { throw 'Android build failed.' } } finally { Pop-Location }
     & (Join-Path $root 'mobile\scripts\verify-apk.ps1') -ApkPath $apk
     if (-not (Test-Path $adb)) { throw "ADB not found at $adb" }
-    if ((& $adb get-state 2>$null) -ne 'device') { throw "AVD $Avd is not ready. Start the dedicated AVD, then rerun this bounded gate." }
+    if ((& $adb get-state 2>$null) -ne 'device') {
+        if (-not (Get-Process emulator -ErrorAction SilentlyContinue)) { Start-Process $emu -ArgumentList '-avd',$Avd,'-no-snapshot-save','-no-boot-anim' -WindowStyle Hidden }
+        $ready = $false
+        1..45 | ForEach-Object {
+            if ((& $adb get-state 2>$null) -eq 'device') { $ready = $true; return }
+            Start-Sleep -Seconds 2
+        }
+        if (-not $ready) { throw "AVD $Avd did not reach device state within 90 seconds." }
+    }
     & $adb install -r $apk; if ($LASTEXITCODE -ne 0) { throw 'APK install failed.' }
     & $adb shell am force-stop com.bookamigo.app
     & $adb shell am start -n com.bookamigo.app/com.bookamigo.android.MainActivity
