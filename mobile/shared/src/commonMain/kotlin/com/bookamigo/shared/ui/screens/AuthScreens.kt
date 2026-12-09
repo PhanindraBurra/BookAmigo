@@ -57,18 +57,21 @@ import kotlinx.coroutines.launch
 private fun AuthAdaptiveScaffold(
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(BookAmigoColors.WarmBeigeBackground),
+            .background(BookAmigoColors.WarmBeigeBackground)
+            .statusBarsPadding()
+            .imePadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
+        val viewportHeight = maxHeight
         Column(
             modifier = Modifier
                 .widthIn(max = 520.dp)
-                .fillMaxSize()
+                .fillMaxWidth()
+                .heightIn(min = viewportHeight)
                 .verticalScroll(rememberScrollState())
-                .imePadding()
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
