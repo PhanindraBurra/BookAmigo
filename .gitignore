@@ -21,6 +21,7 @@
 /out/
 /dist/
 /coverage/
+/qa/
 /src/generated/
 next-env.d.ts
 tsconfig.tsbuildinfo
