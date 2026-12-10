@@ -4,8 +4,9 @@ import bcrypt from "https://esm.sh/bcryptjs@3.0.3";
 import { SignJWT, jwtVerify } from "https://esm.sh/jose@6.2.4";
 
 type Role = "CUSTOMER" | "AGENT";
+export const AUTH_BUILD_ID = "auth-route-v2-438ff05";
 type User = { id: string; email: string | null; phone: string | null; firebaseUid: string | null; passwordHash: string | null; name: string | null; role: Role; isSuspended: boolean };
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const json = (body: Record<string, unknown>, status = 200) => new Response(JSON.stringify({ ...body, buildId: AUTH_BUILD_ID }), { status, headers: { "content-type": "application/json", "x-bookamigo-build": AUTH_BUILD_ID } });
 const env = (name: string) => { const value = Deno.env.get(name); if (!value) throw new Error(`Missing ${name}`); return value; };
 const client = () => createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { autoRefreshToken: false, persistSession: false } });
 const sessionKey = () => new TextEncoder().encode(env("JWT_SECRET"));
@@ -34,6 +35,7 @@ export function routePath(url: string) {
 export async function handleRequest(request: Request) {
   try {
     const path = routePath(request.url);
+    console.info(JSON.stringify({ event: "auth_request", method: request.method, path, buildId: AUTH_BUILD_ID }));
     if (request.method === "GET" && path === "health") return json({ ok: true, data: { service: "bookamigo-auth-edge" } });
     if (request.method !== "POST") return json({ ok: false, error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed." } }, 405);
     const body = await request.json().catch(() => ({}));
