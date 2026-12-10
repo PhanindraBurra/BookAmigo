@@ -25,11 +25,13 @@ private fun communicationError(message: String): String = when {
 
 @Composable
 fun NotificationsScreen(apiClient: BookAmigoApiClient) {
+    val scope = rememberCoroutineScope()
     var items by remember { mutableStateOf<List<NotificationDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
+    fun refresh() {
+        scope.launch {
         loading = true
         error = null
         when (val res = apiClient.getNotifications()) {
@@ -37,13 +39,25 @@ fun NotificationsScreen(apiClient: BookAmigoApiClient) {
             is ApiResult.Error -> error = communicationError(res.message)
         }
         loading = false
+        }
     }
+    LaunchedEffect(Unit) { refresh() }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("Notifications", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            val unread = items.count { !it.isRead }
+            Text(if (unread == 0) "You're all caught up" else "$unread unread update${if (unread == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall)
+        }
         if (loading) {
             item { BookAmigoSkeletonCard() }
         } else if (error != null) {
-            item { BookAmigoErrorBanner(error!!) }
+            item {
+                BookAmigoErrorBanner(error!!)
+                BookAmigoSecondaryButton(text = "Try again", onClick = {
+                    refresh()
+                })
+            }
         } else if (items.isEmpty()) {
             item { BookAmigoEmptyState("No Notifications", "You're all caught up.") }
         } else {
@@ -60,11 +74,13 @@ fun NotificationsScreen(apiClient: BookAmigoApiClient) {
 
 @Composable
 fun WalletScreen(apiClient: BookAmigoApiClient) {
+    val scope = rememberCoroutineScope()
     var balancePaise by remember { mutableStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
+    fun refresh() {
+        scope.launch {
         loading = true
         error = null
         when (val res = apiClient.getWallet()) {
@@ -72,13 +88,18 @@ fun WalletScreen(apiClient: BookAmigoApiClient) {
             is ApiResult.Error -> error = communicationError(res.message)
         }
         loading = false
+        }
     }
+    LaunchedEffect(Unit) { refresh() }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Wallet", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Use available credits at checkout. Transaction history will appear when there is wallet activity.", style = MaterialTheme.typography.bodySmall)
         if (loading) {
             BookAmigoSkeletonCard()
         } else if (error != null) {
             BookAmigoErrorBanner(error!!)
+            BookAmigoSecondaryButton(text = "Try again", onClick = { refresh() })
         } else {
             BookAmigoCard {
                 Text("Wallet Balance", fontWeight = FontWeight.Bold)
@@ -107,7 +128,7 @@ fun BookingChatScreen(
             error = null
             when (val res = apiClient.getBookingMessages(bookingId)) {
                 is ApiResult.Success -> messages = res.data.messages
-                is ApiResult.Error -> error = "${res.code}: ${res.message}"
+                is ApiResult.Error -> error = communicationError(res.message)
             }
             loading = false
         }
@@ -143,7 +164,10 @@ fun BookingChatScreen(
             if (loading) {
                 item { BookAmigoSkeletonCard() }
             } else if (error != null) {
-                item { BookAmigoErrorBanner(error!!) }
+                item {
+                    BookAmigoErrorBanner(error!!)
+                    BookAmigoSecondaryButton(text = "Try again", onClick = { refresh() })
+                }
             } else if (messages.isEmpty()) {
                 item { BookAmigoEmptyState("No Messages", "Start a conversation for this booking.") }
             } else {
