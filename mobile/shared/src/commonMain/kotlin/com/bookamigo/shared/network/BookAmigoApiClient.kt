@@ -71,8 +71,8 @@ class BookAmigoApiClient(
     suspend fun createAddress(label: String, line1: String, city: String, pincode: String): ApiResult<CreateAddressResponse> =
         post("/api/v1/customer/addresses", CreateAddressRequest(label, line1, city, pincode))
 
-    suspend fun createBooking(serviceId: String, addressId: String, scheduledAt: String): ApiResult<CreateBookingResponse> =
-        post("/api/v1/customer/bookings", CreateBookingRequest(serviceId, addressId, scheduledAt))
+    suspend fun createBooking(serviceId: String, addressId: String, scheduledAt: String, durationMins: Int = 60): ApiResult<CreateBookingResponse> =
+        post("/api/v1/customer/bookings", CreateBookingRequest(serviceId, addressId, scheduledAt, durationMins))
 
     suspend fun cancelBooking(bookingId: String): ApiResult<JobActionResponse> =
         post("/api/v1/customer/bookings/$bookingId/cancel", emptyMap<String, String>())

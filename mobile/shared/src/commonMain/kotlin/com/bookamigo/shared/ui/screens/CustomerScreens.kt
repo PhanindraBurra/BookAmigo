@@ -245,6 +245,7 @@ fun CustomerBookScreen(
         var selectedDate by remember { mutableStateOf(dateOptions.firstOrNull()?.second ?: "") }
         var selectedSlotIso by remember { mutableStateOf("${selectedDate}T04:30:00.000Z") }
         var slots by remember { mutableStateOf<List<String>>(emptyList()) }
+        var slotsLoaded by remember { mutableStateOf(false) }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -257,6 +258,7 @@ fun CustomerBookScreen(
                         selectedDate = isoDate
                         scope.launch {
                             slots = emptyList()
+                            slotsLoaded = false
                             val agentId = selectedAgentId
                             if (agentId == null) {
                                 error = "Select a professional to see available times."
@@ -264,6 +266,7 @@ fun CustomerBookScreen(
                                 when (val res = apiClient.getAvailableSlots(agentId, service.id, isoDate)) {
                                     is ApiResult.Success -> {
                                         slots = res.data["slots"].orEmpty().split(',', '|').map { it.trim() }.filter { it.isNotEmpty() }
+                                        slotsLoaded = true
                                         if (slots.isEmpty()) error = "No times are available on $label. Choose another date."
                                     }
                                     is ApiResult.Error -> error = customerError(res.message)
@@ -283,6 +286,18 @@ fun CustomerBookScreen(
                         onClick = { selectedSlotIso = if (slot.contains("T")) slot else "${selectedDate}T$slot:00.000Z" },
                     )
                 }
+            }
+        } else if (slotsLoaded) {
+            BookAmigoEmptyState("No slots available", "This professional is fully booked for the selected date.")
+        }
+        var durationMins by remember { mutableStateOf(60) }
+        Text("Choose duration", fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(60, 120, 180).forEach { minutes ->
+                BookAmigoSecondaryButton(
+                    text = if (durationMins == minutes) "✓ ${minutes / 60} hr" else "${minutes / 60} hr",
+                    onClick = { durationMins = minutes },
+                )
             }
         }
         var couponCode by remember { mutableStateOf("") }
@@ -317,7 +332,7 @@ fun CustomerBookScreen(
         }
         couponStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         Text(
-            "Estimated Total: ₹${service.basePrice / 100}${if (couponStatus == "Coupon applied") " (Coupon applied)" else ""}",
+            "Estimated Total: ₹${(service.basePrice * durationMins / 60) / 100}${if (couponStatus == "Coupon applied") " (Coupon applied)" else ""}",
             fontWeight = FontWeight.SemiBold,
         )
         BookAmigoPrimaryButton(
@@ -329,7 +344,7 @@ fun CustomerBookScreen(
                 scope.launch {
                     loading = true
                     error = null
-                    when (val res = apiClient.createBooking(service.id, addrId, selectedSlotIso)) {
+                    when (val res = apiClient.createBooking(service.id, addrId, selectedSlotIso, durationMins)) {
                         is ApiResult.Success -> onBookingCreated()
                         is ApiResult.Error -> error = customerError(res.message)
                     }
