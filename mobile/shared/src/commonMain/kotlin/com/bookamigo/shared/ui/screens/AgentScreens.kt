@@ -30,6 +30,7 @@ fun AgentDashboardScreen(
 ) {
     val scope = rememberCoroutineScope()
     var earnings by remember { mutableStateOf<PayoutTotalsDto?>(null) }
+    var jobs by remember { mutableStateOf<List<BookingSummaryDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -39,6 +40,10 @@ fun AgentDashboardScreen(
         when (val res = apiClient.getAgentEarnings()) {
             is ApiResult.Success -> earnings = res.data.totals
             is ApiResult.Error -> error = agentError(res.message)
+        }
+        when (val res = apiClient.getAgentJobs()) {
+            is ApiResult.Success -> jobs = res.data.jobs
+            is ApiResult.Error -> if (error == null) error = agentError(res.message)
         }
         loading = false
     }
@@ -61,6 +66,24 @@ fun AgentDashboardScreen(
                 Text("Total: ₹${(earnings?.totalPaise ?: 0) / 100}")
                 Text("Paid: ₹${(earnings?.paidPaise ?: 0) / 100}")
                 Text("Pending: ₹${(earnings?.pendingPaise ?: 0) / 100}")
+            }
+            BookAmigoCard {
+                Text("Job pipeline", fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    listOf(
+                        "Requests" to jobs.count { it.status == "AWAITING_AGENT" },
+                        "Upcoming" to jobs.count { it.status == "ACCEPTED" },
+                        "Active" to jobs.count { it.status == "IN_PROGRESS" },
+                    ).forEach { (label, count) ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(count.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text(label, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
             }
             var docStatus by remember { mutableStateOf<String?>(null) }
             var displayName by remember { mutableStateOf("") }
