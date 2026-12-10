@@ -34,31 +34,31 @@ export default async function AdminCustomersPage({
   ]);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-slate-900">Customers</h1>
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#B8860B]">BookAmigo operations</p><h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#0B1739]">Customers</h1><p className="mt-1 text-sm text-slate-500">Manage accounts, activity and service history.</p></div>
         <a
           href="/admin/reports/export?type=customers"
-          className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          className="rounded-xl border border-[#EDE4D3] bg-white px-3 py-2 text-sm font-semibold text-[#0B1739] shadow-sm hover:bg-[#FAF6EE]"
         >
           Download CSV
         </a>
       </div>
-      <form className="flex gap-2">
+      <form className="flex flex-col gap-2 rounded-2xl border border-[#EDE4D3] bg-white p-4 shadow-[0_8px_30px_rgba(11,23,57,0.05)] sm:flex-row">
         <input
           name="q"
           defaultValue={q}
           placeholder="Search by name, phone or email"
-          className="w-full max-w-sm rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          className="w-full max-w-sm rounded-xl border border-[#D9D0C1] bg-[#FAF6EE] px-3 py-2 text-sm outline-none focus:border-[#F4B624] focus:ring-2 focus:ring-[#FFD25A]/40"
         />
-        <button className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white">
+        <button className="rounded-xl bg-[#0B1739] px-4 py-2 text-sm font-semibold text-white hover:bg-[#132352]">
           Search
         </button>
       </form>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <div className="overflow-x-auto rounded-2xl border border-[#EDE4D3] bg-white shadow-[0_8px_30px_rgba(11,23,57,0.05)]">
         <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+          <thead className="bg-[#FAF6EE] text-xs uppercase tracking-wide text-slate-500">
             <tr>
               <th className="px-4 py-2.5">Name</th>
               <th className="px-4 py-2.5">Contact</th>
@@ -69,7 +69,7 @@ export default async function AdminCustomersPage({
           </thead>
           <tbody>
             {customers.map((c) => (
-              <tr key={c.id} className="border-t border-slate-100">
+              <tr key={c.id} className="border-t border-[#F1EBDD] hover:bg-[#FFFCF7]">
                 <td className="px-4 py-2.5">
                   {c.customerProfile?.name ?? "—"}
                   <a href={`/admin/activity?user=${c.id}&days=90`} className="block text-xs text-teal-600 hover:underline">
@@ -81,7 +81,7 @@ export default async function AdminCustomersPage({
                 <td className="px-4 py-2.5">
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs ${
-                      !c.isSuspended ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"
+                      !c.isSuspended ? "bg-emerald-100 text-emerald-700" : "bg-[#EDE4D3] text-slate-600"
                     }`}
                   >
                     {c.isSuspended ? "SUSPENDED" : "ACTIVE"}
@@ -89,7 +89,7 @@ export default async function AdminCustomersPage({
                 </td>
                 <td className="px-4 py-2.5">
                   <form action={toggleCustomerStatus.bind(null, c.id)}>
-                    <button className="text-xs font-medium text-teal-600 hover:underline">
+                      <button className="text-xs font-semibold text-[#A56D00] hover:underline">
                       {!c.isSuspended ? "Suspend" : "Reactivate"}
                     </button>
                   </form>
