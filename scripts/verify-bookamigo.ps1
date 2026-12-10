@@ -37,6 +37,20 @@ function Invoke-BookAmigoGradle([string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw 'Android build failed.' }
 }
 
+function Invoke-BookAmigoAdb([string[]]$Arguments) {
+    $job = Start-Job -ScriptBlock { param($path, $args) & $path @args 2>&1 } -ArgumentList $adb, $Arguments
+    if (-not (Wait-Job $job -Timeout 20)) {
+        Stop-Job $job -Force -ErrorAction SilentlyContinue
+        Remove-Job $job -Force -ErrorAction SilentlyContinue
+        throw "ADB command timed out after 20s: $($Arguments -join ' ')"
+    }
+    $result = Receive-Job $job -ErrorAction SilentlyContinue
+    $state = $job.State
+    Remove-Job $job -Force -ErrorAction SilentlyContinue
+    if ($state -ne 'Completed') { throw "ADB command failed: $($Arguments -join ' ')" }
+    $result
+}
+
 if ($Scope -in @('backend','all')) { Use-BookAmigoNode24; Push-Location $root; try { & npx deno check --no-config supabase/functions/auth/index.ts; if ($LASTEXITCODE -ne 0) { throw 'Deno Edge type check failed.' }; & npx deno test --no-config supabase/functions/auth/index_test.ts; if ($LASTEXITCODE -ne 0) { throw 'Deno Edge behavioral tests failed.' }; & npm test; if ($LASTEXITCODE -ne 0) { throw 'Backend tests failed.' } } finally { Pop-Location } }
 if ($Scope -eq 'admin') { Use-BookAmigoNode24; Push-Location $root; try { & npx next build --webpack; if ($LASTEXITCODE -ne 0) { throw 'Next.js build failed.' } } finally { Pop-Location } }
 if ($Scope -in @('mobile','all')) {
@@ -45,7 +59,7 @@ if ($Scope -in @('mobile','all')) {
     if (-not (Test-Path $adb)) { throw "ADB not found at $adb" }
     & $adb kill-server | Out-Null
     & $adb start-server | Out-Null
-    if ((& $adb get-state 2>$null) -ne 'device') {
+    if ((Invoke-BookAmigoAdb @('get-state')).Trim() -ne 'device') {
         $avdProcess = @(Get-CimInstance Win32_Process -Filter "Name = 'emulator.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match "-avd\s+$Avd(\s|$)" })
         if ($avdProcess.Count -gt 0) { $avdProcess | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Start-Sleep -Seconds 2 }
         Start-Process $emu -ArgumentList '-avd',$Avd,'-no-snapshot-save','-no-boot-anim' -WindowStyle Hidden
@@ -62,9 +76,9 @@ if ($Scope -in @('mobile','all')) {
         Start-Sleep -Seconds 2
     }
     if (-not $packageReady) { throw "AVD $Avd reached transport state but Android package service is not ready." }
-    & $adb install -r $apk; if ($LASTEXITCODE -ne 0) { throw 'APK install failed.' }
-    & $adb shell am force-stop com.bookamigo.app
-    & $adb shell am start -n com.bookamigo.app/com.bookamigo.android.MainActivity
+    Invoke-BookAmigoAdb @('install', '-r', $apk)
+    Invoke-BookAmigoAdb @('shell', 'am', 'force-stop', 'com.bookamigo.app')
+    Invoke-BookAmigoAdb @('shell', 'am', 'start', '-n', 'com.bookamigo.app/com.bookamigo.android.MainActivity')
     Start-Sleep 8
     & $adb exec-out screencap -p > (Join-Path $root "$ScreenshotDir\auth-initial.png")
     & $adb shell input swipe 500 1800 500 350 800
