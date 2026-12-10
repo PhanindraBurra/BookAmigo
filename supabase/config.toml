@@ -5,3 +5,4 @@ project_id = "bndavxvdlrmfumiywbcs"
 # JWT_SECRET, expiry, subject, role and current account state themselves.
 [functions.auth]
 verify_jwt = false
+

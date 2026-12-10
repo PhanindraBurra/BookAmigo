@@ -1,0 +1,4 @@
+export const json = (body: Record<string, unknown>, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+export function routePath(url: string, functionName: string): string { const segments = new URL(url).pathname.split("/").filter(Boolean); if (segments[0] === "functions" && segments[1] === "v1") segments.splice(0, 2); if (segments[0] === functionName) segments.shift(); return segments.join("/"); }
+export function pagination(url: string) { const params = new URL(url).searchParams; const page = Math.max(1, Number(params.get("page") ?? "1") || 1); const limit = Math.min(50, Math.max(1, Number(params.get("limit") ?? "20") || 20)); return { page, limit, offset: (page - 1) * limit }; }
+export function errorResponse(code: string, message: string, status: number) { return json({ ok: false, error: { code, message } }, status); }

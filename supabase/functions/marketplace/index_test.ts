@@ -1,0 +1,23 @@
+import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { handleRequest, MARKETPLACE_BUILD_ID } from "./index.ts";
+
+Deno.test("marketplace health supports both hosted function path shapes", async () => {
+  const hosted = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/health"));
+  assertEquals(hosted.status, 200);
+  assertEquals((await hosted.json()).buildId, MARKETPLACE_BUILD_ID);
+  const local = await handleRequest(new Request("https://x.supabase.co/marketplace/health"));
+  assertEquals(local.status, 200);
+});
+
+Deno.test("marketplace routes reject unsafe methods and ambiguous paths", async () => {
+  const post = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/categories", { method: "POST", body: "{}" }));
+  assertEquals(post.status, 405);
+  const nested = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/services/extra"));
+  assertEquals(nested.status, 404);
+});
+
+Deno.test("marketplace database failures fail closed without leaking details", async () => {
+  const response = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/categories"));
+  assertEquals(response.status, 500);
+  assertEquals((await response.json()).error.message, "Marketplace service is temporarily unavailable.");
+});
