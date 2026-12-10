@@ -1,7 +1,7 @@
 import { errorResponse, json, pagination, routePath } from "../_shared/http.ts";
 import { verifyBookAmigoJwt } from "../_shared/security.ts";
 
-export const MARKETPLACE_BUILD_ID = "marketplace-package-b-v2-05cf593";
+export const MARKETPLACE_BUILD_ID = "marketplace-package-b-v3-f961084";
 const env = (name: string) => { const value = Deno.env.get(name); if (!value) throw new Error(`Missing ${name}`); return value; };
 const withMeta = (body: Record<string, unknown>) => ({ ...body, buildId: MARKETPLACE_BUILD_ID });
 async function postgrest(table: string, query: string, method = "GET", body?: unknown) {
@@ -16,5 +16,40 @@ async function providers(request: Request) { const { page, limit, offset } = pag
 async function profile(request: Request, claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) { const table = claims.role === "CUSTOMER" ? "CustomerProfile" : "AgentProfile"; const result = await postgrest(table, `select=*&userId=eq.${encodeURIComponent(claims.userId)}&limit=1`); return { profile: result.data?.[0] ?? null }; }
 async function addresses(request: Request, claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) { const result = await postgrest("Address", `select=id,label,line1,city,pincode&userId=eq.${encodeURIComponent(claims.userId)}&order=createdAt.desc`); return { addresses: result.data ?? [] }; }
 async function createAddress(request: Request, claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) { const body = await request.json().catch(() => null) as Record<string, unknown> | null; if (!body || typeof body.label !== "string" || typeof body.line1 !== "string" || typeof body.city !== "string" || typeof body.pincode !== "string") return errorResponse("VALIDATION_ERROR", "Address fields are required.", 400); const result = await postgrest("Address", "select=id,label,line1,city,pincode", "POST", { userId: claims.userId, label: body.label.trim(), line1: body.line1.trim(), city: body.city.trim(), pincode: body.pincode.trim() }); return { address: result.data?.[0] ?? null }; }
-export async function handleRequest(request: Request) { try { const path = routePath(request.url, "marketplace"); console.info(JSON.stringify({ event: "marketplace_request", method: request.method, path, buildId: MARKETPLACE_BUILD_ID })); if (path === "health" && request.method === "GET") return json(withMeta({ ok: true, data: { service: "bookamigo-marketplace-edge" } })); if (path === "categories" && request.method === "GET") return json(withMeta({ ok: true, data: await categories() })); if (path === "services" && request.method === "GET") return json(withMeta({ ok: true, data: await services(request) })); if (path === "providers" && request.method === "GET") return json(withMeta({ ok: true, data: await providers(request) })); if (path === "customer/profile" && request.method === "GET" || path === "agent/profile" && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); if ((path.startsWith("customer") && claims.role !== "CUSTOMER") || (path.startsWith("agent") && claims.role !== "AGENT")) return errorResponse("FORBIDDEN", "This profile is not available for your role.", 403); return json(withMeta({ ok: true, data: await profile(request, claims) })); } if (path === "customer/addresses" && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); if (claims.role !== "CUSTOMER") return errorResponse("FORBIDDEN", "Customer access is required.", 403); return json(withMeta({ ok: true, data: await addresses(request, claims) })); } if (path === "customer/addresses" && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); if (claims.role !== "CUSTOMER") return errorResponse("FORBIDDEN", "Customer access is required.", 403); const data = await createAddress(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); } if (["health", "categories", "services", "providers", "customer/profile", "agent/profile", "customer/addresses"].includes(path)) return errorResponse("METHOD_NOT_ALLOWED", "Method not allowed.", 405); return errorResponse("NOT_FOUND", "Marketplace route not found.", 404); } catch (error) { const code = error instanceof Error && (error.message === "UNAUTHORIZED" || error.message === "SUSPENDED") ? "UNAUTHORIZED" : "INTERNAL_ERROR"; return errorResponse(code, code === "UNAUTHORIZED" ? "Authentication is required." : "Marketplace service is temporarily unavailable.", code === "UNAUTHORIZED" ? 401 : 500); } }
+async function updateProfile(request: Request, claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) { const body = await request.json().catch(() => null) as Record<string, unknown> | null; if (!body || typeof body.name !== "string") return errorResponse("VALIDATION_ERROR", "Name is required.", 400); const table = claims.role === "CUSTOMER" ? "CustomerProfile" : "AgentProfile"; const result = await postgrest(table, `userId=eq.${encodeURIComponent(claims.userId)}`, "PATCH", { name: body.name.trim() }); return { updated: result.data?.length === 1 }; }
+async function mutateAddress(request: Request, claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>, addressId: string, method: string) { const body = method === "PATCH" ? await request.json().catch(() => null) as Record<string, unknown> | null : null; const label = body?.label; const line1 = body?.line1; const city = body?.city; const pincode = body?.pincode; if (method === "PATCH" && (typeof label !== "string" || typeof line1 !== "string" || typeof city !== "string" || typeof pincode !== "string")) return errorResponse("VALIDATION_ERROR", "Address fields are required.", 400); const result = await postgrest("Address", `id=eq.${encodeURIComponent(addressId)}&userId=eq.${encodeURIComponent(claims.userId)}`, method, body ? { label: (label as string).trim(), line1: (line1 as string).trim(), city: (city as string).trim(), pincode: (pincode as string).trim() } : undefined); return { updated: method === "PATCH" ? result.data?.length === 1 : true }; }
+export async function handleRequest(request: Request) {
+  try {
+    const path = routePath(request.url, "marketplace");
+    console.info(JSON.stringify({ event: "marketplace_request", method: request.method, path, buildId: MARKETPLACE_BUILD_ID }));
+    if (path === "health" && request.method === "GET") return json(withMeta({ ok: true, data: { service: "bookamigo-marketplace-edge" } }));
+    if (path === "categories" && request.method === "GET") return json(withMeta({ ok: true, data: await categories() }));
+    if (path === "services" && request.method === "GET") return json(withMeta({ ok: true, data: await services(request) }));
+    if (path === "providers" && request.method === "GET") return json(withMeta({ ok: true, data: await providers(request) }));
+    if ((path === "customer/profile" || path === "agent/profile") && (request.method === "GET" || request.method === "PATCH")) {
+      const claims = await verifyBookAmigoJwt(request);
+      if ((path.startsWith("customer") && claims.role !== "CUSTOMER") || (path.startsWith("agent") && claims.role !== "AGENT")) return errorResponse("FORBIDDEN", "This profile is not available for your role.", 403);
+      const data = request.method === "GET" ? await profile(request, claims) : await updateProfile(request, claims);
+      return data instanceof Response ? data : json(withMeta({ ok: true, data }));
+    }
+    if (path === "customer/addresses" && (request.method === "GET" || request.method === "POST")) {
+      const claims = await verifyBookAmigoJwt(request);
+      if (claims.role !== "CUSTOMER") return errorResponse("FORBIDDEN", "Customer access is required.", 403);
+      const data = request.method === "GET" ? await addresses(request, claims) : await createAddress(request, claims);
+      return data instanceof Response ? data : json(withMeta({ ok: true, data }));
+    }
+    const addressMatch = path.match(/^customer\/addresses\/([^/]+)$/);
+    if (addressMatch && (request.method === "PATCH" || request.method === "DELETE")) {
+      const claims = await verifyBookAmigoJwt(request);
+      if (claims.role !== "CUSTOMER") return errorResponse("FORBIDDEN", "Customer access is required.", 403);
+      const data = await mutateAddress(request, claims, addressMatch[1], request.method);
+      return data instanceof Response ? data : json(withMeta({ ok: true, data }));
+    }
+    if (["health", "categories", "services", "providers", "customer/profile", "agent/profile", "customer/addresses"].includes(path) || addressMatch) return errorResponse("METHOD_NOT_ALLOWED", "Method not allowed.", 405);
+    return errorResponse("NOT_FOUND", "Marketplace route not found.", 404);
+  } catch (error) {
+    const code = error instanceof Error && (error.message === "UNAUTHORIZED" || error.message === "SUSPENDED") ? "UNAUTHORIZED" : "INTERNAL_ERROR";
+    return errorResponse(code, code === "UNAUTHORIZED" ? "Authentication is required." : "Marketplace service is temporarily unavailable.", code === "UNAUTHORIZED" ? 401 : 500);
+  }
+}
 if (import.meta.main) Deno.serve(handleRequest);
