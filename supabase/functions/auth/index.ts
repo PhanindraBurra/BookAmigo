@@ -24,8 +24,27 @@ async function emailLogin(body: { email?: string; password?: string }) {
 }
 async function session(token: string | null) { if (!token) return json({ ok: false, error: { code: "UNAUTHORIZED", message: "Authentication token is required." } }, 401); try { const claims = await verify(token); const user = await userById(claims.userId); if (!user || user.isSuspended) return json({ ok: false, error: { code: "UNAUTHORIZED", message: "Account is inactive or suspended." } }, 401); return json({ ok: true, data: publicUser(user, await sign(user)) }); } catch { return json({ ok: false, error: { code: "UNAUTHORIZED", message: "Invalid or expired session token." } }, 401); } }
 async function otpExchange(_body: unknown) { return json({ ok: false, error: { code: "PROVIDER_UNAVAILABLE", message: "OTP exchange is not enabled on Edge until its atomic rate-limit function is deployed." } }, 503); }
-function routePath(url: string) {
-  return new URL(url).pathname.replace(/^\/functions\/v1\/auth\/?/, "").replace(/^\/+|\/+$/g, "");
+export function routePath(url: string) {
+  const segments = new URL(url).pathname.split("/").filter(Boolean);
+  if (segments[0] === "functions" && segments[1] === "v1") segments.splice(0, 2);
+  if (segments[0] === "auth") segments.shift();
+  return segments.join("/");
 }
 
-Deno.serve(async (request) => { try { const path = routePath(request.url); if (request.method === "GET" && path === "health") return json({ ok: true, data: { service: "bookamigo-auth-edge" } }); if (request.method !== "POST") return json({ ok: false, error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed." } }, 405); const body = await request.json().catch(() => ({})); if (path === "login") return await emailLogin(body); if (path === "otp") return await otpExchange(body); if (path === "session" || path === "refresh") return await session(request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? null); if (path === "logout") return json({ ok: true, data: { signedOut: true } }); return json({ ok: false, error: { code: "NOT_FOUND", message: "Authentication route not found." } }, 404); } catch { return json({ ok: false, error: { code: "INTERNAL_ERROR", message: "Authentication service is temporarily unavailable." } }, 500); } });
+export async function handleRequest(request: Request) {
+  try {
+    const path = routePath(request.url);
+    if (request.method === "GET" && path === "health") return json({ ok: true, data: { service: "bookamigo-auth-edge" } });
+    if (request.method !== "POST") return json({ ok: false, error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed." } }, 405);
+    const body = await request.json().catch(() => ({}));
+    if (path === "login") return await emailLogin(body);
+    if (path === "otp") return await otpExchange(body);
+    if (path === "session" || path === "refresh") return await session(request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? null);
+    if (path === "logout") return json({ ok: true, data: { signedOut: true } });
+    return json({ ok: false, error: { code: "NOT_FOUND", message: "Authentication route not found." } }, 404);
+  } catch {
+    return json({ ok: false, error: { code: "INTERNAL_ERROR", message: "Authentication service is temporarily unavailable." } }, 500);
+  }
+}
+
+if (import.meta.main) Deno.serve(handleRequest);

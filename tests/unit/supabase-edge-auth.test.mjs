@@ -21,7 +21,9 @@ test('Supabase gateway bypass is scoped only to the custom-JWT auth function', (
   assert.doesNotMatch(config, /\[functions\.(?!auth)[^\]]+\][\s\S]*verify_jwt\s*=\s*false/);
   assert.match(source, /jwtVerify\(token, sessionKey\(\), \{ algorithms: \["HS256"\] \}/);
   assert.match(source, /user\.isSuspended/);
-  assert.match(source, /replace\(\/\^\\\/functions\\\/v1\\\/auth/);
+  assert.match(source, /segments\[0\] === "functions" && segments\[1\] === "v1"/);
+  assert.match(source, /segments\[0\] === "auth"/);
+  assert.match(source, /export async function handleRequest/);
   assert.match(source, /request\.method === "GET" && path === "health"/);
   assert.match(source, /request\.method !== "POST"/);
 });
