@@ -17,6 +17,8 @@ import {
   Activity,
   Menu,
   X,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { Wordmark } from "@/components/Wordmark";
 import { adminLogout } from "./actions";
@@ -49,17 +51,21 @@ export function AdminChrome({
 }) {
   const pathname = usePathname();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const navItems = reviewer ? REVIEWER_NAV : NAV_ITEMS;
 
   return (
     <div className="flex flex-1 bg-[#FAF6EE]">
-      <aside className="hidden w-56 shrink-0 flex-col border-r border-[#EDE4D3] bg-[#0B1739] text-[#FAF6EE] sm:flex">
+      <aside className={`hidden shrink-0 flex-col border-r border-[#EDE4D3] bg-[#0B1739] text-[#FAF6EE] transition-[width] duration-200 sm:flex ${collapsed ? "w-[76px]" : "w-60"}`}>
         <div className="flex items-center gap-2 px-4 py-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo-icon.png" alt="BookAmigo" className="h-8 w-8 object-contain" />
-          <span className="font-semibold text-[#FAF6EE]">
+          {!collapsed && <span className="font-semibold text-[#FAF6EE]">
             <Wordmark suffix={reviewer ? "Admin" : "Super Admin"} />
-          </span>
+          </span>}
+          <button type="button" aria-label={collapsed ? "Expand admin sidebar" : "Collapse admin sidebar"} onClick={() => setCollapsed((value) => !value)} className="ml-auto rounded-lg p-2 text-[#FFD25A] hover:bg-[#132352]">
+            {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+          </button>
         </div>
         <nav className="flex flex-1 flex-col gap-0.5 px-2">
           {navItems.map(({ href, label, icon: Icon }) => {
@@ -68,18 +74,19 @@ export function AdminChrome({
               <Link
                 key={href}
                 href={href}
-                className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium ${
+                title={collapsed ? label : undefined}
+                className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium ${collapsed ? "justify-center" : ""} ${
                   active ? "bg-[#F4B624] text-[#0B1739]" : "text-[#FAF6EE]/80 hover:bg-[#132352]"
                 }`}
               >
                 <Icon className="h-4 w-4" />
-                {label}
+                {!collapsed && label}
               </Link>
             );
           })}
         </nav>
         <div className="border-t border-slate-100 px-4 py-3 text-xs text-slate-400">
-          {email}
+          {!collapsed && email}
           <form action={adminLogout}>
             <button className="mt-1 font-medium text-[#FFD25A] hover:underline">Sign out</button>
           </form>
