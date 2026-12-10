@@ -35,7 +35,7 @@ function Invoke-BookAmigoGradle([string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw 'Android build failed.' }
 }
 
-if ($Scope -in @('backend','all')) { Use-BookAmigoNode24; Push-Location $root; try { & npm test; if ($LASTEXITCODE -ne 0) { throw 'Backend tests failed.' } } finally { Pop-Location } }
+if ($Scope -in @('backend','all')) { Use-BookAmigoNode24; Push-Location $root; try { & npx deno check --no-config supabase/functions/auth/index.ts; if ($LASTEXITCODE -ne 0) { throw 'Deno Edge type check failed.' }; & npx deno test --no-config supabase/functions/auth/index_test.ts; if ($LASTEXITCODE -ne 0) { throw 'Deno Edge behavioral tests failed.' }; & npm test; if ($LASTEXITCODE -ne 0) { throw 'Backend tests failed.' } } finally { Pop-Location } }
 if ($Scope -eq 'admin') { Use-BookAmigoNode24; Push-Location $root; try { & npx next build --webpack; if ($LASTEXITCODE -ne 0) { throw 'Next.js build failed.' } } finally { Pop-Location } }
 if ($Scope -in @('mobile','all')) {
     Push-Location (Join-Path $root 'mobile'); try { Invoke-BookAmigoGradle @(':android:assembleDebug') } finally { Pop-Location }
