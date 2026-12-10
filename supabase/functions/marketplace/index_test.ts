@@ -21,3 +21,11 @@ Deno.test("marketplace database failures fail closed without leaking details", a
   assertEquals(response.status, 500);
   assertEquals((await response.json()).error.message, "Marketplace service is temporarily unavailable.");
 });
+
+Deno.test("protected profile and address routes reject missing authentication", async () => {
+  Deno.env.set("JWT_SECRET", "test-only-secret");
+  const profile = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/profile"));
+  assertEquals(profile.status, 401);
+  const addresses = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/addresses"));
+  assertEquals(addresses.status, 401);
+});
