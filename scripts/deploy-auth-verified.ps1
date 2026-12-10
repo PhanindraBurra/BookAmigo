@@ -1,7 +1,8 @@
 param(
     [string]$ProjectRef = 'bndavxvdlrmfumiywbcs',
     [string]$ExpectedBaseCommit = '438ff05',
-    [string]$ExpectedBuildId = 'auth-route-v2-438ff05'
+    [string]$ExpectedBuildId = 'auth-route-v2-438ff05',
+    [switch]$Preflight
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -10,7 +11,8 @@ try {
     $branch = (git branch --show-current).Trim()
     $head = (git rev-parse HEAD).Trim()
     if ($branch -ne 'codex/supabase-edge-auth') { throw "Unexpected branch: $branch" }
-    if (-not (git merge-base --is-ancestor $ExpectedBaseCommit $head)) { throw "HEAD $head does not contain expected checkpoint $ExpectedBaseCommit" }
+    git merge-base --is-ancestor $ExpectedBaseCommit $head
+    if ($LASTEXITCODE -ne 0) { throw "HEAD $head does not contain expected checkpoint $ExpectedBaseCommit" }
     if ((git status --porcelain)) { throw 'Working tree must be clean before deployment.' }
     if (-not (Test-Path 'supabase/functions/auth/index.ts')) { throw 'Auth function entrypoint is missing.' }
     if (-not (Select-String -Path 'supabase/config.toml' -Pattern 'project_id = "bndavxvdlrmfumiywbcs"')) { throw 'Supabase project configuration mismatch.' }
@@ -20,6 +22,11 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Deno auth behavioral tests failed.' }
     & .\scripts\verify-bookamigo.ps1 -Scope backend
     if ($LASTEXITCODE -ne 0) { throw 'Backend quality gate failed.' }
+
+    if ($Preflight) {
+        Write-Host "Preflight passed: branch=$branch head=$head base=$ExpectedBaseCommit build=$ExpectedBuildId"
+        return
+    }
 
     $before = npx supabase functions list --project-ref $ProjectRef --output json | ConvertFrom-Json
     $beforeAuth = @($before | Where-Object { $_.name -eq 'auth' })
