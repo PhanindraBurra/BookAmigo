@@ -12,3 +12,13 @@ test('Supabase Edge auth adapter is Deno-safe and preserves fail-closed OTP boun
   assert.match(source, /isSuspended/);
   assert.match(source, /AgentProfile\(status\)/);
 });
+
+test('Supabase gateway bypass is scoped only to the custom-JWT auth function', () => {
+  const config = fs.readFileSync('supabase/config.toml', 'utf8');
+  const source = fs.readFileSync('supabase/functions/auth/index.ts', 'utf8');
+  assert.match(config, /\[functions\.auth\]/);
+  assert.match(config, /verify_jwt\s*=\s*false/);
+  assert.doesNotMatch(config, /\[functions\.(?!auth)[^\]]+\][\s\S]*verify_jwt\s*=\s*false/);
+  assert.match(source, /jwtVerify\(token, sessionKey\(\), \{ algorithms: \["HS256"\] \}/);
+  assert.match(source, /user\.isSuspended/);
+});

@@ -1,0 +1,7 @@
+project_id = "bndavxvdlrmfumiywbcs"
+
+# BookAmigo uses its own HS256 session JWT contract. Gateway verification is
+# disabled only for this function; protected session/refresh handlers validate
+# JWT_SECRET, expiry, subject, role and current account state themselves.
+[functions.auth]
+verify_jwt = false
