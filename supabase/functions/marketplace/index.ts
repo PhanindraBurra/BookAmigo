@@ -1,7 +1,7 @@
 import { errorResponse, json, pagination, routePath } from "../_shared/http.ts";
 import { verifyBookAmigoJwt } from "../_shared/security.ts";
 
-export const MARKETPLACE_BUILD_ID = "marketplace-package-b-v3-f961084";
+export const MARKETPLACE_BUILD_ID = "marketplace-package-b-v4-f87f887";
 const env = (name: string) => { const value = Deno.env.get(name); if (!value) throw new Error(`Missing ${name}`); return value; };
 const withMeta = (body: Record<string, unknown>) => ({ ...body, buildId: MARKETPLACE_BUILD_ID });
 async function postgrest(table: string, query: string, method = "GET", body?: unknown) {
@@ -10,6 +10,7 @@ async function postgrest(table: string, query: string, method = "GET", body?: un
   if (!response.ok) throw new Error(`PostgREST ${response.status}`);
   return { data: await response.json(), count: Number(response.headers.get("content-range")?.split("/")[1] ?? 0) };
 }
+async function rpc(name: string, body: Record<string, unknown>) { const key = env("SUPABASE_SERVICE_ROLE_KEY"); const response = await fetch(`${env("SUPABASE_URL")}/rest/v1/rpc/${name}`, { method: "POST", headers: { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) }); if (!response.ok) throw new Error(`RPC ${response.status}`); return response.status === 204 ? null : await response.json(); }
 async function categories() { const result = await postgrest("ServiceCategory", "select=id,name,slug,icon,group,sortOrder&isActive=eq.true&order=sortOrder.asc,name.asc"); return { categories: result.data ?? [] }; }
 async function services(request: Request) { const { page, limit, offset } = pagination(request.url); const params = new URL(request.url).searchParams; const filters = ["select=id,categoryId,name,slug,description,basePrice,category:ServiceCategory!inner(id,name,slug)", "isActive=eq.true", `offset=${offset}`, `limit=${limit}`, "order=name.asc"]; if (params.get("categoryId")) filters.push(`categoryId=eq.${encodeURIComponent(params.get("categoryId")!)}`); if (params.get("search")?.trim()) filters.push(`name=ilike.*${encodeURIComponent(params.get("search")!.trim())}*`); const result = await postgrest("Service", filters.join("&")); return { services: result.data ?? [], pagination: { page, limit, total: result.count } }; }
 async function providers(request: Request) { const { page, limit, offset } = pagination(request.url); const result = await postgrest("AgentProfile", `select=id,userId,name,bio,experienceYears,verificationStatus,user:User!inner(isSuspended),services:AgentService!inner(service:Service(id,name,basePrice))&status=eq.APPROVED&verificationStatus=eq.APPROVED&user.isSuspended=eq.false&offset=${offset}&limit=${limit}&order=createdAt.desc`); return { providers: result.data ?? [], pagination: { page, limit, total: result.count } }; }
@@ -18,6 +19,7 @@ async function addresses(request: Request, claims: Awaited<ReturnType<typeof ver
 async function createAddress(request: Request, claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) { const body = await request.json().catch(() => null) as Record<string, unknown> | null; if (!body || typeof body.label !== "string" || typeof body.line1 !== "string" || typeof body.city !== "string" || typeof body.pincode !== "string") return errorResponse("VALIDATION_ERROR", "Address fields are required.", 400); const result = await postgrest("Address", "select=id,label,line1,city,pincode", "POST", { userId: claims.userId, label: body.label.trim(), line1: body.line1.trim(), city: body.city.trim(), pincode: body.pincode.trim() }); return { address: result.data?.[0] ?? null }; }
 async function updateProfile(request: Request, claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) { const body = await request.json().catch(() => null) as Record<string, unknown> | null; if (!body || typeof body.name !== "string") return errorResponse("VALIDATION_ERROR", "Name is required.", 400); const table = claims.role === "CUSTOMER" ? "CustomerProfile" : "AgentProfile"; const result = await postgrest(table, `userId=eq.${encodeURIComponent(claims.userId)}`, "PATCH", { name: body.name.trim() }); return { updated: result.data?.length === 1 }; }
 async function mutateAddress(request: Request, claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>, addressId: string, method: string) { const body = method === "PATCH" ? await request.json().catch(() => null) as Record<string, unknown> | null : null; const label = body?.label; const line1 = body?.line1; const city = body?.city; const pincode = body?.pincode; if (method === "PATCH" && (typeof label !== "string" || typeof line1 !== "string" || typeof city !== "string" || typeof pincode !== "string")) return errorResponse("VALIDATION_ERROR", "Address fields are required.", 400); const result = await postgrest("Address", `id=eq.${encodeURIComponent(addressId)}&userId=eq.${encodeURIComponent(claims.userId)}`, method, body ? { label: (label as string).trim(), line1: (line1 as string).trim(), city: (city as string).trim(), pincode: (pincode as string).trim() } : undefined); return { updated: method === "PATCH" ? result.data?.length === 1 : true }; }
+async function setDefaultAddress(claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>, addressId: string) { await rpc("bookamigo_set_default_address", { p_user_id: claims.userId, p_address_id: addressId }); return { updated: true }; }
 export async function handleRequest(request: Request) {
   try {
     const path = routePath(request.url, "marketplace");
@@ -38,6 +40,8 @@ export async function handleRequest(request: Request) {
       const data = request.method === "GET" ? await addresses(request, claims) : await createAddress(request, claims);
       return data instanceof Response ? data : json(withMeta({ ok: true, data }));
     }
+    const defaultMatch = path.match(/^customer\/addresses\/([^/]+)\/default$/);
+    if (defaultMatch && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); if (claims.role !== "CUSTOMER") return errorResponse("FORBIDDEN", "Customer access is required.", 403); return json(withMeta({ ok: true, data: await setDefaultAddress(claims, defaultMatch[1]) })); }
     const addressMatch = path.match(/^customer\/addresses\/([^/]+)$/);
     if (addressMatch && (request.method === "PATCH" || request.method === "DELETE")) {
       const claims = await verifyBookAmigoJwt(request);

@@ -28,4 +28,6 @@ Deno.test("protected profile and address routes reject missing authentication", 
   assertEquals(profile.status, 401);
   const addresses = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/addresses"));
   assertEquals(addresses.status, 401);
+  const defaultAddress = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/addresses/a1/default", { method: "POST" }));
+  assertEquals(defaultAddress.status, 401);
 });
