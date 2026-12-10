@@ -1,5 +1,5 @@
-import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { handleRequest, MARKETPLACE_BUILD_ID } from "./index.ts";
+function assertEquals(actual: unknown, expected: unknown) { if (actual !== expected) throw new Error(`Expected ${String(expected)}, received ${String(actual)}`); }
 
 Deno.test("marketplace health supports both hosted function path shapes", async () => {
   const hosted = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/health"));
