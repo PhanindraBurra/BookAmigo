@@ -380,7 +380,10 @@ fun CustomerBookingsScreen(apiClient: BookAmigoApiClient) {
         if (loading) {
             item { BookAmigoSkeletonCard() }
         } else if (error != null) {
-            item { BookAmigoErrorBanner(error!!) }
+            item {
+                BookAmigoErrorBanner(error!!)
+                BookAmigoSecondaryButton(text = "Try again", onClick = { refresh() })
+            }
         } else if (bookings.isEmpty()) {
             item { BookAmigoEmptyState("No Bookings Yet", "Your upcoming and past bookings will appear here.") }
         } else {
@@ -395,16 +398,35 @@ fun CustomerBookingsScreen(apiClient: BookAmigoApiClient) {
                         BookAmigoStatusBadge(label = b.status, isPositive = b.status == "COMPLETED")
                     }
                     Text("Total: ₹${b.totalAmount / 100}")
+                    val timeline = listOf("AWAITING_AGENT", "ACCEPTED", "IN_PROGRESS", "COMPLETED")
+                    val currentStep = timeline.indexOf(b.status)
+                    if (currentStep >= 0) {
+                        Text("Status timeline", fontWeight = FontWeight.SemiBold)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            timeline.forEachIndexed { index, step ->
+                                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Surface(
+                                        color = if (index <= currentStep) com.bookamigo.shared.theme.BookAmigoColors.GoldenYellowAccent else com.bookamigo.shared.theme.BookAmigoColors.WarmBeigeBackground,
+                                        shape = androidx.compose.foundation.shape.CircleShape,
+                                        modifier = Modifier.size(12.dp),
+                                    ) {}
+                                    Text(step.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
                     if (b.status in listOf("PENDING_PAYMENT", "AWAITING_AGENT", "ACCEPTED")) {
                         var showReschedule by remember(b.id) { mutableStateOf(false) }
                         var confirmCancel by remember(b.id) { mutableStateOf(false) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BookAmigoSecondaryButton(
                                 text = "Reschedule",
+                                modifier = Modifier.weight(1f),
                                 onClick = { showReschedule = !showReschedule },
                             )
                             BookAmigoSecondaryButton(
                                 text = if (confirmCancel) "Keep Booking" else "Cancel Booking",
+                                modifier = Modifier.weight(1f),
                                 onClick = { confirmCancel = !confirmCancel },
                             )
                         }
