@@ -15,15 +15,15 @@ export default async function AdminCouponsPage() {
   });
 
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-bold text-slate-900">Coupons</h1>
+    <div className="flex flex-col gap-6">
+      <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#B8860B]">Growth controls</p><h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#0B1739]">Coupons & offers</h1><p className="mt-1 text-sm text-slate-500">Manage transparent incentives without changing checkout rules.</p></div>
       <p className="text-sm text-slate-500">
         Active, in-date coupons appear under Coupons and offers at checkout, with the benefit and terms shown here.
       </p>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <div className="overflow-x-auto rounded-2xl border border-[#EDE4D3] bg-white shadow-[0_8px_30px_rgba(11,23,57,0.05)]">
         <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+          <thead className="bg-[#FAF6EE] text-xs uppercase tracking-wide text-slate-500">
             <tr>
               <th className="px-4 py-2.5">Code</th>
               <th className="px-4 py-2.5">Benefit</th>
@@ -88,8 +88,8 @@ export default async function AdminCouponsPage() {
         </table>
       </div>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-4">
-        <h2 className="mb-3 font-semibold text-slate-900">Create coupon</h2>
+      <section className="rounded-2xl border border-[#EDE4D3] bg-white p-5 shadow-[0_8px_30px_rgba(11,23,57,0.05)]">
+        <h2 className="mb-1 font-semibold text-[#0B1739]">Create coupon</h2><p className="mb-4 text-sm text-slate-500">All discount validation remains server-side.</p>
         <CouponForm />
       </section>
     </div>

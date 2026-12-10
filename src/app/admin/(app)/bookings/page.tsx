@@ -39,21 +39,21 @@ export default async function AdminBookingsPage({
   ];
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-slate-900">Bookings</h1>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#B8860B]">Service operations</p><h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#0B1739]">Booking management</h1><p className="mt-1 text-sm text-slate-500">Monitor schedules, service quality and exceptions.</p></div>
         <a
           href={`/admin/reports/export?type=bookings${status ? `&status=${status}` : ""}`}
-          className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          className="rounded-xl bg-[#0B1739] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#132352]"
         >
           Download CSV
         </a>
       </div>
 
-      <div className="flex flex-wrap gap-2 text-sm">
+      <div className="flex flex-wrap gap-2 rounded-2xl border border-[#EDE4D3] bg-white p-3 text-sm shadow-[0_8px_30px_rgba(11,23,57,0.04)]">
         <a
           href="/admin/bookings"
-          className={`rounded-full px-3 py-1.5 ${!status ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600"}`}
+          className={`rounded-full px-3 py-1.5 font-medium ${!status ? "bg-[#0B1739] text-white" : "border border-[#EDE4D3] bg-[#FAF6EE] text-slate-600 hover:border-[#F4B624]"}`}
         >
           All
         </a>
@@ -61,7 +61,7 @@ export default async function AdminBookingsPage({
           <a
             key={s}
             href={`/admin/bookings?status=${s}`}
-            className={`rounded-full px-3 py-1.5 ${status === s ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600"}`}
+            className={`rounded-full px-3 py-1.5 font-medium ${status === s ? "bg-[#0B1739] text-white" : "border border-[#EDE4D3] bg-[#FAF6EE] text-slate-600 hover:border-[#F4B624]"}`}
           >
             {s.replaceAll("_", " ")}
           </a>
@@ -75,9 +75,9 @@ export default async function AdminBookingsPage({
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <div className="overflow-x-auto rounded-2xl border border-[#EDE4D3] bg-white shadow-[0_8px_30px_rgba(11,23,57,0.05)]">
         <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+          <thead className="bg-[#FAF6EE] text-xs uppercase tracking-wide text-slate-500">
             <tr>
               <th className="px-4 py-2.5">Booking</th>
               <th className="px-4 py-2.5">Customer</th>
@@ -90,7 +90,7 @@ export default async function AdminBookingsPage({
           </thead>
           <tbody>
             {bookings.map((b) => (
-              <tr key={b.id} className="border-t border-slate-100 align-top">
+              <tr key={b.id} className="border-t border-[#F1EBDD] align-top transition hover:bg-[#FFFCF5]">
                 <td className="px-4 py-2.5">
                   <p className="font-medium">{b.service.name}</p>
                   <p className="text-xs text-slate-400">#{b.id.slice(-8).toUpperCase()}</p>

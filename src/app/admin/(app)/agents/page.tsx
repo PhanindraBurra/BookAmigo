@@ -35,26 +35,26 @@ export default async function AdminAgentsPage({
   ).filter((a) => !reviewer || !isInternalTestAgent(a.user.phone));
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-slate-900">{reviewer ? "Professionals to review" : "Agents"}</h1>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#B8860B]">Supply operations</p><h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#0B1739]">{reviewer ? "Professionals to review" : "Professional management"}</h1><p className="mt-1 text-sm text-slate-500">Review trust, availability and service coverage.</p></div>
         {!reviewer && (
           <a
             href="/admin/reports/export?type=agents"
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="rounded-xl bg-[#0B1739] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#132352]"
           >
             Download CSV
           </a>
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2 text-sm">
+      <div className="flex flex-wrap gap-2 rounded-2xl border border-[#EDE4D3] bg-white p-3 shadow-[0_8px_30px_rgba(11,23,57,0.04)] text-sm">
         {["", "PENDING", "APPROVED", "REJECTED"].map((s) => (
           <a
             key={s}
             href={s ? `/admin/agents?status=${s}` : "/admin/agents"}
-            className={`rounded-full px-3 py-1.5 ${
-              (status ?? "") === s ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600"
+            className={`rounded-full px-3 py-1.5 font-medium ${
+              (status ?? "") === s ? "bg-[#0B1739] text-white" : "border border-[#EDE4D3] bg-[#FAF6EE] text-slate-600 hover:border-[#F4B624]"
             }`}
           >
             {s || "All"}
@@ -62,9 +62,9 @@ export default async function AdminAgentsPage({
         ))}
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <div className="overflow-x-auto rounded-2xl border border-[#EDE4D3] bg-white shadow-[0_8px_30px_rgba(11,23,57,0.05)]">
         <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+          <thead className="bg-[#FAF6EE] text-xs uppercase tracking-wide text-slate-500">
             <tr>
               <th className="px-4 py-2.5">Name</th>
               <th className="px-4 py-2.5">Services & details</th>
@@ -76,7 +76,7 @@ export default async function AdminAgentsPage({
           </thead>
           <tbody>
             {agents.map((a) => (
-              <tr key={a.id} className="border-t border-slate-100 align-top">
+              <tr key={a.id} className="border-t border-[#F1EBDD] align-top transition hover:bg-[#FFFCF5]">
                 <td className="px-4 py-2.5">
                   {a.name}
                   <p className="text-xs text-slate-400">{a.user.phone}</p>
@@ -119,12 +119,12 @@ export default async function AdminAgentsPage({
                 <td className="space-x-2 whitespace-nowrap px-4 py-2.5">
                   {a.verificationStatus !== "APPROVED" && (
                     <form action={setAgentVerification.bind(null, a.id, "APPROVED")} className="inline">
-                      <button className="text-xs font-medium text-teal-600 hover:underline">Approve</button>
+                      <button className="rounded-lg bg-[#0B1739] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#132352]">Approve</button>
                     </form>
                   )}
                   {a.verificationStatus !== "REJECTED" && (
                     <form action={setAgentVerification.bind(null, a.id, "REJECTED")} className="inline">
-                      <button className="text-xs font-medium text-rose-600 hover:underline">Reject</button>
+                      <button className="rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Reject</button>
                     </form>
                   )}
                   {!reviewer && (

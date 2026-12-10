@@ -38,12 +38,12 @@ export default async function AdminPayoutsPage() {
   const totalDue = rows.reduce((s, r) => s + r.owed, 0);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-slate-900">Payouts</h1>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#B8860B]">Finance operations</p><h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#0B1739]">Professional payouts</h1><p className="mt-1 text-sm text-slate-500">Review payable balances and record verified transfers.</p></div>
         <a
           href="/admin/reports/export?type=payouts"
-          className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          className="rounded-xl bg-[#0B1739] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#132352]"
         >
           Download CSV
         </a>
@@ -55,9 +55,9 @@ export default async function AdminPayoutsPage() {
         To take a refunded job out of a payout, set its booking to Refunded or Disputed.
       </p>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <div className="overflow-x-auto rounded-2xl border border-[#EDE4D3] bg-white shadow-[0_8px_30px_rgba(11,23,57,0.05)]">
         <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+          <thead className="bg-[#FAF6EE] text-xs uppercase tracking-wide text-slate-500">
             <tr>
               <th className="px-4 py-2.5">Professional</th>
               <th className="px-4 py-2.5">Due</th>
@@ -69,7 +69,7 @@ export default async function AdminPayoutsPage() {
           </thead>
           <tbody>
             {rows.map(({ agent, owed, paidOut, destination, lastPayout }) => (
-              <tr key={agent.id} className="border-t border-slate-100 align-top">
+              <tr key={agent.id} className="border-t border-[#F1EBDD] align-top transition hover:bg-[#FFFCF5]">
                 <td className="px-4 py-2.5">
                   <p className="font-medium text-slate-900">{agent.name}</p>
                   <p className="text-xs text-slate-400">{agent.user.phone}</p>
