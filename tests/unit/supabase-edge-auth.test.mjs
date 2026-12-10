@@ -29,3 +29,16 @@ test('Supabase gateway bypass is scoped only to the custom-JWT auth function', (
   assert.match(source, /request\.method === "GET" && path === "health"/);
   assert.match(source, /request\.method !== "POST"/);
 });
+
+test('auth rate-limit migration is additive, atomic, restricted, and reversible', () => {
+  const migration = fs.readFileSync('supabase/migrations/20261210_auth_rate_limit_rpc.sql', 'utf8');
+  const rollback = fs.readFileSync('supabase/migrations/20261210_auth_rate_limit_rpc.rollback.sql', 'utf8');
+  assert.match(migration, /security definer/);
+  assert.match(migration, /set search_path = public/);
+  assert.match(migration, /on conflict \("key"\) do update/);
+  assert.match(migration, /auth:account:/);
+  assert.match(migration, /auth:ip:/);
+  assert.match(migration, /revoke all on function/);
+  assert.match(migration, /grant execute .* service_role/);
+  assert.match(rollback, /drop function if exists public\.bookamigo_check_auth_rate_limit/);
+});
