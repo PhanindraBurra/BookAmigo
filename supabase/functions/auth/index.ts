@@ -1,7 +1,7 @@
 // Supabase Edge Functions adapter for the first authentication slice.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import bcrypt from "npm:bcryptjs@3.0.3";
-import { SignJWT, jwtVerify } from "npm:jose@6.2.4";
+import bcrypt from "https://esm.sh/bcryptjs@3.0.3";
+import { SignJWT, jwtVerify } from "https://esm.sh/jose@6.2.4";
 
 type Role = "CUSTOMER" | "AGENT";
 type User = { id: string; email: string | null; phone: string | null; firebaseUid: string | null; passwordHash: string | null; name: string | null; role: Role; isSuspended: boolean };
