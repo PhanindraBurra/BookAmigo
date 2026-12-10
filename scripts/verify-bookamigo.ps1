@@ -6,6 +6,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+$env:GRADLE_USER_HOME = if ($env:BOOKAMIGO_GRADLE_USER_HOME) { $env:BOOKAMIGO_GRADLE_USER_HOME } else { Join-Path $root '.gradle-quality-cache' }
 $adb = 'C:\Users\venuc\AppData\Local\Android\Sdk\platform-tools\adb.exe'
 $emu = 'C:\Users\venuc\AppData\Local\Android\Sdk\emulator\emulator.exe'
 $apk = Join-Path $root 'mobile\android\build\outputs\apk\debug\android-debug.apk'
@@ -30,6 +31,7 @@ function Use-BookAmigoNode24 {
 }
 
 function Invoke-BookAmigoGradle([string[]]$Arguments) {
+    Write-Host "[mobile] Gradle cache: $env:GRADLE_USER_HOME"
     $installed = 'C:\Users\venuc\.gradle\wrapper\dists\gradle-8.9-bin\90cnw93cvbtalezasaz0blq0a\gradle-8.9\bin\gradle.bat'
     if (Test-Path $installed) { & $installed @Arguments } else { & .\gradlew.bat @Arguments }
     if ($LASTEXITCODE -ne 0) { throw 'Android build failed.' }
