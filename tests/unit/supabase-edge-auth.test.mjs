@@ -8,9 +8,14 @@ test('Supabase Edge auth adapter is Deno-safe and preserves fail-closed OTP boun
   assert.match(source, /https:\/\/esm\.sh\/bcryptjs@3\.0\.3/);
   assert.match(source, /https:\/\/esm\.sh\/jose@6\.2\.4/);
   assert.match(source, /SUPABASE_SERVICE_ROLE_KEY/);
-  assert.match(source, /OTP exchange is not enabled on Edge until its atomic rate-limit function is deployed/);
+  assert.match(source, /OTP exchange is not enabled on Edge until Firebase token verification is connected/);
   assert.match(source, /isSuspended/);
   assert.match(source, /AgentProfile\(status\)/);
+  assert.match(source, /bookamigo_check_auth_rate_limit/);
+  assert.match(source, /p_account_key/);
+  assert.match(source, /p_ip_key/);
+  assert.match(source, /Too many sign-in attempts/);
+  assert.match(source, /Too many OTP requests/);
 });
 
 test('Supabase gateway bypass is scoped only to the custom-JWT auth function', () => {
