@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -124,6 +125,7 @@ fun CustomerServicesScreen(
     var loading by remember(categoryId) { mutableStateOf(true) }
     var error by remember(categoryId) { mutableStateOf<String?>(null) }
     var query by remember(categoryId) { mutableStateOf("") }
+    var sortByPrice by remember(categoryId) { mutableStateOf(false) }
 
     LaunchedEffect(categoryId) {
         loading = true
@@ -135,17 +137,35 @@ fun CustomerServicesScreen(
         loading = false
     }
 
+    val visibleServices = services
+        .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
+        .let { if (sortByPrice) it.sortedBy(ServiceDto::basePrice) else it }
+
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text(categoryName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         item { BookAmigoTextField(value = query, onValueChange = { query = it }, label = "Search in $categoryName") }
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("${visibleServices.size} services", style = MaterialTheme.typography.labelLarge)
+                FilterChip(
+                    selected = sortByPrice,
+                    onClick = { sortByPrice = !sortByPrice },
+                    label = { Text(if (sortByPrice) "Lowest price" else "Sort by price") },
+                )
+            }
+        }
         if (loading) {
             item { BookAmigoSkeletonCard() }
         } else if (error != null) {
             item { BookAmigoErrorBanner(error!!) }
-        } else if (services.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }.isEmpty()) {
+        } else if (visibleServices.isEmpty()) {
             item { BookAmigoEmptyState("No Services", "No active services in this category.") }
         } else {
-            items(services.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }) { svc ->
+            items(visibleServices) { svc ->
                 BookAmigoCard(modifier = Modifier.clickable { onSelectService(svc) }) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(svc.name, fontWeight = FontWeight.SemiBold)
