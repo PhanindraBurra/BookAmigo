@@ -4,7 +4,8 @@ import bcrypt from "https://esm.sh/bcryptjs@3.0.3";
 import { SignJWT, jwtVerify } from "https://esm.sh/jose@6.2.4";
 
 type Role = "CUSTOMER" | "AGENT";
-export const AUTH_BUILD_ID = "auth-route-v2-438ff05";
+// Bump this release identifier whenever the auth function source changes.
+export const AUTH_BUILD_ID = "auth-route-v3-1320865";
 type User = { id: string; email: string | null; phone: string | null; firebaseUid: string | null; passwordHash: string | null; name: string | null; role: Role; isSuspended: boolean };
 const json = (body: Record<string, unknown>, status = 200) => new Response(JSON.stringify({ ...body, buildId: AUTH_BUILD_ID }), { status, headers: { "content-type": "application/json", "x-bookamigo-build": AUTH_BUILD_ID } });
 const env = (name: string) => { const value = Deno.env.get(name); if (!value) throw new Error(`Missing ${name}`); return value; };
