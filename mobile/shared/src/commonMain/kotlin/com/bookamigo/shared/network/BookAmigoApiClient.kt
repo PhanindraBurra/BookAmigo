@@ -59,6 +59,12 @@ class BookAmigoApiClient(
         return ApiResult.Success(Unit)
     }
 
+    suspend fun refreshSession(): ApiResult<AuthResponse> {
+        val result = postAuth<Map<String, String>, AuthResponse>("/refresh", emptyMap())
+        if (result is ApiResult.Success) tokenStorage.saveToken(result.data.token)
+        return result
+    }
+
     suspend fun deleteAccount(): ApiResult<Map<String, Boolean>> =
         deleteMarketplace("/account/delete")
 

@@ -15,6 +15,7 @@ test('mobile auth uses the hosted Supabase origin and exact auth routes', () => 
   assert.match(ios, escaped(authOrigin));
   assert.match(client, /postAuth\("\/login"/);
   assert.match(client, /postAuth<Map<String, String>, AuthResponse>\(\s*"\/otp"/s);
+  assert.match(client, /postAuth<Map<String, String>, AuthResponse>\("\/refresh"/);
   assert.doesNotMatch(client, /post\("\/api\/v1\/auth\/login"/);
   assert.match(gradle, /functions\/v1\/marketplace/);
 });
