@@ -217,6 +217,7 @@ fun AgentDashboardScreen(
             }
             var agentServices by remember { mutableStateOf<List<com.bookamigo.shared.model.ServiceDto>>(emptyList()) }
             var svcStatus by remember { mutableStateOf<String?>(null) }
+            var savingServiceId by remember { mutableStateOf<String?>(null) }
             LaunchedEffect(Unit) {
                 when (val sRes = apiClient.getAgentServices()) {
                     is ApiResult.Success -> agentServices = sRes.data.services
@@ -240,13 +241,21 @@ fun AgentDashboardScreen(
                                 modifier = Modifier.weight(0.6f),
                             )
                             BookAmigoSecondaryButton(
-                                text = "Save",
+                                text = if (savingServiceId == svc.id) "Saving…" else "Save",
+                                enabled = savingServiceId == null,
                                 onClick = {
-                                    val paise = (priceInr.toIntOrNull() ?: (svc.basePrice / 100)) * 100
-                                    scope.launch {
-                                        when (val res = apiClient.assignAgentService(svc.id, paise)) {
-                                            is ApiResult.Success -> svcStatus = "Saved ${svc.name} (₹${paise / 100})"
-                                            is ApiResult.Error -> svcStatus = agentError(res.message)
+                                    val rupees = priceInr.trim().toIntOrNull()
+                                    if (rupees == null || rupees <= 0) {
+                                        svcStatus = "Enter a whole-number hourly rate greater than ₹0."
+                                    } else {
+                                        val paise = rupees * 100
+                                        savingServiceId = svc.id
+                                        scope.launch {
+                                            when (val res = apiClient.assignAgentService(svc.id, paise)) {
+                                                is ApiResult.Success -> svcStatus = "Saved ${svc.name} (₹${paise / 100})"
+                                                is ApiResult.Error -> svcStatus = agentError(res.message)
+                                            }
+                                            savingServiceId = null
                                         }
                                     }
                                 },
