@@ -7,16 +7,16 @@
 | Authentication and accepted auth UI | Verified locally | Node regression suite and runtime defect protections are passing; do not redesign. |
 | Customer favourites and editable reviews | Implemented locally | Shared KMP UI, secured APIs and review regression coverage; hosted/runtime acceptance pending. |
 | Professional pricing and payout-account security | Implemented locally | Checkpoints `6c3a58b`, `aa381a6`; Node tests and Webpack build pass. |
-| Professional scheduling persistence | Partially implemented | AgentBreak schema/migration, Next.js CRUD/copy actions, Edge schedule/break routes, KMP break controls and break-aware Next.js/Edge slots; atomic copy RPC, full KMP editor and hosted DB concurrency remain. |
-| Professional earnings/payout screens | Partial | Existing authoritative Admin/Web earnings and payout records exist; shared mobile payout detail/history remains. |
-| Customer tracking/payment recovery | Partial | Existing authorization foundations exist; full shared tracking/payment recovery acceptance remains. |
-| Admin Web | Existing routes preserved; enhancement partial | Webpack production build passes; remaining payments, wallet, payouts, support/reports/settings polish requires browser acceptance. |
+| Professional scheduling persistence | Source implemented | AgentBreak schema/migration, CRUD/copy actions, atomic RPC, KMP controls and break-aware slots; hosted migration/concurrency verification pending. |
+| Professional earnings/payout screens | Source implemented | Authoritative earnings/payout detail/history and masked payout-method screen; financial transfer acceptance pending. |
+| Customer tracking/payment recovery | Source implemented | Persisted live location, secured publish/read, native providers, map markers and navigation launch; map credentials/runtime acceptance pending. |
+| Admin Web | Source implemented for current queue | Premium booking/payout/support surfaces and support resolution actions; authenticated browser acceptance pending. |
 | Rewards | Policy-gated | See `docs/REWARDS_OWNER_DECISIONS.md`; no balances/redemption fabricated. |
-| Android | Compiled, runtime pending | APK SHA-256 `90E29DCFBAA394C4B7753BB8525EB4D78CC1AFA52ADBD1D2BDB8568F87DA45FE`; ADB daemon failed on port 5037. |
+| Android | Manual verification pending | Owner must compile and run current source in Android Studio; no new build run in this release-preparation pass. |
 | iOS | Source parity/readiness | See `docs/IOS_SIMULATOR_RELEASE_CHECKLIST.md`; macOS/Xcode runner required. |
 | Hosted integration | Owner-controlled | Sanitized package at `C:\Users\venuc\Desktop\BookAmigo-Marketplace-Owner-Review.zip`; migrations/deployment not executed. |
 
-Next P0 work: hosted migration review, native map SDK acceptance, notification producer integration, and owner runtime verification. Do not reopen completed auth, favourites, review, pricing, scheduling, payout or location contracts without a regression.
+Next P0 work: owner migration review, native map credential/runtime acceptance, FCM delivery acceptance, and manual Android/iOS verification. Do not reopen completed auth, favourites, review, pricing, scheduling, payout or location contracts without a regression.
 
 ## 2026-12-11 delivery delta
 
@@ -25,7 +25,7 @@ Next P0 work: hosted migration review, native map SDK acceptance, notification p
 | Live location persistence and secured publish/read | Source implemented | Checkpoints `a84139c`, `b019840`; migration `20261213_live_location.sql`; hosted migration pending. |
 | Android/iOS location provider wiring | Source implemented | Fused provider, CLLocationManager, permission declarations; manual platform compilation pending. |
 | Account retention-safe deletion | Source implemented | Checkpoint `1794f6a`; active bookings block deletion; no destructive development test run. |
-| Notification preferences | Source implemented | Checkpoint `48dc57b`; migration `20261214_notification_preferences.sql`; dispatch policy checkpoint `cfa0548`; producer adoption remains integration work. |
+| Notification preferences | Source implemented | Checkpoint `48dc57b`; migration `20261214_notification_preferences.sql`; centralized dispatch and booking/chat producers at `cfa0548`, `255c087`; FCM delivery acceptance pending. |
 | Support tickets and Admin resolution | Source implemented | Checkpoints `ed6e524`, `35b2b19`; migrations through `20261215`; hosted/admin runtime pending. |
 | Payout method management | Source implemented | Masked UPI/bank contracts and shared screen; real financial transfer testing deferred. |
 | Map rendering/navigation | External configuration pending | Authorized coordinates exist; Google Maps SDK keys and native runtime acceptance required. |
