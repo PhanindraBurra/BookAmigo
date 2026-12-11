@@ -58,3 +58,9 @@ Deno.test("wallet and notifications are protected and role-scoped", async () => 
   const notifications = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/notifications"));
   assertEquals(notifications.status, 401);
 });
+
+Deno.test("duration-aware slots are protected before schedule or quotation queries", async () => {
+  Deno.env.set("JWT_SECRET", "test-only-secret");
+  const response = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/slots?agentId=a1&serviceId=s1&date=2026-12-12&durationMins=120"));
+  assertEquals(response.status, 401);
+});
