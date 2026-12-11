@@ -580,6 +580,7 @@ fun CustomerBookingsScreen(
     LaunchedEffect(Unit) { refresh() }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { BookAmigoSectionHeader("Your bookings", "Track every appointment from request to completion", actionLabel = "Refresh", onAction = { refresh() }) }
         if (loading) {
             item { BookAmigoSkeletonCard() }
         } else if (error != null) {
@@ -620,7 +621,7 @@ fun CustomerBookingsScreen(
                             "PENDING" -> "Payment pending — you can safely return to this booking later."
                             else -> "Payment not started"
                         }
-                        Text(paymentCopy, style = MaterialTheme.typography.bodySmall)
+                        BookAmigoStatusBadge(label = paymentCopy, isPositive = paymentLabel == "PAID", isWarning = paymentLabel == "FAILED")
                         if (paymentLabel == "FAILED") {
                             Text("Need help? Contact support with booking #${b.id.takeLast(6)}.", style = MaterialTheme.typography.labelSmall)
                         }

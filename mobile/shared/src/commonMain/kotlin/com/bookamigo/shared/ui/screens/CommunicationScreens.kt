@@ -54,7 +54,7 @@ fun NotificationsScreen(apiClient: BookAmigoApiClient) {
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Text("Notifications", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            BookAmigoSectionHeader("Notifications", "Booking, chat and account updates in one place", actionLabel = "Refresh", onAction = { refresh() })
             val unread = items.count { !it.isRead }
             Text(if (unread == 0) "You're all caught up" else "$unread unread update${if (unread == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall)
         }
@@ -136,7 +136,7 @@ fun WalletScreen(apiClient: BookAmigoApiClient) {
     LaunchedEffect(Unit) { refresh() }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Wallet", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        BookAmigoSectionHeader("Wallet", "Your available BookAmigo credits", actionLabel = "Refresh", onAction = { refresh() })
         Text("Use available credits at checkout. Transaction history will appear when there is wallet activity.", style = MaterialTheme.typography.bodySmall)
         if (loading) {
             BookAmigoSkeletonCard()
@@ -145,8 +145,9 @@ fun WalletScreen(apiClient: BookAmigoApiClient) {
             BookAmigoSecondaryButton(text = "Try again", onClick = { refresh() })
         } else {
             BookAmigoCard {
-                Text("Wallet Balance", fontWeight = FontWeight.Bold)
-                Text("₹${balancePaise / 100}")
+                Text("Available balance", style = MaterialTheme.typography.labelLarge)
+                Text("₹${balancePaise / 100}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Credits are applied only when eligible at checkout.", style = MaterialTheme.typography.bodySmall)
             }
         }
     }

@@ -28,6 +28,10 @@ test('customer marketplace screens expose premium states and real retry actions'
   const agent = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/ui/screens/AgentScreens.kt', 'utf8');
   assert.match(agent, /Your professional workspace/);
   assert.match(agent, /today’s jobs and earnings/);
+  const comms = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/ui/screens/CommunicationScreens.kt', 'utf8');
+  assert.match(screens, /Your bookings/);
+  assert.match(comms, /Available balance/);
+  assert.match(comms, /Booking, chat and account updates/);
   assert.match(screens, /Availability and pricing are confirmed by the server/);
   assert.match(screens, /getProviders\(\)/);
   assert.match(client, /getMarketplace\("\/providers"\)/);
