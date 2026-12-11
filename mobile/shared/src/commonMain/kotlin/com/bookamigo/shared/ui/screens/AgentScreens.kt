@@ -14,6 +14,7 @@ import com.bookamigo.shared.model.BookingSummaryDto
 import com.bookamigo.shared.model.PayoutTotalsDto
 import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
+import com.bookamigo.shared.platform.createLocationProvider
 import com.bookamigo.shared.ui.components.*
 import kotlinx.coroutines.launch
 
@@ -39,6 +40,8 @@ fun AgentDashboardScreen(
     var jobs by remember { mutableStateOf<List<BookingSummaryDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var locationStatus by remember { mutableStateOf<String?>(null) }
+    val locationProvider = remember { createLocationProvider() }
 
     LaunchedEffect(Unit) {
         loading = true
@@ -52,6 +55,33 @@ fun AgentDashboardScreen(
             is ApiResult.Error -> if (error == null) error = agentError(res.message)
         }
         loading = false
+    }
+
+    val activeJob = jobs.firstOrNull { it.status == "ASSIGNED" || it.status == "IN_PROGRESS" }
+    LaunchedEffect(activeJob?.id, activeJob?.status) {
+        locationProvider.stopUpdates()
+        val job = activeJob ?: return@LaunchedEffect
+        if (!locationProvider.isConfigured()) {
+            locationStatus = "Location sharing is unavailable on this device."
+            return@LaunchedEffect
+        }
+        if (!locationProvider.requestPermission()) {
+            locationStatus = "Location permission is required while this job is active."
+            return@LaunchedEffect
+        }
+        locationStatus = "Location sharing is on for job #${job.id.takeLast(6)}."
+        locationProvider.startUpdates(15_000L) { sample ->
+            scope.launch {
+                when (val result = apiClient.publishAgentLocation(job.id, sample.latitude, sample.longitude, sample.recordedAt)) {
+                    is ApiResult.Error -> locationStatus = "Location update could not be sent; retrying securely."
+                    is ApiResult.Success -> locationStatus = "Location shared just now."
+                }
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { locationProvider.stopUpdates() }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -441,6 +471,7 @@ fun AgentJobsScreen(
         } else if (jobs.isEmpty()) {
             item { BookAmigoEmptyState("No Assigned Jobs", "Incoming job requests will appear here once approved.") }
         } else {
+            locationStatus?.let { status -> item { Text(status, style = MaterialTheme.typography.bodySmall) } }
             items(jobs) { j ->
                 BookAmigoCard {
                     Row(

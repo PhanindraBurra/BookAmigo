@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 import FirebaseCore
 import FirebaseAuth
 import FirebaseMessaging
+import CoreLocation
 import shared
 
 class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate, MessagingDelegate {
@@ -29,6 +30,50 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         IosFirebaseBridge.shared.authAdapter = IosNativeFirebaseAuthAdapter()
         IosFirebaseBridge.shared.pushAdapter = IosNativePushNotificationAdapter(application: application)
         IosFilePickerBridge.shared.pickerAdapter = IosNativeFilePickerAdapter()
+        IosLocationBridge.shared.provider = IosNativeLocationProvider()
+    }
+}
+
+private final class IosNativeLocationProvider: NSObject, LocationProvider, CLLocationManagerDelegate {
+    private let manager = CLLocationManager()
+    private var callback: ((LocationSample) -> Void)?
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+        manager.distanceFilter = 25
+    }
+
+    func isConfigured() -> Bool { CLLocationManager.locationServicesEnabled() }
+
+    func requestPermission() async throws -> KotlinBoolean {
+        if manager.authorizationStatus == .authorizedAlways || manager.authorizationStatus == .authorizedWhenInUse {
+            return KotlinBoolean(bool: true)
+        }
+        manager.requestWhenInUseAuthorization()
+        for _ in 0..<20 {
+            try await Task.sleep(nanoseconds: 250_000_000)
+            let status = manager.authorizationStatus
+            if status == .authorizedAlways || status == .authorizedWhenInUse { return KotlinBoolean(bool: true) }
+            if status == .denied || status == .restricted { return KotlinBoolean(bool: false) }
+        }
+        return KotlinBoolean(bool: false)
+    }
+
+    func startUpdates(intervalMillis: Int64, onUpdate: @escaping (LocationSample) -> Void) {
+        callback = onUpdate
+        manager.startUpdatingLocation()
+    }
+
+    func stopUpdates() {
+        manager.stopUpdatingLocation()
+        callback = nil
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let location = locations.last else { return }
+        callback?(LocationSample(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, recordedAt: ISO8601DateFormatter().string(from: location.timestamp)))
     }
 }
 

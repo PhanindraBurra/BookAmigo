@@ -18,11 +18,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.bookamigo.shared.platform.AndroidFilePickerBridge
 import com.bookamigo.shared.platform.AndroidFirebaseBridge
+import com.bookamigo.shared.platform.AndroidLocationBridge
 import com.bookamigo.shared.platform.FilePickerAdapter
 import com.bookamigo.shared.platform.FirebaseAuthAdapter
 import com.bookamigo.shared.platform.FirebasePhoneAuthResult
 import com.bookamigo.shared.platform.PushNotificationAdapter
 import com.bookamigo.shared.platform.SelectedFile
+import com.bookamigo.shared.platform.LocationProvider
+import com.bookamigo.shared.platform.LocationSample
 import com.bookamigo.shared.platform.platformName
 import com.bookamigo.shared.ui.BookAmigoApp
 import com.bookamigo.shared.ui.screens.PhoneOtpScreen
@@ -33,14 +36,22 @@ import com.google.firebase.auth.PhoneAuthCredential
 import com.google.firebase.auth.PhoneAuthOptions
 import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.messaging.FirebaseMessaging
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
+import java.time.Instant
 
 class MainActivity : ComponentActivity() {
     private var permissionDeferred: CompletableDeferred<Boolean>? = null
     private var filePickerDeferred: CompletableDeferred<SelectedFile?>? = null
+    private var locationPermissionDeferred: CompletableDeferred<Boolean>? = null
+    private var locationCallback: LocationCallback? = null
 
     private val openDocumentLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -74,6 +85,14 @@ class MainActivity : ComponentActivity() {
             permissionDeferred = null
         }
 
+    private val locationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+            locationPermissionDeferred?.complete(
+                grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+            )
+            locationPermissionDeferred = null
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
@@ -89,6 +108,7 @@ class MainActivity : ComponentActivity() {
         }
         runCatching { FirebaseApp.initializeApp(this) }
         runCatching { wireFirebaseAdapters() }
+        wireLocationAdapter()
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val handled = com.bookamigo.shared.platform.AndroidBackBridge.onBack?.invoke() ?: false
@@ -293,6 +313,46 @@ class MainActivity : ComponentActivity() {
                         .addOnSuccessListener { token -> if (cont.isActive) cont.resume(token) }
                         .addOnFailureListener { if (cont.isActive) cont.resume(null) }
                 }
+            }
+        }
+    }
+
+    private fun wireLocationAdapter() {
+        val client = LocationServices.getFusedLocationProviderClient(this)
+        AndroidLocationBridge.provider = object : LocationProvider {
+            override fun isConfigured(): Boolean = true
+
+            override suspend fun requestPermission(): Boolean {
+                val granted = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                    ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                if (granted) return true
+                val deferred = CompletableDeferred<Boolean>()
+                locationPermissionDeferred = deferred
+                locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                return deferred.await()
+            }
+
+            override fun startUpdates(intervalMillis: Long, onUpdate: (LocationSample) -> Unit) {
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+                    ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
+                val callback = object : LocationCallback() {
+                    override fun onLocationResult(result: LocationResult) {
+                        result.lastLocation?.let { location ->
+                            onUpdate(LocationSample(location.latitude, location.longitude, Instant.ofEpochMilli(location.time).toString()))
+                        }
+                    }
+                }
+                locationCallback = callback
+                val request = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, intervalMillis)
+                    .setMinUpdateDistanceMeters(25f)
+                    .setWaitForAccurateLocation(false)
+                    .build()
+                client.requestLocationUpdates(request, callback, mainLooper)
+            }
+
+            override fun stopUpdates() {
+                locationCallback?.let(client::removeLocationUpdates)
+                locationCallback = null
             }
         }
     }
