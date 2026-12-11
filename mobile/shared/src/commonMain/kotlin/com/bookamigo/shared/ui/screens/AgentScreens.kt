@@ -85,6 +85,60 @@ fun AgentDashboardScreen(
                     }
                 }
             }
+            var schedule by remember { mutableStateOf<com.bookamigo.shared.model.AgentScheduleDto?>(null) }
+            var scheduleDay by remember { mutableStateOf(1) }
+            var breakStart by remember { mutableStateOf("12:00") }
+            var breakEnd by remember { mutableStateOf("13:00") }
+            var scheduleStatus by remember { mutableStateOf<String?>(null) }
+            var scheduleLoading by remember { mutableStateOf(false) }
+            fun loadSchedule() {
+                scope.launch {
+                    scheduleLoading = true
+                    when (val res = apiClient.getAgentSchedule()) {
+                        is ApiResult.Success -> schedule = res.data.schedule
+                        is ApiResult.Error -> scheduleStatus = agentError(res.message)
+                    }
+                    scheduleLoading = false
+                }
+            }
+            LaunchedEffect(Unit) { loadSchedule() }
+            BookAmigoCard {
+                Text("Schedule & breaks (IST)", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat").forEachIndexed { index, label ->
+                        BookAmigoSecondaryButton(text = if (scheduleDay == index) "✓$label" else label, onClick = { scheduleDay = index })
+                    }
+                }
+                val dayBreaks = schedule?.breaks?.filter { it.dayOfWeek == scheduleDay }.orEmpty()
+                if (scheduleLoading) Text("Loading schedule…", style = MaterialTheme.typography.bodySmall)
+                else if (dayBreaks.isEmpty()) Text("No breaks configured for this day.", style = MaterialTheme.typography.bodySmall)
+                dayBreaks.forEach { item ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${item.startTime} – ${item.endTime}")
+                        BookAmigoSecondaryButton(text = "Delete", onClick = {
+                            scope.launch {
+                                when (val res = apiClient.deleteAgentBreak(item.id)) {
+                                    is ApiResult.Success -> { scheduleStatus = "Break removed"; loadSchedule() }
+                                    is ApiResult.Error -> scheduleStatus = agentError(res.message)
+                                }
+                            }
+                        })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.bookamigo.shared.ui.components.BookAmigoTextField(value = breakStart, onValueChange = { breakStart = it }, label = "Break start", modifier = Modifier.weight(1f))
+                    com.bookamigo.shared.ui.components.BookAmigoTextField(value = breakEnd, onValueChange = { breakEnd = it }, label = "Break end", modifier = Modifier.weight(1f))
+                }
+                BookAmigoSecondaryButton(text = "Add Break", onClick = {
+                    scope.launch {
+                        when (val res = apiClient.createAgentBreak(scheduleDay, breakStart.trim(), breakEnd.trim())) {
+                            is ApiResult.Success -> { scheduleStatus = "Break saved"; loadSchedule() }
+                            is ApiResult.Error -> scheduleStatus = agentError(res.message)
+                        }
+                    }
+                })
+                scheduleStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
             var docStatus by remember { mutableStateOf<String?>(null) }
             var displayName by remember { mutableStateOf("") }
             var bio by remember { mutableStateOf("") }

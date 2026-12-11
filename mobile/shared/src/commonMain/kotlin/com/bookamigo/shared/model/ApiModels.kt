@@ -129,6 +129,34 @@ data class EarningsResponse(
 )
 
 @Serializable
+data class ScheduleBreakDto(
+    val id: String,
+    val dayOfWeek: Int,
+    val startTime: String,
+    val endTime: String,
+)
+
+@Serializable
+data class WeeklyHourDto(
+    val dayOfWeek: Int,
+    val startTime: String,
+    val endTime: String,
+    val isClosed: Boolean = false,
+)
+
+@Serializable
+data class AgentScheduleDto(
+    val id: String,
+    val weeklyHours: List<WeeklyHourDto> = emptyList(),
+    val breaks: List<ScheduleBreakDto> = emptyList(),
+)
+
+@Serializable
+data class AgentScheduleResponse(
+    val schedule: AgentScheduleDto? = null,
+)
+
+@Serializable
 data class AddressDto(
     val id: String,
     val label: String,

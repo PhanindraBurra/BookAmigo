@@ -168,6 +168,15 @@ class BookAmigoApiClient(
     suspend fun getAgentAvailability(): ApiResult<Map<String, String>> =
         getMarketplace("/agent/availability")
 
+    suspend fun getAgentSchedule(): ApiResult<com.bookamigo.shared.model.AgentScheduleResponse> =
+        getMarketplace("/agent/schedule")
+
+    suspend fun createAgentBreak(dayOfWeek: Int, startTime: String, endTime: String): ApiResult<Map<String, String>> =
+        postMarketplace("/agent/schedule/breaks", mapOf("dayOfWeek" to dayOfWeek.toString(), "startTime" to startTime, "endTime" to endTime))
+
+    suspend fun deleteAgentBreak(breakId: String): ApiResult<Map<String, Boolean>> =
+        deleteMarketplace("/agent/schedule/breaks/$breakId")
+
     suspend fun updateAgentAvailability(startTime: String, endTime: String): ApiResult<Map<String, Boolean>> =
         post("/api/v1/agent/availability", mapOf("startTime" to startTime, "endTime" to endTime))
 
