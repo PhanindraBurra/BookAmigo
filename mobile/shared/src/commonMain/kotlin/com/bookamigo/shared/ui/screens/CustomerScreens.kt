@@ -1,6 +1,7 @@
 package com.bookamigo.shared.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,6 +13,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -20,6 +22,9 @@ import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
 import com.bookamigo.shared.ui.components.*
 import kotlinx.coroutines.launch
+import bookamigo.shared.generated.resources.Res
+import bookamigo.shared.generated.resources.rajahmundry_bridge_hero
+import org.jetbrains.compose.resources.painterResource
 
 @Composable
 fun FavoritesScreen(apiClient: BookAmigoApiClient) {
@@ -90,6 +95,12 @@ fun CustomerHomeScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Image(
+                        painter = painterResource(Res.drawable.rajahmundry_bridge_hero),
+                        contentDescription = "BookAmigo home services",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().height(118.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)),
+                    )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Good day, ${userName ?: "there"}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = com.bookamigo.shared.theme.BookAmigoColors.OnDark)
@@ -148,6 +159,56 @@ fun CustomerHomeScreen(
                             Text("→", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         }
                         if (!cat.group.isNullOrBlank()) BookAmigoStatusBadge(label = cat.group)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CustomerProfessionalDetailScreen(
+    service: ServiceDto,
+    agentId: String,
+    apiClient: BookAmigoApiClient,
+    onBook: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var professional by remember(agentId) { mutableStateOf<Map<String, String>?>(null) }
+    var loading by remember(agentId) { mutableStateOf(true) }
+    var error by remember(agentId) { mutableStateOf<String?>(null) }
+    var saved by remember(agentId) { mutableStateOf(false) }
+    LaunchedEffect(agentId) {
+        when (val result = apiClient.getProviders()) {
+            is ApiResult.Success -> professional = result.data["providers"].orEmpty().firstOrNull { it["id"] == agentId }
+            is ApiResult.Error -> error = customerError(result.message)
+        }
+        loading = false
+    }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item { BookAmigoSectionHeader("Professional profile", service.name) }
+        if (loading) item { BookAmigoSkeletonCard() }
+        else if (error != null) item { BookAmigoErrorBanner(error!!) }
+        else if (professional == null) item { BookAmigoEmptyState("Profile unavailable", "This professional is no longer available for this service.") }
+        else {
+            val profile = professional!!
+            item {
+                BookAmigoCard {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(64.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(BookAmigoColors.NightNavyPrimary), contentAlignment = Alignment.Center) {
+                            Text(profile["name"].orEmpty().ifBlank { "P" }.take(1).uppercase(), color = BookAmigoColors.GoldenYellowHighlight, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(profile["name"].orEmpty().ifBlank { "BookAmigo professional" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            profile["verificationStatus"]?.let { BookAmigoStatusBadge(it, isPositive = it == "APPROVED") }
+                        }
+                    }
+                    profile["bio"]?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                    profile["experienceYears"]?.let { Text("$it years experience", style = MaterialTheme.typography.bodySmall) }
+                    profile["rating"]?.let { Text("★ $it · verified reviews", color = BookAmigoColors.NightNavySecondary) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BookAmigoSecondaryButton(text = if (saved) "Saved" else "♡ Save", onClick = { if (!saved) scope.launch { if (apiClient.addFavorite(agentId) is ApiResult.Success) saved = true } }, modifier = Modifier.weight(1f))
+                        BookAmigoPrimaryButton(text = "Book ${service.name}", onClick = onBook, modifier = Modifier.weight(1f))
                     }
                 }
             }

@@ -27,6 +27,7 @@ sealed class Screen {
     data object CustomerHome : Screen()
     data class CustomerServices(val categoryId: String, val categoryName: String) : Screen()
     data class CustomerProfessionals(val service: ServiceDto) : Screen()
+    data class CustomerProfessionalDetail(val service: ServiceDto, val agentId: String) : Screen()
     data class CustomerBook(val service: ServiceDto, val agentId: String? = null) : Screen()
     data object CustomerBookings : Screen()
     data class CustomerTracking(val bookingId: String) : Screen()
@@ -218,9 +219,14 @@ fun BookAmigoApp(
                     is Screen.CustomerProfessionals -> CustomerProfessionalsScreen(
                         service = active.service,
                         apiClient = apiClient,
-                        onSelectProfessional = { agentId ->
-                            navigateTo(Screen.CustomerBook(active.service, agentId))
-                        },
+                        onSelectProfessional = { agentId -> navigateTo(Screen.CustomerProfessionalDetail(active.service, agentId)) },
+                    )
+
+                    is Screen.CustomerProfessionalDetail -> CustomerProfessionalDetailScreen(
+                        service = active.service,
+                        agentId = active.agentId,
+                        apiClient = apiClient,
+                        onBook = { navigateTo(Screen.CustomerBook(active.service, active.agentId)) },
                     )
 
                     is Screen.CustomerBook -> CustomerBookScreen(
