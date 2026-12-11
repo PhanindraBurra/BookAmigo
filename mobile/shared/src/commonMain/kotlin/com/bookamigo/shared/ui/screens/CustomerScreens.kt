@@ -183,7 +183,7 @@ fun CustomerServicesScreen(
         .let { if (sortByPrice) it.sortedBy(ServiceDto::basePrice) else it }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text(categoryName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        item { BookAmigoSectionHeader(categoryName, "Choose a service with transparent pricing") }
         item { BookAmigoTextField(value = query, onValueChange = { query = it }, label = "Search in $categoryName") }
         item {
             Row(
@@ -191,7 +191,7 @@ fun CustomerServicesScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("${visibleServices.size} services", style = MaterialTheme.typography.labelLarge)
+                Text("${visibleServices.size} available", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 FilterChip(
                     selected = sortByPrice,
                     onClick = { sortByPrice = !sortByPrice },
@@ -207,13 +207,12 @@ fun CustomerServicesScreen(
             item { BookAmigoEmptyState("No Services", "No active services in this category.") }
         } else {
             items(visibleServices) { svc ->
-                BookAmigoCard(modifier = Modifier.clickable { onSelectService(svc) }) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(svc.name, fontWeight = FontWeight.SemiBold)
-                        Text("₹${svc.basePrice / 100}", fontWeight = FontWeight.Bold)
-                    }
-                    Text("Verified professional service · transparent pricing", style = MaterialTheme.typography.bodySmall)
-                }
+                BookAmigoServiceCard(
+                    name = svc.name,
+                    priceLabel = "₹${svc.basePrice / 100}",
+                    supportingText = "Professional service · transparent pricing",
+                    onClick = { onSelectService(svc) },
+                )
             }
         }
     }
