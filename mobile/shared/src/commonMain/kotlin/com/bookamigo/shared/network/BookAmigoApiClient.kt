@@ -84,10 +84,10 @@ class BookAmigoApiClient(
         get("/api/v1/customer/wallet")
 
     suspend fun getNotifications(): ApiResult<NotificationsResponse> =
-        get("/api/v1/customer/notifications")
+        getMarketplace("/notifications")
 
     suspend fun getBookingMessages(bookingId: String): ApiResult<MessagesResponse> =
-        get("/api/v1/customer/bookings/$bookingId/messages")
+        getMarketplace("/customer/bookings/$bookingId/messages")
 
     suspend fun sendBookingMessage(bookingId: String, body: String): ApiResult<Unit> =
         post("/api/v1/customer/bookings/$bookingId/messages", SendMessageRequest(body))
@@ -99,7 +99,7 @@ class BookAmigoApiClient(
         post("/api/v1/customer/bookings/$bookingId/review", mapOf("rating" to rating.toString(), "comment" to comment))
 
     suspend fun validateCoupon(code: String, amountPaise: Int): ApiResult<Map<String, String>> =
-        post("/api/v1/customer/coupons/validate", mapOf("code" to code, "amountPaise" to amountPaise.toString()))
+        postMarketplace("/customer/coupons/validate", mapOf("code" to code, "amountPaise" to amountPaise.toString()))
 
     suspend fun updateProfile(name: String, phone: String): ApiResult<Map<String, Boolean>> =
         post("/api/v1/customer/profile", mapOf("name" to name, "phone" to phone))

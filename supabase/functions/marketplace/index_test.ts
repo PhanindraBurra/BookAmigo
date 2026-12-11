@@ -64,3 +64,11 @@ Deno.test("duration-aware slots are protected before schedule or quotation queri
   const response = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/slots?agentId=a1&serviceId=s1&date=2026-12-12&durationMins=120"));
   assertEquals(response.status, 401);
 });
+
+Deno.test("coupon and chat routes fail closed before data access", async () => {
+  Deno.env.set("JWT_SECRET", "test-only-secret");
+  const coupon = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/coupons/validate", { method: "POST", body: JSON.stringify({ code: "WELCOME" }) }));
+  assertEquals(coupon.status, 401);
+  const chat = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/bookings/b1/messages"));
+  assertEquals(chat.status, 401);
+});
