@@ -134,9 +134,17 @@ data class PayoutDto(
 )
 
 @Serializable
+data class PaginationDto(
+    val page: Int = 1,
+    val limit: Int = 10,
+    val total: Int = 0,
+)
+
+@Serializable
 data class EarningsResponse(
     val totals: PayoutTotalsDto = PayoutTotalsDto(),
     val payouts: List<PayoutDto> = emptyList(),
+    val pagination: PaginationDto = PaginationDto(),
 )
 
 @Serializable

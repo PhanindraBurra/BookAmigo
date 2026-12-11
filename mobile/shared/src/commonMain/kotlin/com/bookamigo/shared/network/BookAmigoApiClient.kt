@@ -156,8 +156,11 @@ class BookAmigoApiClient(
     suspend fun updateJobStatus(jobId: String, status: String): ApiResult<JobActionResponse> =
         post("/api/v1/agent/jobs/$jobId/status", JobStatusRequest(status))
 
-    suspend fun getAgentEarnings(): ApiResult<EarningsResponse> =
-        getMarketplace("/agent/earnings")
+    suspend fun getAgentEarnings(page: Int = 1, limit: Int = 10): ApiResult<EarningsResponse> =
+        getMarketplace("/agent/earnings?page=$page&limit=$limit")
+
+    suspend fun getAgentPayoutDetail(payoutId: String): ApiResult<Map<String, String>> =
+        getMarketplace("/agent/earnings/$payoutId")
 
     suspend fun getAgentProfile(): ApiResult<Map<String, String>> =
         get("/api/v1/agent/profile")

@@ -31,6 +31,9 @@ fun AgentDashboardScreen(
     val scope = rememberCoroutineScope()
     var earnings by remember { mutableStateOf<PayoutTotalsDto?>(null) }
     var payoutHistory by remember { mutableStateOf<List<com.bookamigo.shared.model.PayoutDto>>(emptyList()) }
+    var payoutPage by remember { mutableStateOf(1) }
+    var payoutTotal by remember { mutableStateOf(0) }
+    var payoutLoading by remember { mutableStateOf(false) }
     var jobs by remember { mutableStateOf<List<BookingSummaryDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -38,8 +41,8 @@ fun AgentDashboardScreen(
     LaunchedEffect(Unit) {
         loading = true
         error = null
-        when (val res = apiClient.getAgentEarnings()) {
-            is ApiResult.Success -> { earnings = res.data.totals; payoutHistory = res.data.payouts }
+        when (val res = apiClient.getAgentEarnings(page = 1)) {
+            is ApiResult.Success -> { earnings = res.data.totals; payoutHistory = res.data.payouts; payoutTotal = res.data.pagination.total }
             is ApiResult.Error -> error = agentError(res.message)
         }
         when (val res = apiClient.getAgentJobs()) {
@@ -73,11 +76,27 @@ fun AgentDashboardScreen(
                 if (payoutHistory.isEmpty()) {
                     Text("No payout records yet.", style = MaterialTheme.typography.bodySmall)
                 } else {
-                    payoutHistory.take(5).forEach { payout ->
+                    payoutHistory.forEach { payout ->
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(payout.status, style = MaterialTheme.typography.bodySmall)
                             Text("₹${payout.amount / 100}", fontWeight = FontWeight.SemiBold)
                         }
+                    }
+                    if (payoutHistory.size < payoutTotal) {
+                        BookAmigoSecondaryButton(
+                            text = if (payoutLoading) "Loading…" else "Load more payouts",
+                            enabled = !payoutLoading,
+                            onClick = {
+                                payoutLoading = true
+                                scope.launch {
+                                    when (val res = apiClient.getAgentEarnings(page = payoutPage + 1)) {
+                                        is ApiResult.Success -> { payoutPage += 1; payoutHistory = payoutHistory + res.data.payouts }
+                                        is ApiResult.Error -> error = agentError(res.message)
+                                    }
+                                    payoutLoading = false
+                                }
+                            },
+                        )
                     }
                 }
             }
