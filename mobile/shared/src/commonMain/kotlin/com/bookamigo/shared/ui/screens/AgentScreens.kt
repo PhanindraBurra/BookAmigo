@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -85,12 +86,16 @@ fun AgentDashboardScreen(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        BookAmigoCard {
-            Text("Professional Dashboard", fontWeight = FontWeight.Bold)
-            BookAmigoStatusBadge(
-                label = "Status: ${agentStatus ?: "PENDING"}",
-                isPositive = agentStatus == "APPROVED",
-            )
+        Surface(
+            color = com.bookamigo.shared.theme.BookAmigoColors.NightNavyPrimary,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Your professional workspace", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = com.bookamigo.shared.theme.BookAmigoColors.OnDark)
+                Text("Stay on top of today’s jobs and earnings.", color = com.bookamigo.shared.theme.BookAmigoColors.WarmBeigeSurface)
+                BookAmigoStatusBadge(label = "${agentStatus ?: "PENDING"} profile", isPositive = agentStatus == "APPROVED")
+            }
         }
         if (loading) {
             BookAmigoSkeletonCard()
@@ -441,6 +446,7 @@ fun AgentJobsScreen(
     val scope = rememberCoroutineScope()
     var jobs by remember { mutableStateOf<List<BookingSummaryDto>>(emptyList()) }
     var busyJobId by remember { mutableStateOf<String?>(null) }
+    var locationStatus by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -471,7 +477,6 @@ fun AgentJobsScreen(
         } else if (jobs.isEmpty()) {
             item { BookAmigoEmptyState("No Assigned Jobs", "Incoming job requests will appear here once approved.") }
         } else {
-            locationStatus?.let { status -> item { Text(status, style = MaterialTheme.typography.bodySmall) } }
             items(jobs) { j ->
                 BookAmigoCard {
                     Row(

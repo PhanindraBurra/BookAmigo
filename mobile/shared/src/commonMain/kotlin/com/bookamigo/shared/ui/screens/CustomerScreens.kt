@@ -57,6 +57,29 @@ private fun customerError(message: String): String = when {
 }
 
 @Composable
+fun BookAmigoAccountShortcut(
+    icon: String,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        color = BookAmigoColors.WarmBeigeSurface,
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(icon, color = BookAmigoColors.NightNavyPrimary, style = MaterialTheme.typography.titleLarge)
+            Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
 fun CustomerHomeScreen(
     userName: String?,
     apiClient: BookAmigoApiClient,

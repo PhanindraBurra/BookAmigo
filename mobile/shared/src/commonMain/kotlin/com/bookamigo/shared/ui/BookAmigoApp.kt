@@ -268,6 +268,19 @@ fun BookAmigoApp(
                     )
 
                     Screen.Profile -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        BookAmigoSectionHeader(
+                            title = "Your account",
+                            subtitle = "Manage your details, bookings and support in one place",
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            BookAmigoAccountShortcut("▣", "Bookings", { navigateTo(Screen.CustomerBookings) }, Modifier.weight(1f))
+                            BookAmigoAccountShortcut("♡", "Saved", { navigateTo(Screen.Favorites) }, Modifier.weight(1f))
+                            BookAmigoAccountShortcut("₹", "Wallet", { navigateTo(Screen.Wallet) }, Modifier.weight(1f))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            BookAmigoAccountShortcut("?", "Support", { navigateTo(Screen.Support) }, Modifier.weight(1f))
+                            BookAmigoAccountShortcut("◉", "Alerts", { navigateTo(Screen.Notifications) }, Modifier.weight(1f))
+                        }
                         if (errorMessage != null) BookAmigoErrorBanner(errorMessage!!)
                         var editName by remember(currentUser?.id) { mutableStateOf(currentUser?.name ?: "") }
                         var editPhone by remember(currentUser?.id) { mutableStateOf("") }

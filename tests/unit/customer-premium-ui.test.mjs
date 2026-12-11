@@ -24,6 +24,10 @@ test('customer marketplace screens expose premium states and real retry actions'
   assert.match(screens, /Professional profile/);
   assert.match(screens, /painterResource\(Res\.drawable\.rajahmundry_bridge_hero\)/);
   assert.match(screens, /BookAmigoPrimaryButton\(text = "Book \$\{service\.name\}"/);
+  assert.match(screens, /fun BookAmigoAccountShortcut/);
+  const agent = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/ui/screens/AgentScreens.kt', 'utf8');
+  assert.match(agent, /Your professional workspace/);
+  assert.match(agent, /today’s jobs and earnings/);
   assert.match(screens, /Availability and pricing are confirmed by the server/);
   assert.match(screens, /getProviders\(\)/);
   assert.match(client, /getMarketplace\("\/providers"\)/);
