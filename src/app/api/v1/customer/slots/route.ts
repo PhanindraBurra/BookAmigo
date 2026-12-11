@@ -74,7 +74,7 @@ export async function GET(req: NextRequest) {
   const windowStart = new Date(`${dateStr}T${startHhmm}:00+05:30`);
   const windowEnd = new Date(`${dateStr}T${endHhmm}:00+05:30`);
 
-  const [bookings, timeOffs] = await Promise.all([
+  const [bookings, timeOffs, breaks] = await Promise.all([
     db.booking.findMany({
       where: {
         agentId: agent.id,
@@ -92,6 +92,10 @@ export async function GET(req: NextRequest) {
       },
       select: { startAt: true, endAt: true },
     }),
+    db.agentBreak.findMany({
+      where: { agentId: agent.id, dayOfWeek },
+      select: { startTime: true, endTime: true },
+    }),
   ]);
 
   const defaultDurationMins = 60;
@@ -101,6 +105,10 @@ export async function GET(req: NextRequest) {
       end: new Date(b.scheduledAt.getTime() + (b.durationMins || defaultDurationMins) * 60_000),
     })),
     ...timeOffs.map((t) => ({ start: t.startAt, end: t.endAt })),
+    ...breaks.map((b) => ({
+      start: new Date(`${dateStr}T${b.startTime}:00+05:30`),
+      end: new Date(`${dateStr}T${b.endTime}:00+05:30`),
+    })),
   ];
 
   const slots = generateAvailableSlots({
