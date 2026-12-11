@@ -171,6 +171,9 @@ class BookAmigoApiClient(
     suspend fun updateAgentAvailability(startTime: String, endTime: String): ApiResult<Map<String, Boolean>> =
         post("/api/v1/agent/availability", mapOf("startTime" to startTime, "endTime" to endTime))
 
+    suspend fun createAgentAvailability(date: String, startTime: String, endTime: String): ApiResult<Map<String, String>> =
+        post("/api/v1/agent/availability", mapOf("date" to "${date}T00:00:00+05:30", "startTime" to startTime, "endTime" to endTime))
+
     suspend fun addAgentTimeOff(startAt: String, endAt: String, reason: String): ApiResult<Map<String, Boolean>> =
         post("/api/v1/agent/time-off", mapOf("startAt" to startAt, "endAt" to endAt, "reason" to reason))
 

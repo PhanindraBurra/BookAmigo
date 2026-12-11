@@ -151,6 +151,7 @@ fun AgentDashboardScreen(
             var selectedDay by remember { mutableStateOf(1) }
             var availStatus by remember { mutableStateOf<String?>(null) }
             val dayNames = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+            val scheduleDates = remember { com.bookamigo.shared.platform.upcomingIstDates(8) }
             BookAmigoCard {
                 Text("Weekly Availability (IST)", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -178,13 +179,21 @@ fun AgentDashboardScreen(
                 BookAmigoSecondaryButton(
                     text = "Save Working Hours",
                     onClick = {
-                        if (!Regex("^([01]\\d|2[0-3]):[0-5]\\d$").matches(startTime.trim()) || !Regex("^([01]\\d|2[0-3]):[0-5]\\d$").matches(endTime.trim())) {
+                        val timePattern = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
+                        val startParts = startTime.trim().split(":")
+                        val endParts = endTime.trim().split(":")
+                        val startMinutes = startParts.getOrNull(0)?.toIntOrNull()?.times(60)?.plus(startParts.getOrNull(1)?.toIntOrNull() ?: 0)
+                        val endMinutes = endParts.getOrNull(0)?.toIntOrNull()?.times(60)?.plus(endParts.getOrNull(1)?.toIntOrNull() ?: 0)
+                        if (!timePattern.matches(startTime.trim()) || !timePattern.matches(endTime.trim()) || startMinutes == null || endMinutes == null || endMinutes <= startMinutes) {
                             availStatus = "Use 24-hour times such as 09:00 and 18:00."
                             return@BookAmigoSecondaryButton
                         }
-                        scope.launch {
-                            when (val res = apiClient.updateAgentAvailability(startTime.trim(), endTime.trim())) {
-                                is ApiResult.Success -> availStatus = "Working hours saved"
+                        val date = scheduleDates.getOrNull(selectedDay)?.second
+                        if (date == null) {
+                            availStatus = "Choose a day before saving working hours."
+                        } else scope.launch {
+                            when (val res = apiClient.createAgentAvailability(date, startTime.trim(), endTime.trim())) {
+                                is ApiResult.Success -> availStatus = "Working hours saved for $date"
                                 is ApiResult.Error -> availStatus = agentError(res.message)
                             }
                         }
