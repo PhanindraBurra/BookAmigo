@@ -59,6 +59,9 @@ class BookAmigoApiClient(
         return ApiResult.Success(Unit)
     }
 
+    suspend fun deleteAccount(): ApiResult<Map<String, Boolean>> =
+        delete("/api/v1/account/delete")
+
     suspend fun getCategories(): ApiResult<CategoriesResponse> =
         getMarketplace("/categories")
 
@@ -283,6 +286,18 @@ class BookAmigoApiClient(
         body: Req,
     ): ApiResult<Res> {
         return postTo(config.apiBaseUrl, path, body)
+    }
+
+    private suspend inline fun <reified Res> delete(path: String): ApiResult<Res> {
+        return try {
+            val token = tokenStorage.getToken()
+            val response = client.delete("${config.apiBaseUrl}$path") {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+            }
+            val envelope = response.body<ApiEnvelope<Res>>()
+            if (envelope.ok && envelope.data != null) ApiResult.Success(envelope.data)
+            else ApiResult.Error(envelope.error?.code ?: "HTTP_${response.status.value}", envelope.error?.message ?: "Request failed.")
+        } catch (e: Exception) { ApiResult.Error("NETWORK_ERROR", e.message ?: "Network error.") }
     }
 
     private suspend inline fun <reified Req, reified Res> postMarketplace(

@@ -251,6 +251,7 @@ fun BookAmigoApp(
                         var editName by remember(currentUser?.id) { mutableStateOf(currentUser?.name ?: "") }
                         var editPhone by remember(currentUser?.id) { mutableStateOf("") }
                         var profileStatus by remember { mutableStateOf<String?>(null) }
+                        var confirmDeleteAccount by remember { mutableStateOf(false) }
                         BookAmigoCard {
                             Text(currentUser?.email ?: "", fontWeight = FontWeight.Bold)
                             Text("Active Role: ${currentUser?.role ?: UserRole.CUSTOMER}")
@@ -275,6 +276,27 @@ fun BookAmigoApp(
                                 },
                             )
                             profileStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            Text("Support & payment help", fontWeight = FontWeight.SemiBold)
+                            Text("For payment failures, include your booking number. BookAmigo support will verify the payment state before any retry or refund action.", style = MaterialTheme.typography.bodySmall)
+                            Text("Privacy and legal terms are available in the approved web legal pages.", style = MaterialTheme.typography.bodySmall)
+                            BookAmigoSecondaryButton(
+                                text = if (confirmDeleteAccount) "Confirm permanent deletion" else "Delete account",
+                                onClick = {
+                                    if (!confirmDeleteAccount) confirmDeleteAccount = true
+                                    else scope.launch {
+                                        when (val result = apiClient.deleteAccount()) {
+                                            is ApiResult.Success -> {
+                                                apiClient.logout()
+                                                currentUser = null
+                                                replaceRoot(Screen.Login)
+                                            }
+                                            is ApiResult.Error -> profileStatus = result.message
+                                        }
+                                        confirmDeleteAccount = false
+                                    }
+                                },
+                            )
+                            if (confirmDeleteAccount) Text("This permanently removes your account after active bookings are resolved.", style = MaterialTheme.typography.labelSmall)
                         }
                         var savedAddresses by remember { mutableStateOf<List<com.bookamigo.shared.model.AddressDto>>(emptyList()) }
                         var confirmDeleteId by remember { mutableStateOf<String?>(null) }
