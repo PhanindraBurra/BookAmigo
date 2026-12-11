@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { db } from '@/lib/db';
 import { apiError, apiOk, requireApiAuth } from '@/lib/api/v1';
+import { dispatchUserNotification } from '@/lib/notificationDispatch';
 
 export async function POST(
   req: NextRequest,
@@ -28,5 +29,6 @@ export async function POST(
     where: { id },
     data: { status: 'ACCEPTED' },
   });
+  await dispatchUserNotification({ userId: job.customerId, category: 'BOOKING', title: 'Professional accepted your booking', body: 'Your professional has accepted the booking request.', data: { bookingId: id } });
   return apiOk({ job: updated });
 }

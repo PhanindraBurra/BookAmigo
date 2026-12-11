@@ -9,6 +9,7 @@
         android:supportsRtl="true"
         android:usesCleartextTraffic="${usesCleartextTraffic}"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <meta-data android:name="com.google.android.geo.API_KEY" android:value="${mapsApiKey}" />
         <activity
             android:name=".MainActivity"
             android:exported="true">

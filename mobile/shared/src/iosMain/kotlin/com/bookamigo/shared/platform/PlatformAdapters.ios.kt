@@ -1,5 +1,13 @@
 package com.bookamigo.shared.platform
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.interop.UIKitView
+import kotlinx.cinterop.ExperimentalForeignApi
+import platform.CoreLocation.CLLocationCoordinate2DMake
+import platform.MapKit.MKCoordinateRegionMakeWithDistance
+import platform.MapKit.MKMapView
+import platform.MapKit.MKPointAnnotation
+
 actual fun platformName(): String = "iOS"
 
 actual fun createPlatformTokenStorage(): SecureTokenStorage = InMemoryTokenStorage()
@@ -23,6 +31,18 @@ private class DefaultIosLocationProvider : LocationProvider {
 }
 
 actual fun createLocationProvider(): LocationProvider = DefaultIosLocationProvider()
+
+@OptIn(ExperimentalForeignApi::class)
+@Composable
+actual fun AuthorizedMap(latitude: Double, longitude: Double, label: String) {
+    UIKitView(factory = {
+        MKMapView().apply {
+            val coordinate = CLLocationCoordinate2DMake(latitude, longitude)
+            setRegion(MKCoordinateRegionMakeWithDistance(coordinate, 1200.0, 1200.0), animated = false)
+            addAnnotation(MKPointAnnotation().apply { setCoordinate(coordinate); title = label })
+        }
+    })
+}
 
 private class DefaultIosFirebaseAuthAdapter : FirebaseAuthAdapter {
     override fun isConfigured(): Boolean = IosFirebaseBridge.authAdapter?.isConfigured() ?: false

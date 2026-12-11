@@ -21,6 +21,7 @@ android {
     buildTypes {
         debug {
             manifestPlaceholders["usesCleartextTraffic"] = true
+            manifestPlaceholders["mapsApiKey"] = (project.findProperty("BOOKAMIGO_MAPS_API_KEY") as? String) ?: System.getenv("BOOKAMIGO_MAPS_API_KEY") ?: ""
             val debugUrl = (project.findProperty("BOOKAMIGO_API_BASE_URL") as? String)
                 ?: System.getenv("BOOKAMIGO_API_BASE_URL")
                 ?: "http://10.0.2.2:3000"
@@ -32,6 +33,7 @@ android {
         }
         release {
             manifestPlaceholders["usesCleartextTraffic"] = false
+            manifestPlaceholders["mapsApiKey"] = (project.findProperty("BOOKAMIGO_MAPS_API_KEY") as? String) ?: System.getenv("BOOKAMIGO_MAPS_API_KEY") ?: ""
             val releaseUrl = (project.findProperty("BOOKAMIGO_API_BASE_URL") as? String)
                 ?: System.getenv("BOOKAMIGO_API_BASE_URL")
                 ?: "https://api.bookamigo.in"
@@ -68,4 +70,6 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-messaging")
     implementation("com.google.android.gms:play-services-location:21.3.0")
+    implementation("com.google.android.gms:play-services-maps:19.0.0")
+    implementation("com.google.maps.android:maps-compose:6.1.0")
 }

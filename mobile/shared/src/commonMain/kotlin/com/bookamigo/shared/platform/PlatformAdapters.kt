@@ -1,5 +1,7 @@
 package com.bookamigo.shared.platform
 
+import androidx.compose.runtime.Composable
+
 interface SecureTokenStorage {
     suspend fun saveToken(token: String)
     suspend fun getToken(): String?
@@ -56,6 +58,9 @@ interface LocationProvider {
 }
 
 expect fun createLocationProvider(): LocationProvider
+
+@Composable
+expect fun AuthorizedMap(latitude: Double, longitude: Double, label: String)
 
 expect fun createFirebaseAuthAdapter(): FirebaseAuthAdapter
 

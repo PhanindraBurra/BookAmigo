@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
+import com.bookamigo.shared.platform.AuthorizedMap
 import com.bookamigo.shared.ui.components.BookAmigoCard
 import com.bookamigo.shared.ui.components.BookAmigoEmptyState
 import com.bookamigo.shared.ui.components.BookAmigoErrorBanner
@@ -79,7 +80,7 @@ fun CustomerTrackingScreen(bookingId: String, apiClient: BookAmigoApiClient) {
                     Text("Secure booking channel connected.")
                     if (location != null) {
                         Text("Location updated ${location?.recordedAt}")
-                        Text("Map navigation can use this verified location.", style = MaterialTheme.typography.bodySmall)
+                        AuthorizedMap(location!!.latitude, location!!.longitude, "Professional")
                     }
                     Text(lastSignal ?: "Waiting for the professional's next location update…", style = MaterialTheme.typography.bodySmall)
                     if (location == null) Text("Waiting for a real authorized location update…", style = MaterialTheme.typography.labelSmall)

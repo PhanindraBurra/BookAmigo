@@ -1,5 +1,16 @@
 package com.bookamigo.shared.platform
 
+import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.google.android.gms.maps.model.LatLng
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.rememberCameraPositionState
+
 actual fun platformName(): String = "Android"
 
 actual fun createPlatformTokenStorage(): SecureTokenStorage = InMemoryTokenStorage()
@@ -23,6 +34,15 @@ private class DefaultAndroidLocationProvider : LocationProvider {
 }
 
 actual fun createLocationProvider(): LocationProvider = DefaultAndroidLocationProvider()
+
+@Composable
+actual fun AuthorizedMap(latitude: Double, longitude: Double, label: String) {
+    val point = LatLng(latitude, longitude)
+    val camera = rememberCameraPositionState()
+    GoogleMap(modifier = Modifier.fillMaxWidth().height(240.dp), cameraPositionState = camera) {
+        Marker(state = MarkerState(point), title = label)
+    }
+}
 
 private class DefaultAndroidFirebaseAuthAdapter : FirebaseAuthAdapter {
     override fun isConfigured(): Boolean = AndroidFirebaseBridge.authAdapter?.isConfigured() ?: false
