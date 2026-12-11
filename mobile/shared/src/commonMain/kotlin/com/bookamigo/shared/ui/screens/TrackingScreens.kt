@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
 import com.bookamigo.shared.platform.AuthorizedMap
+import com.bookamigo.shared.platform.openNavigation
 import com.bookamigo.shared.ui.components.BookAmigoCard
 import com.bookamigo.shared.ui.components.BookAmigoEmptyState
 import com.bookamigo.shared.ui.components.BookAmigoErrorBanner
@@ -90,8 +91,8 @@ fun CustomerTrackingScreen(bookingId: String, apiClient: BookAmigoApiClient) {
         }
         BookAmigoPrimaryButton(
             text = "Open navigation",
-            enabled = false,
-            onClick = {},
+            enabled = location != null,
+            onClick = { location?.let { openNavigation(it.latitude, it.longitude) } },
             modifier = Modifier.fillMaxWidth(),
         )
         Text("Navigation becomes available when a verified location update is received.", style = MaterialTheme.typography.bodySmall)

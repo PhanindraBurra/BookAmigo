@@ -62,6 +62,8 @@ expect fun createLocationProvider(): LocationProvider
 @Composable
 expect fun AuthorizedMap(latitude: Double, longitude: Double, label: String)
 
+expect fun openNavigation(latitude: Double, longitude: Double)
+
 expect fun createFirebaseAuthAdapter(): FirebaseAuthAdapter
 
 expect fun createPushNotificationAdapter(): PushNotificationAdapter

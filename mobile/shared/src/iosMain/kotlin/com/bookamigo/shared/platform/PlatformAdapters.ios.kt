@@ -7,6 +7,8 @@ import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.MapKit.MKCoordinateRegionMakeWithDistance
 import platform.MapKit.MKMapView
 import platform.MapKit.MKPointAnnotation
+import platform.UIKit.UIApplication
+import platform.Foundation.NSURL
 
 actual fun platformName(): String = "iOS"
 
@@ -42,6 +44,10 @@ actual fun AuthorizedMap(latitude: Double, longitude: Double, label: String) {
             addAnnotation(MKPointAnnotation().apply { setCoordinate(coordinate); title = label })
         }
     })
+}
+
+actual fun openNavigation(latitude: Double, longitude: Double) {
+    NSURL(string = "http://maps.apple.com/?daddr=$latitude,$longitude")?.let { UIApplication.sharedApplication.openURL(it) }
 }
 
 private class DefaultIosFirebaseAuthAdapter : FirebaseAuthAdapter {

@@ -10,6 +10,8 @@ import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
+import android.content.Intent
+import android.net.Uri
 
 actual fun platformName(): String = "Android"
 
@@ -43,6 +45,12 @@ actual fun AuthorizedMap(latitude: Double, longitude: Double, label: String) {
         Marker(state = MarkerState(point), title = label)
     }
 }
+
+actual fun openNavigation(latitude: Double, longitude: Double) {
+    AndroidNavigationBridge.open?.invoke(latitude, longitude)
+}
+
+object AndroidNavigationBridge { var open: ((Double, Double) -> Unit)? = null }
 
 private class DefaultAndroidFirebaseAuthAdapter : FirebaseAuthAdapter {
     override fun isConfigured(): Boolean = AndroidFirebaseBridge.authAdapter?.isConfigured() ?: false

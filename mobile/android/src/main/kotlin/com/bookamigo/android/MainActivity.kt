@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -19,6 +20,7 @@ import androidx.core.content.ContextCompat
 import com.bookamigo.shared.platform.AndroidFilePickerBridge
 import com.bookamigo.shared.platform.AndroidFirebaseBridge
 import com.bookamigo.shared.platform.AndroidLocationBridge
+import com.bookamigo.shared.platform.AndroidNavigationBridge
 import com.bookamigo.shared.platform.FilePickerAdapter
 import com.bookamigo.shared.platform.FirebaseAuthAdapter
 import com.bookamigo.shared.platform.FirebasePhoneAuthResult
@@ -94,6 +96,9 @@ class MainActivity : ComponentActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        AndroidNavigationBridge.open = { latitude, longitude ->
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$latitude,$longitude")))
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
                 android.graphics.Color.TRANSPARENT,
@@ -357,3 +362,4 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
