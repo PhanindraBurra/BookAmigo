@@ -134,6 +134,11 @@ data class PayoutDto(
 )
 
 @Serializable
+data class PayoutDetailResponse(
+    val payout: PayoutDto? = null,
+)
+
+@Serializable
 data class PaginationDto(
     val page: Int = 1,
     val limit: Int = 10,

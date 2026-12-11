@@ -34,6 +34,8 @@ fun AgentDashboardScreen(
     var payoutPage by remember { mutableStateOf(1) }
     var payoutTotal by remember { mutableStateOf(0) }
     var payoutLoading by remember { mutableStateOf(false) }
+    var payoutDetail by remember { mutableStateOf<com.bookamigo.shared.model.PayoutDto?>(null) }
+    var payoutDetailLoading by remember { mutableStateOf(false) }
     var jobs by remember { mutableStateOf<List<BookingSummaryDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -77,9 +79,33 @@ fun AgentDashboardScreen(
                     Text("No payout records yet.", style = MaterialTheme.typography.bodySmall)
                 } else {
                     payoutHistory.forEach { payout ->
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(payout.status, style = MaterialTheme.typography.bodySmall)
-                            Text("₹${payout.amount / 100}", fontWeight = FontWeight.SemiBold)
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(payout.status, style = MaterialTheme.typography.bodySmall)
+                                Text("₹${payout.amount / 100}", fontWeight = FontWeight.SemiBold)
+                            }
+                            BookAmigoSecondaryButton(
+                                text = if (payoutDetailLoading) "Loading…" else "View payout details",
+                                enabled = !payoutDetailLoading,
+                                onClick = {
+                                    payoutDetailLoading = true
+                                    scope.launch {
+                                        when (val res = apiClient.getAgentPayoutDetail(payout.id)) {
+                                            is ApiResult.Success -> payoutDetail = res.data.payout
+                                            is ApiResult.Error -> error = agentError(res.message)
+                                        }
+                                        payoutDetailLoading = false
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    payoutDetail?.let { detail ->
+                        BookAmigoCard {
+                            Text("Payout details", fontWeight = FontWeight.SemiBold)
+                            Text("Status: ${detail.status}")
+                            Text("Amount: ₹${detail.amount / 100}")
+                            detail.reference?.takeIf { it.isNotBlank() }?.let { Text("Reference: $it") }
                         }
                     }
                     if (payoutHistory.size < payoutTotal) {
@@ -170,6 +196,18 @@ fun AgentDashboardScreen(
                         }
                     }
                 })
+                BookAmigoSecondaryButton(
+                    text = "Copy this day to all other days",
+                    onClick = {
+                        scope.launch {
+                            val targets = (0..6).filter { it != scheduleDay }
+                            when (val res = apiClient.copyAgentSchedule(scheduleDay, targets)) {
+                                is ApiResult.Success -> { scheduleStatus = "Schedule copied"; loadSchedule() }
+                                is ApiResult.Error -> scheduleStatus = agentError(res.message)
+                            }
+                        }
+                    },
+                )
                 scheduleStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
             var docStatus by remember { mutableStateOf<String?>(null) }

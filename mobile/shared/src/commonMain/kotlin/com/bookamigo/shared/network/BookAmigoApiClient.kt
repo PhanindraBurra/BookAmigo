@@ -159,7 +159,7 @@ class BookAmigoApiClient(
     suspend fun getAgentEarnings(page: Int = 1, limit: Int = 10): ApiResult<EarningsResponse> =
         getMarketplace("/agent/earnings?page=$page&limit=$limit")
 
-    suspend fun getAgentPayoutDetail(payoutId: String): ApiResult<Map<String, String>> =
+    suspend fun getAgentPayoutDetail(payoutId: String): ApiResult<com.bookamigo.shared.model.PayoutDetailResponse> =
         getMarketplace("/agent/earnings/$payoutId")
 
     suspend fun getAgentProfile(): ApiResult<Map<String, String>> =
