@@ -18,7 +18,7 @@ export async function GET(
 
   const agent = await db.agentProfile.findUnique({ where: { userId: auth.session.userId }, select: { id: true } });
   const { id } = await context.params;
-  const booking = await db.booking.findUnique({ where: { id } });
+  const booking = await db.booking.findUnique({ where: { id }, include: { customer: { select: { id: true } } } });
   if (!booking) return apiError('NOT_FOUND', 'Booking not found.', 404);
   if (!agent || booking.agentId !== agent.id) {
     return apiError('FORBIDDEN', 'Not assigned to this booking.', 403);
