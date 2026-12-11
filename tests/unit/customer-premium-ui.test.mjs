@@ -16,6 +16,11 @@ test('customer marketplace screens expose premium states and real retry actions'
   assert.match(support, /Try again/);
   assert.match(support, /loading = submitting/);
   assert.match(app, /onOpenNotifications = \{ navigateTo\(Screen\.Notifications\) \}/);
+  assert.match(app, /CustomerProfessionals\(val service: ServiceDto\)/);
+  assert.match(app, /CustomerProfessionalsScreen/);
+  assert.match(screens, /Choose a professional/);
+  assert.match(screens, /Availability and pricing are confirmed by the server/);
+  assert.match(screens, /getProviders\(\)/);
   assert.match(components, /fun BookAmigoSectionHeader/);
   assert.match(components, /fun BookAmigoServiceCard/);
   assert.match(components, /View service details/);

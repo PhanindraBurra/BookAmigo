@@ -219,9 +219,61 @@ fun CustomerServicesScreen(
 }
 
 @Composable
+fun CustomerProfessionalsScreen(
+    service: ServiceDto,
+    apiClient: BookAmigoApiClient,
+    onSelectProfessional: (String) -> Unit,
+) {
+    var professionals by remember(service.id) { mutableStateOf<List<Map<String, String>>>(emptyList()) }
+    var loading by remember(service.id) { mutableStateOf(true) }
+    var error by remember(service.id) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(service.id) {
+        when (val result = apiClient.getProviders()) {
+            is ApiResult.Success -> professionals = result.data["providers"].orEmpty()
+            is ApiResult.Error -> error = customerError(result.message)
+        }
+        loading = false
+    }
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { BookAmigoSectionHeader("Choose a professional", service.name) }
+        item {
+            BookAmigoCard {
+                Text("${service.name} · from ₹${service.basePrice / 100}/hr", fontWeight = FontWeight.SemiBold)
+                Text("Availability and pricing are confirmed by the server before booking.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        if (loading) item { BookAmigoSkeletonCard() }
+        else if (error != null) item { BookAmigoErrorBanner(error!!) }
+        else if (professionals.isEmpty()) item {
+            BookAmigoEmptyState("No professionals available", "Try another service or check again later.")
+        } else {
+            items(professionals) { professional ->
+                val id = professional["id"] ?: return@items
+                val name = professional["name"]?.takeIf { it.isNotBlank() } ?: "BookAmigo professional"
+                val bio = professional["bio"]?.takeIf { it.isNotBlank() }
+                BookAmigoCard(modifier = Modifier.clickable { onSelectProfessional(id) }) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(name, fontWeight = FontWeight.Bold)
+                            bio?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            professional["experienceYears"]?.let { Text("$it years experience", style = MaterialTheme.typography.labelMedium) }
+                            professional["verificationStatus"]?.let { BookAmigoStatusBadge(label = it) }
+                        }
+                        Text("View", color = BookAmigoColors.NightNavyPrimary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun CustomerBookScreen(
     service: ServiceDto,
     apiClient: BookAmigoApiClient,
+    initialAgentId: String? = null,
     onBookingCreated: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -258,12 +310,12 @@ fun CustomerBookScreen(
             }
         }
         var providers by remember { mutableStateOf<List<Map<String, String>>>(emptyList()) }
-        var selectedAgentId by remember { mutableStateOf<String?>(null) }
+        var selectedAgentId by remember { mutableStateOf(initialAgentId) }
         LaunchedEffect(service.id) {
             when (val pRes = apiClient.getProviders()) {
                 is ApiResult.Success -> {
                     providers = pRes.data["providers"] ?: emptyList()
-                    selectedAgentId = providers.firstOrNull()?.get("id")
+                    if (selectedAgentId == null) selectedAgentId = providers.firstOrNull()?.get("id")
                 }
                 is ApiResult.Error -> Unit
             }

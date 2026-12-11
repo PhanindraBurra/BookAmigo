@@ -217,7 +217,7 @@ class BookAmigoApiClient(
         )
 
     suspend fun getProviders(): ApiResult<Map<String, List<Map<String, String>>>> =
-        get("/api/v1/customer/providers")
+        getMarketplace("/providers")
 
     suspend fun getAvailableSlots(
         agentId: String,
