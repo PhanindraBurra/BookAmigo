@@ -14,8 +14,8 @@ export function PayoutDetailsForm({ initial }: { initial: PayoutDetails }) {
     setMessage(null);
     startTransition(async () => {
       const res = await updatePayoutDetails(
-        String(formData.get("upiId") ?? formData.get("bankAccount") ?? ""),
-        String(formData.get("bankIfsc") ?? "")
+        String(formData.get("upiId") ?? "").trim() || String(formData.get("accountNumber") ?? "").trim(),
+        String(formData.get("ifsc") ?? "")
       );
       setMessage(res.ok ? { ok: true, text: "Saved." } : { ok: false, text: res.error });
     });

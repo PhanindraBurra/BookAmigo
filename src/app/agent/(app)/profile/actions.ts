@@ -27,12 +27,25 @@ export async function updateBaseLocation(
 }
 
 export async function updatePayoutDetails(
-  agentId: string,
-  payoutAccount: string
+  payoutAccount: string,
+  bankIfsc = ""
 ): Promise<ActionResult> {
+  const session = await requireApprovedAgent();
+  const normalized = payoutAccount.trim();
+  const upi = /^[a-z0-9._-]{2,}@[a-z]{2,}$/i;
+  const bankAccount = /^\d{9,18}$/;
+  const ifsc = /^[A-Z]{4}0[A-Z0-9]{6}$/i;
+  if (!normalized || (!upi.test(normalized) && !bankAccount.test(normalized))) {
+    return { ok: false, error: 'Enter a valid UPI ID or bank account number.' };
+  }
+  if (bankAccount.test(normalized) && !ifsc.test(bankIfsc.trim())) {
+    return { ok: false, error: 'Enter a valid IFSC code for the bank account.' };
+  }
+  const agent = await db.agentProfile.findUnique({ where: { userId: session.sub }, select: { id: true } });
+  if (!agent) return { ok: false, error: 'Professional profile not found.' };
   await db.agentProfile.update({
-    where: { id: agentId },
-    data: { payoutAccount },
+    where: { id: agent.id },
+    data: { payoutAccount: normalized },
   });
   revalidatePath('/agent/profile');
   return { ok: true };
