@@ -42,3 +42,10 @@
 ## Booking guard correction follow-up (9c814b4)
 - **Source implemented**: shared agent advisory lock key is now agent:<profile-id> for booking triggers and schedule-copy writers. The additive writer guard validates professional approval/service eligibility, working hours, breaks, time-off, future time, duration, and active overlap while skipping those checks for status-only lifecycle updates.
 - **Local verification**: focused source regression plus Node, TypeScript, and Deno handler checks are required before checkpoint; PostgreSQL concurrency remains owner-controlled and unexecuted.
+
+## Customer Home screen acceptance record (2026-12-12, checkpoint 7070b89 follow-up)
+- **Reference**: `docs/stitch_bookamigo_marketplace_design_system/stitch_bookamigo_marketplace_design_system/customer_mobile_homepage/code.html` and `bookamigo_design_system.md`.
+- **Source implemented**: compact Rajahmundry location header, profile entry point, notification action, premium search label, bridge hero, branded greeting, service discovery states, real category loading/retry/empty handling, and shared bottom navigation integration.
+- **Functional status**: source implemented; focused regression passed; owner manual Android Studio interaction and screenshot comparison required.
+- **Runtime status**: not visually accepted; no Android build/emulator run per owner instruction. Native iOS simulator remains pending macOS access.
+- **Known asset constraint**: the repository contains the approved Rajahmundry hero asset; category photography assets are not present locally, so no fabricated or remote category imagery was introduced.

@@ -13,6 +13,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.bookamigo.shared.model.*
 import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
+import com.bookamigo.shared.theme.BookAmigoColors
 import com.bookamigo.shared.ui.components.*
 import kotlinx.coroutines.launch
 import bookamigo.shared.generated.resources.Res
@@ -85,6 +87,7 @@ fun CustomerHomeScreen(
     apiClient: BookAmigoApiClient,
     onSelectCategory: (ServiceCategoryDto) -> Unit,
     onOpenNotifications: () -> Unit = {},
+    onOpenProfile: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var categories by remember { mutableStateOf<List<ServiceCategoryDto>>(emptyList()) }
@@ -112,37 +115,48 @@ fun CustomerHomeScreen(
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
-            Surface(
-                color = com.bookamigo.shared.theme.BookAmigoColors.NightNavyPrimary,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Image(
-                        painter = painterResource(Res.drawable.rajahmundry_bridge_hero),
-                        contentDescription = "BookAmigo home services",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().height(118.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)),
-                    )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Good day, ${userName ?: "there"}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = com.bookamigo.shared.theme.BookAmigoColors.OnDark)
-                            Text("What can we help you with today?", color = com.bookamigo.shared.theme.BookAmigoColors.WarmBeigeSurface)
-                        }
-                        BookAmigoSecondaryButton(text = "Notifications", onClick = onOpenNotifications, modifier = Modifier.width(128.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.clickable(onClick = onOpenProfile)) {
+                        Text("Your location", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
+                        Text("Rajahmundry · Set in Profile", fontWeight = FontWeight.SemiBold)
                     }
-                    BookAmigoStatusBadge(label = "Service area · Set in Profile", isPositive = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BookAmigoStatusBadge(label = "Verified", isPositive = true)
+                        BookAmigoSecondaryButton(text = "◉", onClick = onOpenNotifications, modifier = Modifier.width(52.dp))
+                    }
                 }
+                Text("Good day, ${userName ?: "there"}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                Text("What can we help you with today?", color = BookAmigoColors.NightNavySecondary)
+                BookAmigoTextField(value = query, onValueChange = { query = it }, label = "What service do you need today?")
             }
         }
         item {
-            BookAmigoTextField(value = query, onValueChange = { query = it }, label = "Search services or categories")
+            Surface(
+                color = BookAmigoColors.NightNavyPrimary,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Image(
+                        painter = painterResource(Res.drawable.rajahmundry_bridge_hero),
+                        contentDescription = "Rajahmundry Godavari Bridge at golden hour",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().height(148.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)),
+                    )
+                    Column(Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
+                        Text("Home services, made personal.", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BookAmigoColors.OnDark)
+                        Text("Trusted help from verified local professionals.", color = BookAmigoColors.WarmBeigeSurface, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
         }
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Browse services", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Trusted professionals for your home", style = MaterialTheme.typography.bodySmall)
+                Text("Trusted professionals for your home", style = MaterialTheme.typography.bodySmall)
                 }
                 BookAmigoStatusBadge(label = "Verified")
             }
@@ -159,7 +173,7 @@ fun CustomerHomeScreen(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(visibleCategories.take(8)) { cat ->
                         Surface(
-                            color = com.bookamigo.shared.theme.BookAmigoColors.WarmBeigeSurface,
+                            color = BookAmigoColors.WarmBeigeSurface,
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                             modifier = Modifier.width(150.dp).clickable { onSelectCategory(cat) },
                         ) {
@@ -634,7 +648,7 @@ fun CustomerBookingsScreen(
                             timeline.forEachIndexed { index, step ->
                                 Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Surface(
-                                        color = if (index <= currentStep) com.bookamigo.shared.theme.BookAmigoColors.GoldenYellowAccent else com.bookamigo.shared.theme.BookAmigoColors.WarmBeigeBackground,
+                                        color = if (index <= currentStep) BookAmigoColors.GoldenYellowAccent else BookAmigoColors.WarmBeigeBackground,
                                         shape = androidx.compose.foundation.shape.CircleShape,
                                         modifier = Modifier.size(12.dp),
                                     ) {}

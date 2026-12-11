@@ -207,6 +207,7 @@ fun BookAmigoApp(
                         apiClient = apiClient,
                         onSelectCategory = { cat -> navigateTo(Screen.CustomerServices(cat.id, cat.name)) },
                         onOpenNotifications = { navigateTo(Screen.Notifications) },
+                        onOpenProfile = { navigateTo(Screen.Profile) },
                     )
 
                     is Screen.CustomerServices -> CustomerServicesScreen(
