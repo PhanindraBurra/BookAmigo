@@ -105,8 +105,22 @@ model AgentProfile {
   payouts      Payout[]
   weeklyHours  AgentWeeklyHour[]
   timeOffs     AgentTimeOff[]
+  breaks       AgentBreak[]
   availability Availability[]
   reviews      Review[]
+}
+
+model AgentBreak {
+  id        String       @id @default(cuid())
+  agentId   String
+  agent     AgentProfile @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  dayOfWeek Int
+  startTime String
+  endTime   String
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@index([agentId, dayOfWeek])
 }
 
 model City {
