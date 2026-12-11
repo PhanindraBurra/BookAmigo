@@ -30,6 +30,7 @@ fun AgentDashboardScreen(
 ) {
     val scope = rememberCoroutineScope()
     var earnings by remember { mutableStateOf<PayoutTotalsDto?>(null) }
+    var payoutHistory by remember { mutableStateOf<List<com.bookamigo.shared.model.PayoutDto>>(emptyList()) }
     var jobs by remember { mutableStateOf<List<BookingSummaryDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -38,7 +39,7 @@ fun AgentDashboardScreen(
         loading = true
         error = null
         when (val res = apiClient.getAgentEarnings()) {
-            is ApiResult.Success -> earnings = res.data.totals
+            is ApiResult.Success -> { earnings = res.data.totals; payoutHistory = res.data.payouts }
             is ApiResult.Error -> error = agentError(res.message)
         }
         when (val res = apiClient.getAgentJobs()) {
@@ -66,6 +67,19 @@ fun AgentDashboardScreen(
                 Text("Total: ₹${(earnings?.totalPaise ?: 0) / 100}")
                 Text("Paid: ₹${(earnings?.paidPaise ?: 0) / 100}")
                 Text("Pending: ₹${(earnings?.pendingPaise ?: 0) / 100}")
+            }
+            BookAmigoCard {
+                Text("Payout history", fontWeight = FontWeight.SemiBold)
+                if (payoutHistory.isEmpty()) {
+                    Text("No payout records yet.", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    payoutHistory.take(5).forEach { payout ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(payout.status, style = MaterialTheme.typography.bodySmall)
+                            Text("₹${payout.amount / 100}", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
             BookAmigoCard {
                 Text("Job pipeline", fontWeight = FontWeight.SemiBold)

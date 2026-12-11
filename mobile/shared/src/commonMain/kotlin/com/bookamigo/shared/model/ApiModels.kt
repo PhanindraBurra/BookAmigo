@@ -124,8 +124,19 @@ data class PayoutTotalsDto(
 )
 
 @Serializable
+data class PayoutDto(
+    val id: String,
+    val amount: Int = 0,
+    val status: String = "PENDING",
+    val reference: String? = null,
+    val createdAt: String? = null,
+    val updatedAt: String? = null,
+)
+
+@Serializable
 data class EarningsResponse(
     val totals: PayoutTotalsDto = PayoutTotalsDto(),
+    val payouts: List<PayoutDto> = emptyList(),
 )
 
 @Serializable
