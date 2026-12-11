@@ -93,7 +93,7 @@ class BookAmigoApiClient(
         getMarketplace("/customer/bookings/$bookingId/messages")
 
     suspend fun sendBookingMessage(bookingId: String, body: String): ApiResult<Unit> =
-        post("/api/v1/customer/bookings/$bookingId/messages", SendMessageRequest(body))
+        postMarketplace("/customer/bookings/$bookingId/messages", SendMessageRequest(body))
 
     suspend fun rescheduleBooking(bookingId: String, scheduledAt: String): ApiResult<JobActionResponse> =
         post("/api/v1/customer/bookings/$bookingId/reschedule", mapOf("scheduledAt" to scheduledAt))

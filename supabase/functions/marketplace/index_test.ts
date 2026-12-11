@@ -78,3 +78,8 @@ Deno.test("notification read mutation is authenticated before ownership lookup",
   const response = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/notifications/n1/read", { method: "POST" }));
   assertEquals(response.status, 401);
 });
+
+Deno.test("chat send rejects unauthenticated mutations before writing", async () => {
+  const response = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/bookings/b1/messages", { method: "POST", body: JSON.stringify({ body: "hello" }) }));
+  assertEquals(response.status, 401);
+});
