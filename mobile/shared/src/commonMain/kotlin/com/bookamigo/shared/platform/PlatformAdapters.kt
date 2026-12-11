@@ -46,6 +46,17 @@ interface PushNotificationAdapter {
     suspend fun getFcmToken(): String?
 }
 
+data class LocationSample(val latitude: Double, val longitude: Double, val recordedAt: String)
+
+interface LocationProvider {
+    fun isConfigured(): Boolean
+    suspend fun requestPermission(): Boolean
+    fun startUpdates(intervalMillis: Long = 15_000L, onUpdate: (LocationSample) -> Unit)
+    fun stopUpdates()
+}
+
+expect fun createLocationProvider(): LocationProvider
+
 expect fun createFirebaseAuthAdapter(): FirebaseAuthAdapter
 
 expect fun createPushNotificationAdapter(): PushNotificationAdapter

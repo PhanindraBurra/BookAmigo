@@ -13,6 +13,17 @@ object IosFirebaseBridge {
     var pushAdapter: PushNotificationAdapter? = null
 }
 
+object IosLocationBridge { var provider: LocationProvider? = null }
+
+private class DefaultIosLocationProvider : LocationProvider {
+    override fun isConfigured() = IosLocationBridge.provider?.isConfigured() ?: false
+    override suspend fun requestPermission() = IosLocationBridge.provider?.requestPermission() ?: false
+    override fun startUpdates(intervalMillis: Long, onUpdate: (LocationSample) -> Unit) = IosLocationBridge.provider?.startUpdates(intervalMillis, onUpdate) ?: Unit
+    override fun stopUpdates() { IosLocationBridge.provider?.stopUpdates() }
+}
+
+actual fun createLocationProvider(): LocationProvider = DefaultIosLocationProvider()
+
 private class DefaultIosFirebaseAuthAdapter : FirebaseAuthAdapter {
     override fun isConfigured(): Boolean = IosFirebaseBridge.authAdapter?.isConfigured() ?: false
 
