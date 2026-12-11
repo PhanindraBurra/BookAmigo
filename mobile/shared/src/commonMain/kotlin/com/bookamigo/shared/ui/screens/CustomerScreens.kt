@@ -513,51 +513,82 @@ fun CustomerBookingsScreen(apiClient: BookAmigoApiClient) {
                         var showReview by remember(b.id) { mutableStateOf(false) }
                         var reviewRating by remember(b.id) { mutableStateOf(5) }
                         var reviewComment by remember(b.id) { mutableStateOf("") }
+                        var reviewExists by remember(b.id) { mutableStateOf(false) }
+                        var reviewLoading by remember(b.id) { mutableStateOf(false) }
+                        var reviewError by remember(b.id) { mutableStateOf<String?>(null) }
                         BookAmigoSecondaryButton(
                             text = "Rate & Review",
                             onClick = {
                                 showReview = !showReview
                                 if (showReview) {
+                                    reviewError = null
+                                    reviewLoading = true
                                     scope.launch {
                                         when (val rRes = apiClient.getReview(b.id)) {
                                             is ApiResult.Success -> {
+                                                reviewExists = rRes.data["rating"] != null
                                                 rRes.data["rating"]?.toIntOrNull()?.let { reviewRating = it }
                                                 rRes.data["comment"]?.let { reviewComment = it }
                                             }
-                                            is ApiResult.Error -> Unit
+                                            is ApiResult.Error -> reviewError = customerError(rRes.message)
                                         }
+                                        reviewLoading = false
                                     }
                                 }
                             },
                         )
                         if (showReview) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                (1..5).forEach { star ->
-                                    BookAmigoSecondaryButton(
-                                        text = if (star <= reviewRating) "★$star" else "☆$star",
-                                        onClick = { reviewRating = star },
-                                    )
-                                }
-                            }
-                            BookAmigoTextField(
-                                value = reviewComment,
-                                onValueChange = { reviewComment = it },
-                                label = "Your Review",
-                            )
-                            BookAmigoPrimaryButton(
-                                text = "Submit Review",
-                                onClick = {
-                                    scope.launch {
-                                        when (val res = apiClient.submitReview(b.id, reviewRating, reviewComment.trim())) {
-                                            is ApiResult.Success -> {
-                                                showReview = false
-                                                refresh()
-                                            }
-                                            is ApiResult.Error -> error = customerError(res.message)
-                                        }
+                            if (reviewLoading) {
+                                Text("Loading your review…", style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                Text(
+                                    if (reviewExists) "Update your review" else "Share your experience",
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    (1..5).forEach { star ->
+                                        BookAmigoSecondaryButton(
+                                            text = if (star <= reviewRating) "★" else "☆",
+                                            onClick = { reviewRating = star },
+                                        )
                                     }
-                                },
-                            )
+                                }
+                                BookAmigoTextField(
+                                    value = reviewComment,
+                                    onValueChange = {
+                                        reviewComment = it.take(1000)
+                                        reviewError = null
+                                    },
+                                    label = "Your Review",
+                                )
+                                reviewError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                                BookAmigoPrimaryButton(
+                                    text = if (reviewExists) "Update Review" else "Submit Review",
+                                    enabled = reviewRating in 1..5 && reviewComment.trim().isNotEmpty() && !reviewLoading,
+                                    onClick = {
+                                        if (reviewComment.trim().isEmpty()) {
+                                            reviewError = "Please add a short comment before submitting."
+                                        } else {
+                                            reviewLoading = true
+                                            reviewError = null
+                                            scope.launch {
+                                                when (val res = apiClient.submitReview(b.id, reviewRating, reviewComment.trim())) {
+                                                    is ApiResult.Success -> {
+                                                        reviewExists = true
+                                                        reviewLoading = false
+                                                        showReview = false
+                                                        refresh()
+                                                    }
+                                                    is ApiResult.Error -> {
+                                                        reviewLoading = false
+                                                        reviewError = customerError(res.message)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }
