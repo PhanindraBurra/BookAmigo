@@ -127,6 +127,28 @@ data class PaymentStatusResponse(
 )
 
 @Serializable
+data class BookingLocationDto(
+    val latitude: Double,
+    val longitude: Double,
+    val recordedAt: String,
+)
+
+@Serializable
+data class BookingLocationResponse(
+    val location: BookingLocationDto? = null,
+    val lastUpdated: String? = null,
+    val available: Boolean = false,
+    val active: Boolean = false,
+)
+
+@Serializable
+data class PublishLocationRequest(
+    val latitude: Double,
+    val longitude: Double,
+    val recordedAt: String,
+)
+
+@Serializable
 data class JobsResponse(
     val jobs: List<BookingSummaryDto> = emptyList(),
 )

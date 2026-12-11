@@ -250,9 +250,24 @@ model Booking {
   dispute       Dispute?
   refunds       Refund[]
   statusEvents  BookingStatusEvent[]
+  liveLocation  LiveLocation?
 
   @@index([customerId, status])
   @@index([agentId, scheduledAt])
+}
+
+model LiveLocation {
+  id         String   @id @default(cuid())
+  bookingId  String   @unique
+  booking    Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  agentId    String
+  latitude   Float
+  longitude  Float
+  recordedAt DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([agentId, recordedAt])
 }
 
 model Payment {

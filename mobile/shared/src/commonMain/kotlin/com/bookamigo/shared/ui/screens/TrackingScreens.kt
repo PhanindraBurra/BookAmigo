@@ -32,6 +32,7 @@ fun CustomerTrackingScreen(bookingId: String, apiClient: BookAmigoApiClient) {
     var unavailable by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var lastSignal by remember { mutableStateOf<String?>(null) }
+    var location by remember { mutableStateOf<BookingLocationDto?>(null) }
 
     fun connect() {
         scope.launch {
@@ -44,6 +45,10 @@ fun CustomerTrackingScreen(bookingId: String, apiClient: BookAmigoApiClient) {
                     try {
                         apiClient.observeRealtime(auth.data["channel"].orEmpty()).collect {
                             lastSignal = "Booking activity updated just now"
+                            when (val update = apiClient.getBookingLocation(bookingId)) {
+                                is ApiResult.Success -> location = update.data.location
+                                is ApiResult.Error -> Unit
+                            }
                         }
                     } catch (_: Exception) {
                         connected = false
@@ -72,8 +77,12 @@ fun CustomerTrackingScreen(bookingId: String, apiClient: BookAmigoApiClient) {
                 }
                 connected -> {
                     Text("Secure booking channel connected.")
+                    if (location != null) {
+                        Text("Location updated ${location?.recordedAt}")
+                        Text("Map navigation can use this verified location.", style = MaterialTheme.typography.bodySmall)
+                    }
                     Text(lastSignal ?: "Waiting for the professional's next location update…", style = MaterialTheme.typography.bodySmall)
-                    Text("No location is shown until a real authorized update is received.", style = MaterialTheme.typography.labelSmall)
+                    if (location == null) Text("Waiting for a real authorized location update…", style = MaterialTheme.typography.labelSmall)
                 }
                 else -> Text("Connecting securely…")
             }

@@ -83,6 +83,19 @@ class BookAmigoApiClient(
     suspend fun getBookingPaymentStatus(bookingId: String): ApiResult<PaymentStatusResponse> =
         get("/api/v1/customer/bookings/$bookingId/payment")
 
+    suspend fun getBookingLocation(bookingId: String): ApiResult<BookingLocationResponse> =
+        get("/api/v1/customer/bookings/$bookingId/location")
+
+    suspend fun publishAgentLocation(
+        bookingId: String,
+        latitude: Double,
+        longitude: Double,
+        recordedAt: String,
+    ): ApiResult<Map<String, String>> = post(
+        "/api/v1/agent/bookings/$bookingId/location",
+        PublishLocationRequest(latitude, longitude, recordedAt),
+    )
+
     suspend fun getWallet(): ApiResult<WalletResponse> =
         get("/api/v1/customer/wallet")
 
