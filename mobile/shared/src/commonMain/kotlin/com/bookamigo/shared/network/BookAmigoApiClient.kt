@@ -172,7 +172,7 @@ class BookAmigoApiClient(
         post("/api/v1/agent/services", mapOf("serviceId" to serviceId, "customPrice" to customPricePaise.toString()))
 
     suspend fun getReview(bookingId: String): ApiResult<Map<String, String>> =
-        get("/api/v1/customer/bookings/$bookingId/review")
+        getMarketplace("/customer/bookings/$bookingId/review")
 
     suspend fun requestSignedUploadUrl(
         bucket: String,

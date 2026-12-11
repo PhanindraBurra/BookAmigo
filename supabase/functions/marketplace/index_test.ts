@@ -91,3 +91,9 @@ Deno.test("professional earnings and availability are role-protected", async () 
   assertEquals(earnings.status, 401);
   assertEquals(availability.status, 401);
 });
+
+Deno.test("review retrieval is authenticated before ownership lookup", async () => {
+  Deno.env.set("JWT_SECRET", "test-only-secret");
+  const response = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/bookings/b1/review"));
+  assertEquals(response.status, 401);
+});
