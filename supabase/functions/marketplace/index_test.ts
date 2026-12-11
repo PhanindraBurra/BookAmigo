@@ -83,3 +83,11 @@ Deno.test("chat send rejects unauthenticated mutations before writing", async ()
   const response = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/bookings/b1/messages", { method: "POST", body: JSON.stringify({ body: "hello" }) }));
   assertEquals(response.status, 401);
 });
+
+Deno.test("professional earnings and availability are role-protected", async () => {
+  Deno.env.set("JWT_SECRET", "test-only-secret");
+  const earnings = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/agent/earnings"));
+  const availability = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/agent/availability"));
+  assertEquals(earnings.status, 401);
+  assertEquals(availability.status, 401);
+});

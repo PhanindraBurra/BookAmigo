@@ -148,7 +148,7 @@ class BookAmigoApiClient(
         post("/api/v1/agent/jobs/$jobId/status", JobStatusRequest(status))
 
     suspend fun getAgentEarnings(): ApiResult<EarningsResponse> =
-        get("/api/v1/agent/earnings")
+        getMarketplace("/agent/earnings")
 
     suspend fun getAgentProfile(): ApiResult<Map<String, String>> =
         get("/api/v1/agent/profile")
@@ -157,7 +157,7 @@ class BookAmigoApiClient(
         post("/api/v1/agent/profile", mapOf("displayName" to displayName, "bio" to bio))
 
     suspend fun getAgentAvailability(): ApiResult<Map<String, String>> =
-        get("/api/v1/agent/availability")
+        getMarketplace("/agent/availability")
 
     suspend fun updateAgentAvailability(startTime: String, endTime: String): ApiResult<Map<String, Boolean>> =
         post("/api/v1/agent/availability", mapOf("startTime" to startTime, "endTime" to endTime))

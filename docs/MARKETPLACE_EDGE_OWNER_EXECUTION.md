@@ -6,15 +6,18 @@ This package is prepared for the existing BookAmigo development project. No remo
 
 Apply only after reviewing the complete forward set in this order:
 
-1. `supabase/migrations/20261210_marketplace_atomic_rpc.sql`
-2. `supabase/migrations/20261211_marketplace_booking_rpc.sql`
-3. `supabase/migrations/20261211_marketplace_booking_lifecycle_rpc.sql`
+1. `supabase/migrations/20261210_auth_rate_limit_rpc.sql` (only if not already confirmed applied)
+2. `supabase/migrations/20261210_marketplace_atomic_rpc.sql`
+3. `supabase/migrations/20261211_marketplace_booking_rpc.sql`
+4. `supabase/migrations/20261211_marketplace_booking_lifecycle_rpc.sql`
 
 Rollback files are intentionally outside migration discovery:
 
 - `supabase/rollback/20261210_marketplace_atomic_rpc.rollback.sql`
 - `supabase/rollback/20261211_marketplace_booking_rpc.rollback.sql`
 - `supabase/rollback/20261211_marketplace_booking_lifecycle_rpc.rollback.sql`
+
+Confirm applied migrations in Supabase before execution; do not re-run confirmed migrations blindly.
 
 Each function uses `SECURITY DEFINER`, `search_path = public`, ownership checks, row locks for booking mutations, restricted execution grants and server-side pricing. Do not run rollback SQL unless explicitly reverting the corresponding forward change.
 
@@ -33,3 +36,12 @@ The marketplace deployment script requires an owner-authenticated `SUPABASE_ACCE
 ## Acceptance boundary
 
 Local handler and regression tests do not replace hosted PostgreSQL concurrency verification. Hosted acceptance must verify overlapping booking rejection, idempotency replay, lifecycle ownership, cancellation/rescheduling conflicts and rollback behavior after the approved SQL is applied.
+
+## External owner checklist
+
+- Supabase: apply only reviewed forward SQL, then run the Marketplace deployment script with the authenticated project token.
+- Firebase: confirm Phone Auth/FCM fingerprints, India SMS region, fictional test numbers and FCM server configuration.
+- Razorpay: provide Test Mode server credentials only; keep Live Mode disabled.
+- Google Maps: provide approved Android/iOS/browser key restrictions and API key.
+- iOS: provide a macOS runner, Apple signing identity, bundle identifier, APNs capability and Firebase iOS configuration.
+- Admin Web: approve the HTTPS hosting target and inject server-only Supabase/FCM/payment secrets.
