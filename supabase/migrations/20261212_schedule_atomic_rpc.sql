@@ -12,6 +12,7 @@ declare
   source_hours public."AgentWeeklyHour"%rowtype;
   target_day integer;
 begin
+  perform pg_advisory_xact_lock(hashtext(p_agent_id));
   if p_source_day < 0 or p_source_day > 6 then raise exception 'INVALID_DAY'; end if;
   select * into source_hours from public."AgentWeeklyHour"
     where "agentId" = p_agent_id and "dayOfWeek" = p_source_day for update;

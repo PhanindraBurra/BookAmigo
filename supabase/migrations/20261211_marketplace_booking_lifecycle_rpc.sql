@@ -3,6 +3,7 @@ create or replace function public.bookamigo_cancel_booking(p_actor_id text, p_bo
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare v record;
 begin
+  perform pg_advisory_xact_lock(hashtext(p_actor_id || ':' || p_booking_id));
   select b.* into v from "Booking" b where b.id = p_booking_id and b."customerId" = p_actor_id for update;
   if not found then raise exception 'BOOKING_NOT_OWNED'; end if;
   if v.status not in ('PENDING','PENDING_PAYMENT','AWAITING_AGENT','ACCEPTED','CONFIRMED','ASSIGNED') then raise exception 'INVALID_TRANSITION'; end if;
@@ -17,11 +18,13 @@ create or replace function public.bookamigo_reschedule_booking(p_actor_id text, 
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare v record; v_duration integer;
 begin
+  if p_scheduled_at <= now() then raise exception 'BOOKING_IN_PAST'; end if;
+  perform pg_advisory_xact_lock(hashtext(p_actor_id || ':' || p_booking_id));
   select b.* into v from "Booking" b where b.id = p_booking_id and b."customerId" = p_actor_id for update;
   if not found then raise exception 'BOOKING_NOT_OWNED'; end if;
-  if v.status not in ('PENDING_PAYMENT','AWAITING_AGENT','ACCEPTED') then raise exception 'INVALID_TRANSITION'; end if;
+  if v.status not in ('PENDING_PAYMENT','AWAITING_AGENT','ACCEPTED','CONFIRMED','ASSIGNED') then raise exception 'INVALID_TRANSITION'; end if;
   v_duration := coalesce(v."durationMins",60);
-  if v."agentId" is not null and exists (select 1 from "Booking" b where b."agentId" = v."agentId" and b.id <> v.id and b.status in ('PENDING_PAYMENT','AWAITING_AGENT','ACCEPTED','IN_PROGRESS') and b."scheduledAt" < p_scheduled_at + make_interval(mins => v_duration) and b."scheduledAt" + make_interval(mins => coalesce(b."durationMins",60)) > p_scheduled_at) then raise exception 'SLOT_UNAVAILABLE'; end if;
+  if v."agentId" is not null and exists (select 1 from "Booking" b where b."agentId" = v."agentId" and b.id <> v.id and b.status in ('PENDING_PAYMENT','AWAITING_AGENT','ACCEPTED','CONFIRMED','ASSIGNED','IN_PROGRESS') and b."scheduledAt" < p_scheduled_at + make_interval(mins => v_duration) and b."scheduledAt" + make_interval(mins => coalesce(b."durationMins",60)) > p_scheduled_at) then raise exception 'SLOT_UNAVAILABLE'; end if;
   update "Booking" set "scheduledAt" = p_scheduled_at, "updatedAt" = now() where id = p_booking_id;
   insert into "BookingStatusEvent" (id,"bookingId","actorId",status,note,"createdAt") values (gen_random_uuid()::text,p_booking_id,p_actor_id,v.status,'Rescheduled by customer',now());
   return jsonb_build_object('id',p_booking_id,'scheduledAt',p_scheduled_at);

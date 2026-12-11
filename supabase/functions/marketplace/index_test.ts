@@ -115,3 +115,20 @@ Deno.test("review submission and favourites are protected before mutation", asyn
   assertEquals(review.status, 401);
   assertEquals(favorites.status, 401);
 });
+
+Deno.test("new hosted mobile contracts authenticate before data access", async () => {
+  Deno.env.set("JWT_SECRET", "test-only-secret");
+  const paths = [
+    ["/customer/bookings/b1/payment", "GET"],
+    ["/customer/bookings/b1/location", "GET"],
+    ["/agent/bookings/b1/location", "POST"],
+    ["/agent/payout-method", "GET"],
+    ["/notifications/preferences", "GET"],
+    ["/support/tickets", "GET"],
+    ["/account/delete", "DELETE"],
+  ] as const;
+  for (const [path, method] of paths) {
+    const response = await handleRequest(new Request(`https://x.supabase.co/functions/v1/marketplace${path}`, { method }));
+    assertEquals(response.status, 401);
+  }
+});

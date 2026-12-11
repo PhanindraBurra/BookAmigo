@@ -60,7 +60,7 @@ class BookAmigoApiClient(
     }
 
     suspend fun deleteAccount(): ApiResult<Map<String, Boolean>> =
-        delete("/api/v1/account/delete")
+        deleteMarketplace("/account/delete")
 
     suspend fun getCategories(): ApiResult<CategoriesResponse> =
         getMarketplace("/categories")
@@ -84,18 +84,18 @@ class BookAmigoApiClient(
         getMarketplace("/customer/bookings")
 
     suspend fun getBookingPaymentStatus(bookingId: String): ApiResult<PaymentStatusResponse> =
-        get("/api/v1/customer/bookings/$bookingId/payment")
+        getMarketplace("/customer/bookings/$bookingId/payment")
 
     suspend fun getBookingLocation(bookingId: String): ApiResult<BookingLocationResponse> =
-        get("/api/v1/customer/bookings/$bookingId/location")
+        getMarketplace("/customer/bookings/$bookingId/location")
 
     suspend fun publishAgentLocation(
         bookingId: String,
         latitude: Double,
         longitude: Double,
         recordedAt: String,
-    ): ApiResult<Map<String, String>> = post(
-        "/api/v1/agent/bookings/$bookingId/location",
+    ): ApiResult<Map<String, String>> = postMarketplace(
+        "/agent/bookings/$bookingId/location",
         PublishLocationRequest(latitude, longitude, recordedAt),
     )
 
@@ -109,35 +109,55 @@ class BookAmigoApiClient(
         postMarketplace("/notifications/$notificationId/read", emptyMap<String, String>())
 
     suspend fun getNotificationPreferences(): ApiResult<NotificationPreferencesResponse> =
-        get("/api/v1/notifications/preferences")
+        getMarketplace("/notifications/preferences")
 
     suspend fun updateNotificationPreferences(
         bookingUpdates: Boolean,
         chatMessages: Boolean,
         marketing: Boolean,
-    ): ApiResult<NotificationPreferencesResponse> = post(
-        "/api/v1/notifications/preferences",
+    ): ApiResult<NotificationPreferencesResponse> = patchMarketplace(
+        "/notifications/preferences",
         mapOf("bookingUpdates" to bookingUpdates, "chatMessages" to chatMessages, "marketing" to marketing),
     )
 
-    suspend fun getSupportTickets(): ApiResult<SupportTicketsResponse> = get("/api/v1/support/tickets")
+    suspend fun getSupportTickets(): ApiResult<SupportTicketsResponse> = getMarketplace("/support/tickets")
 
-    suspend fun createSupportTicket(subject: String, message: String, bookingId: String? = null): ApiResult<SupportTicketResponse> = post(
-        "/api/v1/support/tickets",
+    suspend fun createSupportTicket(subject: String, message: String, bookingId: String? = null): ApiResult<SupportTicketResponse> = postMarketplace(
+        "/support/tickets",
         mapOf("subject" to subject, "message" to message, "bookingId" to bookingId),
     )
 
-    suspend fun getPayoutMethod(): ApiResult<Map<String, String?>> = get("/api/v1/agent/payout-method")
+    suspend fun getPayoutMethod(): ApiResult<Map<String, String?>> = getMarketplace("/agent/payout-method")
 
-    suspend fun updatePayoutMethod(type: String, value: String, ifsc: String? = null): ApiResult<Map<String, String?>> = put(
-        "/api/v1/agent/payout-method",
+    suspend fun updatePayoutMethod(type: String, value: String, ifsc: String? = null): ApiResult<Map<String, String?>> = putMarketplace(
+        "/agent/payout-method",
         if (type == "UPI") mapOf("type" to type, "upiId" to value) else mapOf("type" to type, "accountNumber" to value, "ifsc" to (ifsc ?: "")),
     )
 
-    private suspend inline fun <reified Req, reified Res> put(path: String, body: Req): ApiResult<Res> {
+    private suspend inline fun <reified Req, reified Res> patchMarketplace(path: String, body: Req): ApiResult<Res> = patchTo(config.marketplaceBaseUrl ?: config.apiBaseUrl, path, body)
+
+    private suspend inline fun <reified Req, reified Res> putMarketplace(path: String, body: Req): ApiResult<Res> = putTo(config.marketplaceBaseUrl ?: config.apiBaseUrl, path, body)
+
+    private suspend inline fun <reified Req, reified Res> put(path: String, body: Req): ApiResult<Res> = putTo(config.apiBaseUrl, path, body)
+
+    private suspend inline fun <reified Req, reified Res> putTo(baseUrl: String, path: String, body: Req): ApiResult<Res> {
         return try {
             val token = tokenStorage.getToken()
-            val response = client.put("${config.apiBaseUrl}$path") {
+            val response = client.put("$baseUrl$path") {
+                contentType(ContentType.Application.Json)
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+                setBody(body)
+            }
+            val envelope = response.body<ApiEnvelope<Res>>()
+            if (envelope.ok && envelope.data != null) ApiResult.Success(envelope.data)
+            else ApiResult.Error(envelope.error?.code ?: "HTTP_${response.status.value}", envelope.error?.message ?: "Request failed.")
+        } catch (e: Exception) { ApiResult.Error("NETWORK_ERROR", e.message ?: "Request failed.") }
+    }
+
+    private suspend inline fun <reified Req, reified Res> patchTo(baseUrl: String, path: String, body: Req): ApiResult<Res> {
+        return try {
+            val token = tokenStorage.getToken()
+            val response = client.patch("$baseUrl$path") {
                 contentType(ContentType.Application.Json)
                 if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
                 setBody(body)

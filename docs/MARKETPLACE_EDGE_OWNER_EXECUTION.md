@@ -80,3 +80,9 @@ The 20261213-20261215 tables are service-role-only by explicit revoke/grant.
 Run scripts/verify-migration-security.sql in the approved development SQL
 Editor to reconcile applied versions, RLS state, private-table grants, and
 RPC execution grants. This check is read-only and is not run remotely here.
+The next additive correction is 20261217_authoritative_mobile_contracts.sql,
+with rollback in the separate rollback directory. It adds the transactional
+live-location/account-deletion RPCs and private-table grants; it does not
+replace or reapply confirmed migration history.
+20261217_authoritative_mobile_contracts.sql is the final additive correction
+in this batch; review it after 20261216 and before Edge deployment.
