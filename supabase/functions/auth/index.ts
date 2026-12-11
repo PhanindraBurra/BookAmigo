@@ -1,11 +1,11 @@
 // Supabase Edge Functions adapter for the first authentication slice.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import bcrypt from "https://esm.sh/bcryptjs@3.0.3";
-import { SignJWT, jwtVerify } from "https://esm.sh/jose@6.2.4";
+import { createRemoteJWKSet, SignJWT, jwtVerify } from "https://esm.sh/jose@6.2.4";
 
 type Role = "CUSTOMER" | "AGENT";
 // Bump this release identifier whenever the auth function source changes.
-export const AUTH_BUILD_ID = "auth-route-v4-security-d58e0d4";
+export const AUTH_BUILD_ID = "auth-route-v5-firebase-otp-9489ad1";
 type User = { id: string; email: string | null; phone: string | null; firebaseUid: string | null; passwordHash: string | null; name: string | null; role: Role; isSuspended: boolean; isDeleted: boolean };
 const json = (body: Record<string, unknown>, status = 200) => new Response(JSON.stringify({ ...body, buildId: AUTH_BUILD_ID }), { status, headers: { "content-type": "application/json", "x-bookamigo-build": AUTH_BUILD_ID } });
 const env = (name: string) => { const value = Deno.env.get(name); if (!value) throw new Error(`Missing ${name}`); return value; };
@@ -27,6 +27,8 @@ async function authRateLimit(account: string, request: Request) {
   return data === true;
 }
 const sessionKey = () => new TextEncoder().encode(env("JWT_SECRET"));
+const firebaseProjectId = () => env("FIREBASE_PROJECT_ID");
+const firebaseKeys = () => createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
 const publicUser = (user: User, token: string) => ({ token, user: { id: user.id, email: user.email, phone: user.phone, name: user.name, role: user.role } });
 async function sign(user: User) { return new SignJWT({ role: user.role, isSuspended: user.isSuspended }).setProtectedHeader({ alg: "HS256" }).setSubject(user.id).setIssuedAt().setExpirationTime("7d").sign(sessionKey()); }
 async function verify(token: string) { const result = await jwtVerify(token, sessionKey(), { algorithms: ["HS256"] }); if (typeof result.payload.sub !== "string" || !result.payload.role) throw new Error("Invalid session payload."); return { userId: result.payload.sub, role: result.payload.role as Role, isSuspended: Boolean(result.payload.isSuspended) }; }
@@ -42,10 +44,45 @@ async function emailLogin(body: { email?: string; password?: string }, request: 
   return json({ ok: true, data: publicUser(user, await sign(user)) });
 }
 async function session(token: string | null) { if (!token) return json({ ok: false, error: { code: "UNAUTHORIZED", message: "Authentication token is required." } }, 401); try { const claims = await verify(token); const user = await userById(claims.userId); if (!user || user.isDeleted || user.isSuspended || (user.role === "AGENT" && user.AgentProfile?.status !== "APPROVED")) return json({ ok: false, error: { code: "UNAUTHORIZED", message: "Account is inactive or suspended." } }, 401); return json({ ok: true, data: publicUser(user, await sign(user)) }); } catch { return json({ ok: false, error: { code: "UNAUTHORIZED", message: "Invalid or expired session token." } }, 401); } }
+async function verifyFirebaseIdToken(idToken: string) {
+  const projectId = firebaseProjectId();
+  const { payload } = await jwtVerify(idToken, firebaseKeys(), {
+    algorithms: ["RS256"],
+    issuer: `https://securetoken.google.com/${projectId}`,
+    audience: projectId,
+  });
+  const uid = typeof payload.sub === "string" && payload.sub.length <= 128 ? payload.sub : "";
+  const phone = typeof payload.phone_number === "string" ? payload.phone_number : "";
+  const firebase = payload.firebase && typeof payload.firebase === "object" ? payload.firebase as Record<string, unknown> : {};
+  if (!uid || !phone || firebase.sign_in_provider !== "phone") throw new Error("Firebase phone identity is missing or invalid.");
+  return { uid, phone };
+}
 async function otpExchange(body: Record<string, unknown>, request: Request) {
-  const account = typeof body.phone === "string" ? body.phone : typeof body.email === "string" ? body.email : "otp-unknown";
+  if (typeof body.idToken !== "string" || body.idToken.length < 20) return json({ ok: false, error: { code: "VALIDATION_ERROR", message: "A Firebase ID token is required." } }, 400);
+  const account = typeof body.phone === "string" ? body.phone : "otp-unknown";
   if (!(await authRateLimit(account, request))) return json({ ok: false, error: { code: "RATE_LIMITED", message: "Too many OTP requests. Please try again shortly." } }, 429);
-  return json({ ok: false, error: { code: "PROVIDER_UNAVAILABLE", message: "OTP exchange is not enabled on Edge until Firebase token verification is connected." } }, 503);
+  let verified: { uid: string; phone: string };
+  try { verified = await verifyFirebaseIdToken(body.idToken); } catch { return json({ ok: false, error: { code: "UNAUTHORIZED", message: "Invalid or expired Firebase OTP token." } }, 401); }
+  const fields = "id,email,phone,firebaseUid,passwordHash,name,role,isSuspended,isDeleted,AgentProfile(status)";
+  const byUid = await client().from("User").select(fields).eq("firebaseUid", verified.uid).maybeSingle();
+  if (byUid.error) throw byUid.error;
+  const byPhone = byUid.data ? null : await client().from("User").select(fields).eq("phone", verified.phone).maybeSingle();
+  if (byPhone?.error) throw byPhone.error;
+  let user = (byUid.data ?? byPhone?.data ?? null) as (User & { AgentProfile?: { status: string } | null }) | null;
+  if (user && user.firebaseUid && user.firebaseUid !== verified.uid) return json({ ok: false, error: { code: "CONFLICT", message: "Phone number is already linked to a different Firebase identity." } }, 409);
+  if (user && (user.isDeleted || user.isSuspended)) return json({ ok: false, error: { code: "FORBIDDEN", message: "This account is inactive or suspended." } }, 403);
+  if (user && user.role === "AGENT" && user.AgentProfile?.status !== "APPROVED") return json({ ok: false, error: { code: "FORBIDDEN", message: "Professional account is not approved." } }, 403);
+  if (!user) {
+    if (body.role === "AGENT") return json({ ok: false, error: { code: "FORBIDDEN", message: "Professional accounts must be approved before OTP sign-in." } }, 403);
+    const created = await client().from("User").insert({ phone: verified.phone, firebaseUid: verified.uid, role: "CUSTOMER" }).select("id,email,phone,firebaseUid,passwordHash,name,role,isSuspended,isDeleted,AgentProfile(status)").single();
+    if (created.error) throw created.error;
+    user = created.data as (User & { AgentProfile?: { status: string } | null });
+  } else if (!user.firebaseUid) {
+    const linked = await client().from("User").update({ firebaseUid: verified.uid }).eq("id", user.id).is("firebaseUid", null).select("id,email,phone,firebaseUid,passwordHash,name,role,isSuspended,isDeleted,AgentProfile(status)").single();
+    if (linked.error || !linked.data) return json({ ok: false, error: { code: "CONFLICT", message: "Account linking could not be completed safely." } }, 409);
+    user = linked.data as (User & { AgentProfile?: { status: string } | null });
+  }
+  return json({ ok: true, data: publicUser(user, await sign(user)) });
 }
 export function routePath(url: string) {
   const segments = new URL(url).pathname.split("/").filter(Boolean);

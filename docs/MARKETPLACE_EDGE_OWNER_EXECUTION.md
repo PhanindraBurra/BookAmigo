@@ -115,6 +115,12 @@ Local handler and regression tests do not replace hosted PostgreSQL concurrency 
 
 - Supabase: apply only reviewed forward SQL, then run the Marketplace deployment script with the authenticated project token.
 - Firebase: confirm Phone Auth/FCM fingerprints, India SMS region, fictional test numbers and FCM server configuration.
+- Firebase Edge OTP: provision the non-secret project identifier as the Edge
+  Function secret `FIREBASE_PROJECT_ID` (value `bookamigo` for this project).
+  The function fetches Google's public Secure Token JWKS and never receives a
+  Firebase service-account key for OTP verification. Keep
+  `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `JWT_SECRET` in the hosted
+  runtime only; do not put them in mobile configuration.
 - Razorpay: provide Test Mode server credentials only; keep Live Mode disabled.
 - Google Maps: provide approved Android/iOS/browser key restrictions and API key.
 - iOS: provide a macOS runner, Apple signing identity, bundle identifier, APNs capability and Firebase iOS configuration.
