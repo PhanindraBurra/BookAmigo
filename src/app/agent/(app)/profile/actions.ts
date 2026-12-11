@@ -57,6 +57,17 @@ export async function addTimeOff(
   endAt: Date,
   reason?: string
 ): Promise<ActionResult> {
+  const session = await requireApprovedAgent();
+  const profile = await db.agentProfile.findUnique({ where: { id: agentId }, select: { userId: true } });
+  if (!profile || profile.userId !== session.sub) return { ok: false, error: 'Forbidden: cannot modify another professional schedule.' };
+  if (!(startAt instanceof Date) || !(endAt instanceof Date) || Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime()) || endAt <= startAt) {
+    return { ok: false, error: 'Time off must have a valid start before its end.' };
+  }
+  const overlap = await db.agentTimeOff.findFirst({
+    where: { agentId, startAt: { lt: endAt }, endAt: { gt: startAt } },
+    select: { id: true },
+  });
+  if (overlap) return { ok: false, error: 'This time-off period overlaps an existing period.' };
   await db.agentTimeOff.create({
     data: { agentId, startAt, endAt, reason },
   });
@@ -77,6 +88,14 @@ export async function setAvailability(
   endTime: string,
   isClosed: boolean
 ): Promise<ActionResult> {
+  const session = await requireApprovedAgent();
+  if (!Number.isInteger(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) return { ok: false, error: 'Choose a valid weekday.' };
+  const profile = await db.agentProfile.findUnique({ where: { id: agentId }, select: { userId: true } });
+  if (!profile || profile.userId !== session.sub) return { ok: false, error: 'Forbidden: cannot modify another professional schedule.' };
+  const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (!isClosed && (!timePattern.test(startTime) || !timePattern.test(endTime) || endTime <= startTime)) {
+    return { ok: false, error: 'Working hours must use valid 24-hour times with end after start.' };
+  }
   await db.agentWeeklyHour.upsert({
     where: { agentId_dayOfWeek: { agentId, dayOfWeek } },
     update: { startTime, endTime, isClosed },
