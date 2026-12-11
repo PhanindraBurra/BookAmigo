@@ -4,20 +4,34 @@ This package is prepared for the existing BookAmigo development project. No remo
 
 ## Ordered SQL Editor execution
 
-Apply only after reviewing the complete forward set in this order:
+Apply only after the read-only checks below and only for versions that are not already recorded as applied. Never rerun a confirmed version merely because the local SQL file changed.
 
-1. `supabase/migrations/20261210_auth_rate_limit_rpc.sql` (only if not already confirmed applied)
+1. `supabase/migrations/20261210_auth_rate_limit_rpc.sql`
 2. `supabase/migrations/20261210_marketplace_atomic_rpc.sql`
-3. `supabase/migrations/20261211_marketplace_booking_rpc.sql`
-4. `supabase/migrations/20261211_marketplace_booking_lifecycle_rpc.sql`
-5. `supabase/migrations/20261211_customer_engagement_rpc.sql`
+3. `supabase/migrations/20261210_otp_rate_limit_rpc.sql` (only after the approved OTP policy is enabled)
+4. `supabase/migrations/20261211_customer_engagement_rpc.sql`
+5. `supabase/migrations/20261211_marketplace_booking_rpc.sql`
+6. `supabase/migrations/20261211_marketplace_booking_lifecycle_rpc.sql`
+7. `supabase/migrations/20261212_agent_breaks.sql`
+8. `supabase/migrations/20261212_schedule_atomic_rpc.sql`
+9. `supabase/migrations/20261213_live_location.sql`
+10. `supabase/migrations/20261214_notification_preferences.sql`
+11. `supabase/migrations/20261215_support_tickets.sql`
+12. `supabase/migrations/20261216_security_concurrency.sql`
+13. `supabase/migrations/20261217_authoritative_mobile_contracts.sql`
+14. `supabase/migrations/20261218_booking_writer_guard.sql`
 
-Rollback files are intentionally outside migration discovery:
+Rollback files are intentionally outside forward migration discovery. The
+20261210-20261215 rollback files are under `supabase/rollback/`; the later
+correction rollbacks are under `supabase/migrations/rollback/`:
 
 - `supabase/rollback/20261210_marketplace_atomic_rpc.rollback.sql`
 - `supabase/rollback/20261211_marketplace_booking_rpc.rollback.sql`
 - `supabase/rollback/20261211_marketplace_booking_lifecycle_rpc.rollback.sql`
 - `supabase/rollback/20261211_customer_engagement_rpc.rollback.sql`
+- `supabase/migrations/rollback/20261216_security_concurrency.rollback.sql`
+- `supabase/migrations/rollback/20261217_authoritative_mobile_contracts.rollback.sql`
+- `supabase/migrations/rollback/20261218_booking_writer_guard.rollback.sql`
 
 Confirm applied migrations in Supabase before execution; do not re-run confirmed migrations blindly.
 
@@ -37,13 +51,29 @@ The marketplace deployment script requires an owner-authenticated `SUPABASE_ACCE
 
 ## Owner-authenticated execution
 
-Read-only migration status check in the Supabase SQL Editor:
+Run these read-only checks first in the BookAmigo development SQL Editor:
 
 ```sql
-select version from supabase_migrations.schema_migrations order by version;
+select version, count(*) as rows
+from supabase_migrations.schema_migrations
+group by version
+order by version;
+
+select p.oid::regprocedure as routine, pg_get_functiondef(p.oid) as definition
+from pg_proc p
+join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public' and p.proname like 'bookamigo_%'
+order by p.oid::regprocedure::text;
+
 ```
 
-After confirming the forward SQL is approved and applied, run from the repository root in authenticated PowerShell:
+Run `scripts/verify-migration-security.sql` for the complete read-only RLS,
+grant, and routine-privilege check. The version query must show no duplicate
+versions. Compare existing routine definitions before applying a corrective
+SQL file; the 20261218 writer guard is additive and is the required correction
+for booking/schedule writer coordination.
+
+After the owner has reviewed the missing versions and approved the forward SQL, run from the repository root in authenticated PowerShell:
 
 ```powershell
 $env:SUPABASE_ACCESS_TOKEN = '<owner-token-in-this-session-only>'
@@ -52,6 +82,30 @@ $env:SUPABASE_ACCESS_TOKEN = '<owner-token-in-this-session-only>'
 ```
 
 Hosted smoke tests must then verify `/functions/v1/marketplace/health`, customer categories/services/slots, customer booking history, participant chat, notifications, and professional earnings/availability using real JWTs. Do not paste tokens into committed files or command history shared with the project.
+
+## PostgreSQL concurrency acceptance
+
+Run `scripts/verify-booking-concurrency.sql` only in the development project,
+using disposable approved development accounts, an existing eligible service,
+an approved professional, and an unused future interval. Open two SQL Editor
+sessions and execute Session A and Session B concurrently. Record the returned
+booking IDs and SQLSTATE/business errors before cleanup. Do not use production
+accounts or real customer addresses.
+
+Cleanup is a separate, explicit transaction after evidence is captured:
+
+```sql
+begin;
+delete from public."BookingRequestIdempotency"
+where key in ('bookamigo-fixture-a-key','bookamigo-fixture-b-key');
+delete from public."Booking"
+where notes in ('bookamigo-fixture-a','bookamigo-fixture-b');
+commit;
+```
+
+If cleanup affects a non-fixture row, stop and restore from the transaction
+before committing. Do not run cleanup by customer, professional, or time range
+alone. The test is unexecuted until the owner records actual PostgreSQL output.
 
 ## Acceptance boundary
 
