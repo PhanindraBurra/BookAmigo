@@ -92,6 +92,16 @@ Deno.test("professional earnings and availability are role-protected", async () 
   assertEquals(availability.status, 401);
 });
 
+Deno.test("professional schedule and break mutations require authenticated role", async () => {
+  Deno.env.set("JWT_SECRET", "test-only-secret");
+  const schedule = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/agent/schedule"));
+  const createBreak = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/agent/schedule/breaks", { method: "POST", body: JSON.stringify({ dayOfWeek: 1, startTime: "12:00", endTime: "13:00" }) }));
+  const deleteBreak = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/agent/schedule/breaks/b1", { method: "DELETE" }));
+  assertEquals(schedule.status, 401);
+  assertEquals(createBreak.status, 401);
+  assertEquals(deleteBreak.status, 401);
+});
+
 Deno.test("review retrieval is authenticated before ownership lookup", async () => {
   Deno.env.set("JWT_SECRET", "test-only-secret");
   const response = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/bookings/b1/review"));
