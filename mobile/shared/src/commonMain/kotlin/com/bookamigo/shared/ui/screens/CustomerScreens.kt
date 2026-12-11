@@ -423,6 +423,18 @@ fun CustomerBookScreen(
         var slots by remember { mutableStateOf<List<String>>(emptyList()) }
         var slotsLoaded by remember { mutableStateOf(false) }
         var serverQuotation by remember { mutableStateOf<QuotationDto?>(null) }
+        var durationMins by remember { mutableStateOf(60) }
+        LaunchedEffect(selectedAgentId, selectedDate, durationMins) {
+            val agentId = selectedAgentId ?: return@LaunchedEffect
+            when (val res = apiClient.getAvailableSlots(agentId, service.id, selectedDate, durationMins)) {
+                is ApiResult.Success -> {
+                    slots = res.data.slots.map { it.startIso }
+                    serverQuotation = res.data.quotation
+                    slotsLoaded = true
+                }
+                is ApiResult.Error -> error = customerError(res.message)
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -441,7 +453,7 @@ fun CustomerBookScreen(
                             if (agentId == null) {
                                 error = "Select a professional to see available times."
                             } else {
-                                when (val res = apiClient.getAvailableSlots(agentId, service.id, isoDate)) {
+                                when (val res = apiClient.getAvailableSlots(agentId, service.id, isoDate, durationMins)) {
                                     is ApiResult.Success -> {
                                         slots = res.data.slots.map { it.startIso }
                                         serverQuotation = res.data.quotation
@@ -457,11 +469,11 @@ fun CustomerBookScreen(
             }
         }
         if (slots.isNotEmpty()) {
-            Text("Available times", fontWeight = FontWeight.SemiBold)
+            Text("Choose a time", fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 slots.take(6).forEach { slot ->
                     BookAmigoSecondaryButton(
-                        text = if (selectedSlotIso.endsWith(slot)) "✓ $slot" else slot,
+                        text = if (selectedSlotIso == slot) "✓ ${slot.substringAfter("T").take(5)}" else slot.substringAfter("T").take(5),
                         onClick = { selectedSlotIso = if (slot.contains("T")) slot else "${selectedDate}T$slot:00.000Z" },
                     )
                 }
@@ -469,7 +481,6 @@ fun CustomerBookScreen(
         } else if (slotsLoaded) {
             BookAmigoEmptyState("No slots available", "This professional is fully booked for the selected date.")
         }
-        var durationMins by remember { mutableStateOf(60) }
         Text("Choose duration", fontWeight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(60, 120, 180).forEach { minutes ->
@@ -515,11 +526,14 @@ fun CustomerBookScreen(
             fontWeight = FontWeight.SemiBold,
         )
         serverQuotation?.let { quotation ->
-            Text(
-                "Server quotation: ₹${quotation.totalAmount / 100} · confirmed for the selected slot",
-                style = MaterialTheme.typography.bodySmall,
-                color = BookAmigoColors.NightNavySecondary,
-            )
+            BookAmigoCard {
+                BookAmigoSectionHeader("Booking summary", "Final amount is calculated by BookAmigo")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${service.name} · ${durationMins / 60} hr")
+                    Text("₹${quotation.totalAmount / 100}", fontWeight = FontWeight.Bold)
+                }
+                Text("Server quotation confirmed for the selected slot.", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+            }
         }
         BookAmigoPrimaryButton(
             text = "Confirm Booking",

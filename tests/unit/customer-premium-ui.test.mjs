@@ -32,7 +32,8 @@ test('customer marketplace screens expose premium states and real retry actions'
   assert.match(screens, /getProviders\(\)/);
   assert.match(client, /getMarketplace\("\/providers"\)/);
   assert.match(client, /getMarketplace\("\/slots\?agentId=/);
-  assert.match(screens, /Server quotation:/);
+  assert.match(screens, /Booking summary/);
+  assert.match(screens, /Server quotation confirmed/);
   assert.match(components, /fun BookAmigoSectionHeader/);
   assert.match(components, /fun BookAmigoServiceCard/);
   assert.match(components, /View service details/);

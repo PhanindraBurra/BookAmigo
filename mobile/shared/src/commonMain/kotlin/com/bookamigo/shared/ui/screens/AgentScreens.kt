@@ -470,6 +470,9 @@ fun AgentJobsScreen(
     }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            BookAmigoSectionHeader("Your jobs", "Requests and active work in one focused view", actionLabel = "Refresh", onAction = { refresh() })
+        }
         if (loading) {
             item { BookAmigoSkeletonCard() }
         } else if (error != null) {
@@ -487,7 +490,11 @@ fun AgentJobsScreen(
                         Text("Job #${j.id.takeLast(6)}", fontWeight = FontWeight.SemiBold)
                         BookAmigoStatusBadge(label = j.status, isPositive = j.status == "COMPLETED")
                     }
-                    Text("Amount: ₹${j.totalAmount / 100}")
+                    Text("Booking #${j.id.takeLast(6)}", style = MaterialTheme.typography.labelMedium)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("₹${j.totalAmount / 100}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(j.scheduledAt, style = MaterialTheme.typography.bodySmall)
+                    }
                     when (j.status) {
                         "AWAITING_AGENT" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BookAmigoPrimaryButton(
