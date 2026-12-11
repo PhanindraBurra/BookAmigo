@@ -1,6 +1,7 @@
 package com.bookamigo.shared.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -203,6 +204,53 @@ fun BookAmigoStatusBadge(
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
         )
+    }
+}
+
+@Composable
+fun BookAmigoSectionHeader(
+    title: String,
+    subtitle: String? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall)
+        }
+        if (!actionLabel.isNullOrBlank() && onAction != null) {
+            TextButton(onClick = onAction) { Text(actionLabel, color = BookAmigoColors.NightNavySecondary) }
+        }
+    }
+}
+
+@Composable
+fun BookAmigoServiceCard(
+    name: String,
+    priceLabel: String,
+    supportingText: String,
+    onClick: () -> Unit,
+) {
+    BookAmigoCard(modifier = Modifier.clickable(onClick = onClick)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(BookAmigoColors.NightNavyPrimary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(name.take(1).uppercase(), color = BookAmigoColors.GoldenYellowHighlight, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(supportingText, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(priceLabel, color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.Bold)
+        }
+        Text("View service details  ›", style = MaterialTheme.typography.labelLarge, color = BookAmigoColors.NightNavySecondary)
     }
 }
 
