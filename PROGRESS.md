@@ -12,6 +12,11 @@
 - **Mobile Source (Android + iOS)**: **SOURCE IMPLEMENTED / RUNTIME UNVERIFIED** (pending owner-local Android APK build & physical-device verification; iOS native compilation deferred to GitHub macOS Runner).
 - **WP15-Q**: **IN PROGRESS** (source fixes committed; runtime & Stitch visual acceptance pending).
 
+## Independent source-review correction batch (d58e0d4 follow-up)
+- **P0 booking/session security**: SOURCE IMPLEMENTED / LOCAL TYPE + REGRESSION VERIFIED. Added deleted-account tombstones and current DB-backed Edge authorization, serializable Next.js booking idempotency, and atomic stale-location writes. Hosted migration, PostgreSQL concurrent-session execution and Android/iOS runtime remain pending owner-controlled verification.
+- **P1 financial/privacy corrections**: SOURCE IMPLEMENTED / LOCAL VERIFIED. Wallet and earnings totals now aggregate authoritative records; raw bank credentials fail closed until an approved encrypted provider-reference integration; live-location eligibility remains enforced by active-booking checks.
+- Migration package: 20261216_security_concurrency.sql with separate rollback and scripts/verify-booking-concurrency.sql; not applied remotely.
+
 ## Completed Source Packages
 - **Marketplace Edge Package C (local verified)**: Booking detail/status history, cancellation, rescheduling, professional lifecycle transitions, customer wallet read model, notification unread read model, protected route dispatch, and ordered owner-review SQL/rollback package. Deno marketplace handlers: `7/7`; Node 24 regression suite: `39/39`. Remote migration/deployment and hosted acceptance remain pending owner execution.
 - **Firebase OTP & FCM**: Backend JWKS ID-token verification (`/api/v1/auth/otp`), atomic PostgreSQL `OtpRateLimit`, FCM HTTP v1 (`/api/v1/device-tokens`), Android `MainActivity.kt` & iOS `BookAmigoApp.swift` bridges, `PhoneOtpScreen.kt` (`+91` 10-digit input, `BILLING_NOT_ENABLED` friendly fallback).

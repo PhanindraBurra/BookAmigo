@@ -12,6 +12,7 @@ export async function GET(req: NextRequest) {
     take: 50,
   });
 
-  const balancePaise = transactions.reduce((sum, t) => sum + t.amount, 0);
+  const aggregate = await db.walletTransaction.aggregate({ where: { userId: auth.session.userId }, _sum: { amount: true } });
+  const balancePaise = aggregate._sum.amount ?? 0;
   return apiOk({ balancePaise, transactions });
 }

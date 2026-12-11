@@ -21,9 +21,12 @@ export async function PUT(req: NextRequest) {
   if (!auth.ok) return auth.response;
   const body = await parseJsonBody(req, schema);
   if (!body.ok) return body.response;
-  const normalized = body.data.type === 'UPI'
-    ? `UPI:${body.data.upiId}`
-    : `BANK:${body.data.accountNumber.slice(-4)}:${body.data.ifsc}`;
+  if (body.data.type === 'BANK') {
+    // Never persist raw bank credentials or pretend that last-four storage is
+    // a payout integration. A provider reference/encrypted vault is required.
+    return apiError('PAYOUT_PROVIDER_UNAVAILABLE', 'Bank payout setup is unavailable until the approved payout provider is configured.', 503);
+  }
+  const normalized = `UPI:${body.data.upiId}`;
   const agent = await db.agentProfile.update({ where: { userId: auth.session.userId }, data: { payoutAccount: normalized }, select: { payoutAccount: true } });
   return apiOk({ payoutMethod: maskPayoutAccount(agent.payoutAccount) });
 }

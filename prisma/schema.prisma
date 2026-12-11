@@ -57,6 +57,7 @@ model User {
   name         String?
   role         UserRole  @default(CUSTOMER)
   isSuspended  Boolean   @default(false)
+  isDeleted    Boolean   @default(false)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -267,6 +268,7 @@ model Booking {
   couponId      String?
   coupon        Coupon?       @relation(fields: [couponId], references: [id])
   notes         String?
+  idempotencyKey String?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
@@ -280,6 +282,7 @@ model Booking {
 
   @@index([customerId, status])
   @@index([agentId, scheduledAt])
+  @@unique([customerId, idempotencyKey])
 }
 
 model LiveLocation {

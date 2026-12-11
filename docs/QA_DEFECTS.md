@@ -9,3 +9,9 @@
 | AUTH-005 | Mobile OTP verification | Verify button compressed/wrapped; Resend and Change Number crowded in one row; SMS not received during physical-device attempt | OTP stage placed three variable-width controls in one horizontal `Row`; no six-cell logical input or stable full-width action hierarchy | `tests/unit/firebaseOtpFcm.test.mjs`, debug-only fixture isolation assertion, OTP state/layout assertions | `qa/runtime-otp-fixed/otp-entry.png`, `qa/runtime-otp-fixed/otp-verification-fixture-full.png`; error/loading/disabled paths remain assertion-covered | RUNTIME FIXTURE VERIFIED / LIVE SMS PENDING | 38421c2 |
 
 Defects reopen if they reappear in a runtime capture or interaction test.
+# Source-review correction tracking
+
+- SEC-016 / P0: Current-account authorization and deleted/suspended session rejection — source corrected; local TypeScript and regression gate verified; hosted/physical runtime pending.
+- SEC-017 / P0: Duplicate booking and stale location writes — idempotent serializable booking path and conditional PostgreSQL location upsert added; live concurrent PostgreSQL execution pending owner-controlled SQL test.
+- SEC-018 / P1: Raw bank payout details could be reduced to last-four text — bank setup now fails closed until an approved encrypted/provider-reference integration is configured; UPI remains supported.
+

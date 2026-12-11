@@ -13,6 +13,10 @@ export async function GET(req: NextRequest) {
     take: 50,
   });
 
+  const aggregate = await db.payout.aggregate({ where: { agentId: auth.session.userId }, _sum: { amount: true }, _count: { _all: true } });
   const totals = payoutTotals(payouts);
+  totals.totalPaise = aggregate._sum.amount ?? totals.totalPaise;
+  totals.paidPaise = (await db.payout.aggregate({ where: { agentId: auth.session.userId, status: 'PAID' }, _sum: { amount: true } }))._sum.amount ?? totals.paidPaise;
+  totals.pendingPaise = (await db.payout.aggregate({ where: { agentId: auth.session.userId, status: { in: ['PENDING', 'PROCESSING'] } }, _sum: { amount: true } }))._sum.amount ?? totals.pendingPaise;
   return apiOk({ totals, payouts });
 }

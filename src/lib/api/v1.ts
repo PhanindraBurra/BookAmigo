@@ -95,11 +95,12 @@ export async function requireApiAuth(
       id: true,
       role: true,
       isSuspended: true,
+      isDeleted: true,
       agentProfile: { select: { status: true } },
     },
   });
 
-  if (!user || user.isSuspended) {
+  if (!user || user.isSuspended || user.isDeleted) {
     return { ok: false, response: apiError('FORBIDDEN', 'Account is inactive or suspended.', 403) };
   }
 

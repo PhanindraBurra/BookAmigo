@@ -10,6 +10,7 @@ const createBookingSchema = z.object({
   scheduledAt: z.string().datetime(),
   durationMins: z.number().int().min(30).max(480).default(60),
   notes: z.string().max(500).optional(),
+  idempotencyKey: z.string().trim().min(16).max(128).optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -57,8 +58,15 @@ export async function POST(req: NextRequest) {
   }
 
   const totalAmount = Math.round((service.basePrice * body.data.durationMins) / 60);
-  const booking = await db.booking.create({
-    data: {
+  const idempotencyKey = body.data.idempotencyKey ?? req.headers.get('idempotency-key') ?? null;
+  try {
+    const booking = await db.$transaction(async (tx) => {
+      if (idempotencyKey) {
+        const existing = await tx.booking.findUnique({ where: { customerId_idempotencyKey: { customerId: auth.session.userId, idempotencyKey } } });
+        if (existing) return existing;
+      }
+      return tx.booking.create({
+        data: {
       customerId: auth.session.userId,
       agentId: body.data.agentId ?? null,
       serviceId: service.id,
@@ -69,8 +77,14 @@ export async function POST(req: NextRequest) {
       totalAmount,
       notes: body.data.notes ?? null,
       status: 'PENDING_PAYMENT',
-    },
-  });
+          idempotencyKey,
+        },
+      });
+    }, { isolationLevel: 'Serializable' });
 
-  return apiOk({ booking }, 201);
+    return apiOk({ booking }, 201);
+  } catch (error) {
+    if (String(error).includes('Unique constraint')) return apiError('CONFLICT', 'This booking request was already submitted.', 409);
+    throw error;
+  }
 }

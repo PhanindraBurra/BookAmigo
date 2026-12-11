@@ -19,10 +19,11 @@ export async function DELETE(req: NextRequest) {
   await db.$transaction(async (tx) => {
     await tx.user.update({
       where: { id: auth.session.userId },
-      data: { email: null, phone: null, firebaseUid: null, passwordHash: null, name: 'Deleted account' },
+      data: { email: null, phone: null, firebaseUid: null, passwordHash: null, name: 'Deleted account', isDeleted: true },
     });
     await tx.customerProfile.updateMany({ where: { userId: auth.session.userId }, data: { name: null, phone: null } });
     await tx.agentProfile.updateMany({ where: { userId: auth.session.userId }, data: { name: 'Deleted account', bio: null } });
+    await tx.deviceToken.deleteMany({ where: { userId: auth.session.userId } });
   });
   return apiOk({ deleted: true });
 }
