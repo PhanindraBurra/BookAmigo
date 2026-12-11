@@ -97,3 +97,11 @@ Deno.test("review retrieval is authenticated before ownership lookup", async () 
   const response = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/bookings/b1/review"));
   assertEquals(response.status, 401);
 });
+
+Deno.test("review submission and favourites are protected before mutation", async () => {
+  Deno.env.set("JWT_SECRET", "test-only-secret");
+  const review = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/bookings/b1/review", { method: "POST", body: JSON.stringify({ rating: 5 }) }));
+  const favorites = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/favorites"));
+  assertEquals(review.status, 401);
+  assertEquals(favorites.status, 401);
+});

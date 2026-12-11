@@ -10,12 +10,14 @@ Apply only after reviewing the complete forward set in this order:
 2. `supabase/migrations/20261210_marketplace_atomic_rpc.sql`
 3. `supabase/migrations/20261211_marketplace_booking_rpc.sql`
 4. `supabase/migrations/20261211_marketplace_booking_lifecycle_rpc.sql`
+5. `supabase/migrations/20261211_customer_engagement_rpc.sql`
 
 Rollback files are intentionally outside migration discovery:
 
 - `supabase/rollback/20261210_marketplace_atomic_rpc.rollback.sql`
 - `supabase/rollback/20261211_marketplace_booking_rpc.rollback.sql`
 - `supabase/rollback/20261211_marketplace_booking_lifecycle_rpc.rollback.sql`
+- `supabase/rollback/20261211_customer_engagement_rpc.rollback.sql`
 
 Confirm applied migrations in Supabase before execution; do not re-run confirmed migrations blindly.
 

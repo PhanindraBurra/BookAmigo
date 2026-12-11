@@ -99,7 +99,16 @@ class BookAmigoApiClient(
         post("/api/v1/customer/bookings/$bookingId/reschedule", mapOf("scheduledAt" to scheduledAt))
 
     suspend fun submitReview(bookingId: String, rating: Int, comment: String): ApiResult<Map<String, Boolean>> =
-        post("/api/v1/customer/bookings/$bookingId/review", mapOf("rating" to rating.toString(), "comment" to comment))
+        postMarketplace("/customer/bookings/$bookingId/review", mapOf("rating" to rating, "comment" to comment))
+
+    suspend fun getFavorites(): ApiResult<Map<String, List<Map<String, String>>>> =
+        getMarketplace("/customer/favorites")
+
+    suspend fun addFavorite(agentId: String): ApiResult<Map<String, Boolean>> =
+        postMarketplace("/customer/favorites/$agentId", emptyMap<String, String>())
+
+    suspend fun removeFavorite(agentId: String): ApiResult<Map<String, Boolean>> =
+        deleteMarketplace("/customer/favorites/$agentId")
 
     suspend fun validateCoupon(code: String, amountPaise: Int): ApiResult<Map<String, String>> =
         postMarketplace("/customer/coupons/validate", mapOf("code" to code, "amountPaise" to amountPaise.toString()))
@@ -247,6 +256,18 @@ class BookAmigoApiClient(
         body: Req,
     ): ApiResult<Res> {
         return postTo(config.marketplaceBaseUrl ?: config.apiBaseUrl, path, body)
+    }
+
+    private suspend inline fun <reified Res> deleteMarketplace(path: String): ApiResult<Res> {
+        return try {
+            val token = tokenStorage.getToken()
+            val response = client.delete("${config.marketplaceBaseUrl ?: config.apiBaseUrl}$path") {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+            }
+            val envelope = response.body<ApiEnvelope<Res>>()
+            if (envelope.ok && envelope.data != null) ApiResult.Success(envelope.data)
+            else ApiResult.Error(envelope.error?.code ?: "HTTP_${response.status.value}", envelope.error?.message ?: "Request failed.")
+        } catch (e: Exception) { ApiResult.Error("NETWORK_ERROR", e.message ?: "Network error.") }
     }
 
     private suspend inline fun <reified Req, reified Res> postTo(
