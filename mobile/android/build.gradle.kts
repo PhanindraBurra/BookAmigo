@@ -24,11 +24,11 @@ android {
             manifestPlaceholders["mapsApiKey"] = (project.findProperty("BOOKAMIGO_MAPS_API_KEY") as? String) ?: System.getenv("BOOKAMIGO_MAPS_API_KEY") ?: ""
             val debugUrl = (project.findProperty("BOOKAMIGO_API_BASE_URL") as? String)
                 ?: System.getenv("BOOKAMIGO_API_BASE_URL")
-                ?: "http://10.0.2.2:3000"
+                ?: "https://bndavxvdlrmfumiywbcs.supabase.co/functions/v1/auth"
             buildConfigField("String", "API_BASE_URL", "\"$debugUrl\"")
             val marketplaceUrl = (project.findProperty("BOOKAMIGO_MARKETPLACE_BASE_URL") as? String)
                 ?: System.getenv("BOOKAMIGO_MARKETPLACE_BASE_URL")
-                ?: ""
+                ?: "https://bndavxvdlrmfumiywbcs.supabase.co/functions/v1/marketplace"
             buildConfigField("String", "MARKETPLACE_BASE_URL", "\"$marketplaceUrl\"")
         }
         release {
@@ -36,12 +36,12 @@ android {
             manifestPlaceholders["mapsApiKey"] = (project.findProperty("BOOKAMIGO_MAPS_API_KEY") as? String) ?: System.getenv("BOOKAMIGO_MAPS_API_KEY") ?: ""
             val releaseUrl = (project.findProperty("BOOKAMIGO_API_BASE_URL") as? String)
                 ?: System.getenv("BOOKAMIGO_API_BASE_URL")
-                ?: "https://api.bookamigo.in"
+                ?: "https://bndavxvdlrmfumiywbcs.supabase.co/functions/v1/auth"
             require(releaseUrl.startsWith("https://")) { "Release API_BASE_URL must use https://" }
             buildConfigField("String", "API_BASE_URL", "\"$releaseUrl\"")
             val marketplaceUrl = (project.findProperty("BOOKAMIGO_MARKETPLACE_BASE_URL") as? String)
                 ?: System.getenv("BOOKAMIGO_MARKETPLACE_BASE_URL")
-                ?: ""
+                ?: "https://bndavxvdlrmfumiywbcs.supabase.co/functions/v1/marketplace"
             if (marketplaceUrl.isNotBlank()) require(marketplaceUrl.startsWith("https://")) { "Release MARKETPLACE_BASE_URL must use https://" }
             buildConfigField("String", "MARKETPLACE_BASE_URL", "\"$marketplaceUrl\"")
         }

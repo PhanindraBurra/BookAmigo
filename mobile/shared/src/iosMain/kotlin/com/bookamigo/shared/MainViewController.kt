@@ -8,9 +8,10 @@ import com.bookamigo.shared.ui.BookAmigoApp
 fun MainViewController() = ComposeUIViewController {
     val info = NSBundle.mainBundle.infoDictionary
     val apiBaseUrl = info?.get("BOOKAMIGO_API_BASE_URL") as? String
-        ?: "https://api.bookamigo.in"
+        ?: "https://bndavxvdlrmfumiywbcs.supabase.co/functions/v1/auth"
     val marketplaceBaseUrl = (info?.get("BOOKAMIGO_MARKETPLACE_BASE_URL") as? String)
         ?.takeIf { it.startsWith("https://") }
+        ?: "https://bndavxvdlrmfumiywbcs.supabase.co/functions/v1/marketplace"
     BookAmigoApp(
         platform = platformName(),
         apiBaseUrl = apiBaseUrl,

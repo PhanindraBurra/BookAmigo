@@ -41,7 +41,7 @@ class BookAmigoApiClient(
     }
 
     suspend fun login(email: String, password: String): ApiResult<AuthResponse> =
-        post("/api/v1/auth/login", LoginRequest(email, password))
+        postAuth("/login", LoginRequest(email, password))
 
     suspend fun register(
         email: String,
@@ -348,6 +348,11 @@ class BookAmigoApiClient(
         return postTo(config.apiBaseUrl, path, body)
     }
 
+    private suspend inline fun <reified Req, reified Res> postAuth(
+        path: String,
+        body: Req,
+    ): ApiResult<Res> = postTo(config.apiBaseUrl, path, body)
+
     private suspend inline fun <reified Res> delete(path: String): ApiResult<Res> {
         return try {
             val token = tokenStorage.getToken()
@@ -402,14 +407,18 @@ class BookAmigoApiClient(
                     envelope.error?.message ?: "Request failed.",
                 )
             }
+        } catch (e: kotlinx.serialization.SerializationException) {
+            ApiResult.Error("RESPONSE_PARSE_ERROR", e.message ?: "The server returned an unexpected response.")
+        } catch (e: io.ktor.client.plugins.ResponseException) {
+            ApiResult.Error("HTTP_${e.response.status.value}", "BookAmigo returned HTTP ${e.response.status.value}.")
         } catch (e: Exception) {
             ApiResult.Error("NETWORK_ERROR", e.message ?: "Network error.")
         }
     }
 
     suspend fun verifyOtp(idToken: String, role: String = "CUSTOMER"): ApiResult<AuthResponse> {
-        val result = post<Map<String, String>, AuthResponse>(
-            "/api/v1/auth/otp",
+        val result = postAuth<Map<String, String>, AuthResponse>(
+            "/otp",
             mapOf("idToken" to idToken, "role" to role),
         )
         if (result is ApiResult.Success) {

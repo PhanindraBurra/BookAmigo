@@ -43,7 +43,7 @@ sealed class Screen {
 @Composable
 fun BookAmigoApp(
     platform: String,
-    apiBaseUrl: String = "http://10.0.2.2:3000",
+    apiBaseUrl: String = "https://bndavxvdlrmfumiywbcs.supabase.co/functions/v1/auth",
     marketplaceBaseUrl: String? = null,
 ) {
     BookAmigoTheme {
