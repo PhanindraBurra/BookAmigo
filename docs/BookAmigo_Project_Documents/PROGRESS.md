@@ -16,7 +16,19 @@
 | iOS | Source parity/readiness | See `docs/IOS_SIMULATOR_RELEASE_CHECKLIST.md`; macOS/Xcode runner required. |
 | Hosted integration | Owner-controlled | Sanitized package at `C:\Users\venuc\Desktop\BookAmigo-Marketplace-Owner-Review.zip`; migrations/deployment not executed. |
 
-Next P0 work: atomic schedule RPC and hosted-safe schedule persistence; then shared professional earnings/payout detail workflows and customer tracking/payment recovery. Do not reopen completed auth, favourites, review, pricing or build-path work without a regression.
+Next P0 work: hosted migration review, native map SDK acceptance, notification producer integration, and owner runtime verification. Do not reopen completed auth, favourites, review, pricing, scheduling, payout or location contracts without a regression.
+
+## 2026-12-11 delivery delta
+
+| Requirement | Status | Evidence / blocker |
+|---|---|---|
+| Live location persistence and secured publish/read | Source implemented | Checkpoints `a84139c`, `b019840`; migration `20261213_live_location.sql`; hosted migration pending. |
+| Android/iOS location provider wiring | Source implemented | Fused provider, CLLocationManager, permission declarations; manual platform compilation pending. |
+| Account retention-safe deletion | Source implemented | Checkpoint `1794f6a`; active bookings block deletion; no destructive development test run. |
+| Notification preferences | Source implemented | Checkpoint `48dc57b`; migration `20261214_notification_preferences.sql`; dispatch policy checkpoint `cfa0548`; producer adoption remains integration work. |
+| Support tickets and Admin resolution | Source implemented | Checkpoints `ed6e524`, `35b2b19`; migrations through `20261215`; hosted/admin runtime pending. |
+| Payout method management | Source implemented | Masked UPI/bank contracts and shared screen; real financial transfer testing deferred. |
+| Map rendering/navigation | External configuration pending | Authorized coordinates exist; Google Maps SDK keys and native runtime acceptance required. |
 
 > Baseline v0.1 | 2026-12-02 | Planning draft; implementation and verification pending. Owner approvals are recorded in DECISION_LOG.md.
 
