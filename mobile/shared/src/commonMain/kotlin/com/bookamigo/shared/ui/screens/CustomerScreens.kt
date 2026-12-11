@@ -380,7 +380,10 @@ fun CustomerBookScreen(
 }
 
 @Composable
-fun CustomerBookingsScreen(apiClient: BookAmigoApiClient) {
+fun CustomerBookingsScreen(
+    apiClient: BookAmigoApiClient,
+    onTrackBooking: (String) -> Unit = {},
+) {
     val scope = rememberCoroutineScope()
     var bookings by remember { mutableStateOf<List<BookingSummaryDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -614,6 +617,12 @@ fun CustomerBookingsScreen(apiClient: BookAmigoApiClient) {
                                 )
                             }
                         }
+                    }
+                    if (b.status in listOf("ASSIGNED", "IN_PROGRESS")) {
+                        BookAmigoPrimaryButton(
+                            text = "Track professional",
+                            onClick = { onTrackBooking(b.id) },
+                        )
                     }
                 }
             }
