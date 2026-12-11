@@ -7,6 +7,11 @@ export interface WeeklyHourEntry {
   isClosed: boolean;
 }
 
+export interface ScheduleBreak {
+  startTime: string;
+  endTime: string;
+}
+
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 export function parseTimeToMinutes(hhmm: string): number {
@@ -30,6 +35,26 @@ export function validateWeeklyHourEntry(entry: WeeklyHourEntry): WeeklyHourEntry
     throw new Error('endTime must be after startTime.');
   }
   return entry;
+}
+
+export function validateScheduleBreaks(entry: WeeklyHourEntry, breaks: ScheduleBreak[]): ScheduleBreak[] {
+  if (entry.isClosed && breaks.length > 0) throw new Error('A closed day cannot contain breaks.');
+  if (entry.isClosed) return [];
+  const workStart = parseTimeToMinutes(entry.startTime);
+  const workEnd = parseTimeToMinutes(entry.endTime);
+  const normalized = breaks.map((item) => {
+    const start = parseTimeToMinutes(item.startTime);
+    const end = parseTimeToMinutes(item.endTime);
+    if (end <= start) throw new Error('Break endTime must be after startTime.');
+    if (start < workStart || end > workEnd) throw new Error('Breaks must be contained within working hours.');
+    return { ...item };
+  }).sort((a, b) => parseTimeToMinutes(a.startTime) - parseTimeToMinutes(b.startTime));
+  for (let index = 1; index < normalized.length; index += 1) {
+    if (parseTimeToMinutes(normalized[index - 1].endTime) > parseTimeToMinutes(normalized[index].startTime)) {
+      throw new Error('Breaks cannot overlap.');
+    }
+  }
+  return normalized;
 }
 
 export function daysFromRows(rows: WeeklyHourEntry[]): number[] {

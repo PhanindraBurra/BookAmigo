@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 test('WP7: weeklyHours, agentSchedule, and slot generation', async () => {
-  const { validateWeeklyHourEntry } = await import('../../src/lib/weeklyHours.ts');
+  const { validateWeeklyHourEntry, validateScheduleBreaks } = await import('../../src/lib/weeklyHours.ts');
   const { intervalsOverlap } = await import('../../src/lib/agentSchedule.ts');
   const { generateAvailableSlots } = await import('../../src/lib/slots.ts');
 
@@ -12,6 +12,14 @@ test('WP7: weeklyHours, agentSchedule, and slot generation', async () => {
   assert.throws(() =>
     validateWeeklyHourEntry({ dayOfWeek: 1, startTime: '18:00', endTime: '09:00', isClosed: false })
   );
+  assert.deepEqual(validateScheduleBreaks(
+    { dayOfWeek: 1, startTime: '09:00', endTime: '18:00', isClosed: false },
+    [{ startTime: '12:00', endTime: '13:00' }, { startTime: '15:00', endTime: '15:30' }],
+  ), [{ startTime: '12:00', endTime: '13:00' }, { startTime: '15:00', endTime: '15:30' }]);
+  assert.throws(() => validateScheduleBreaks(
+    { dayOfWeek: 1, startTime: '09:00', endTime: '18:00', isClosed: false },
+    [{ startTime: '12:00', endTime: '13:00' }, { startTime: '12:30', endTime: '14:00' }],
+  ), /overlap/);
 
   const a = { start: new Date('2026-12-03T10:00:00+05:30'), end: new Date('2026-12-03T11:00:00+05:30') };
   const b = { start: new Date('2026-12-03T10:30:00+05:30'), end: new Date('2026-12-03T11:30:00+05:30') };
