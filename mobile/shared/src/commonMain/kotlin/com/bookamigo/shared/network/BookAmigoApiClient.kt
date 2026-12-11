@@ -224,9 +224,9 @@ class BookAmigoApiClient(
         serviceId: String,
         date: String,
         excludeBookingId: String? = null,
-    ): ApiResult<Map<String, String>> {
+    ): ApiResult<AvailabilityResponse> {
         val excludeParam = if (excludeBookingId != null) "&excludeBookingId=$excludeBookingId" else ""
-        return get("/api/v1/customer/slots?agentId=$agentId&serviceId=$serviceId&date=$date$excludeParam")
+        return getMarketplace("/slots?agentId=$agentId&serviceId=$serviceId&date=$date$excludeParam")
     }
 
     suspend fun getAgentJobs(): ApiResult<JobsResponse> =

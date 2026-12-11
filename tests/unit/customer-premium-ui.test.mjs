@@ -7,6 +7,7 @@ test('customer marketplace screens expose premium states and real retry actions'
   const support = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/ui/screens/SupportScreens.kt', 'utf8');
   const app = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/ui/BookAmigoApp.kt', 'utf8');
   const components = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/ui/components/BookAmigoComponents.kt', 'utf8');
+  const client = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/network/BookAmigoApiClient.kt', 'utf8');
   assert.match(screens, /Good day, \$\{userName \?: "there"\}/);
   assert.match(screens, /Search services or categories/);
   assert.match(screens, /onOpenNotifications/);
@@ -21,6 +22,9 @@ test('customer marketplace screens expose premium states and real retry actions'
   assert.match(screens, /Choose a professional/);
   assert.match(screens, /Availability and pricing are confirmed by the server/);
   assert.match(screens, /getProviders\(\)/);
+  assert.match(client, /getMarketplace\("\/providers"\)/);
+  assert.match(client, /getMarketplace\("\/slots\?agentId=/);
+  assert.match(screens, /Server quotation:/);
   assert.match(components, /fun BookAmigoSectionHeader/);
   assert.match(components, /fun BookAmigoServiceCard/);
   assert.match(components, /View service details/);

@@ -88,6 +88,27 @@ data class ServicesResponse(
 )
 
 @Serializable
+data class AvailableSlotDto(
+    val startIso: String,
+    val endIso: String,
+)
+
+@Serializable
+data class QuotationDto(
+    val hourlyRate: Int = 0,
+    val totalAmount: Int = 0,
+)
+
+@Serializable
+data class AvailabilityResponse(
+    val date: String = "",
+    val timezone: String = "Asia/Kolkata",
+    val durationMins: Int = 60,
+    val slots: List<AvailableSlotDto> = emptyList(),
+    val quotation: QuotationDto? = null,
+)
+
+@Serializable
 data class FavoriteAgentDto(val id: String, val name: String? = null, val bio: String? = null, val experienceYears: Int? = null, val verificationStatus: String? = null)
 
 @Serializable

@@ -338,6 +338,7 @@ fun CustomerBookScreen(
         var selectedSlotIso by remember { mutableStateOf("${selectedDate}T04:30:00.000Z") }
         var slots by remember { mutableStateOf<List<String>>(emptyList()) }
         var slotsLoaded by remember { mutableStateOf(false) }
+        var serverQuotation by remember { mutableStateOf<QuotationDto?>(null) }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -351,13 +352,15 @@ fun CustomerBookScreen(
                         scope.launch {
                             slots = emptyList()
                             slotsLoaded = false
+                            serverQuotation = null
                             val agentId = selectedAgentId
                             if (agentId == null) {
                                 error = "Select a professional to see available times."
                             } else {
                                 when (val res = apiClient.getAvailableSlots(agentId, service.id, isoDate)) {
                                     is ApiResult.Success -> {
-                                        slots = res.data["slots"].orEmpty().split(',', '|').map { it.trim() }.filter { it.isNotEmpty() }
+                                        slots = res.data.slots.map { it.startIso }
+                                        serverQuotation = res.data.quotation
                                         slotsLoaded = true
                                         if (slots.isEmpty()) error = "No times are available on $label. Choose another date."
                                     }
@@ -427,6 +430,13 @@ fun CustomerBookScreen(
             "Estimated Total: ₹${(service.basePrice * durationMins / 60) / 100}${if (couponStatus == "Coupon applied") " (Coupon applied)" else ""}",
             fontWeight = FontWeight.SemiBold,
         )
+        serverQuotation?.let { quotation ->
+            Text(
+                "Server quotation: ₹${quotation.totalAmount / 100} · confirmed for the selected slot",
+                style = MaterialTheme.typography.bodySmall,
+                color = BookAmigoColors.NightNavySecondary,
+            )
+        }
         BookAmigoPrimaryButton(
             text = "Confirm Booking",
             loading = loading,
