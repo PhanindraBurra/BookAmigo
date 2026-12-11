@@ -60,6 +60,15 @@ test('WP9: FCM device token ownership and native Firebase Auth boundary', async 
   await assert.rejects(() => verifyFirebasePhoneToken(), /native Firebase ID token/);
 });
 
+test('WP9: notification preferences suppress optional categories but never security', async () => {
+  const { isNotificationAllowed } = await import('../../src/lib/notificationPolicy.ts');
+  assert.equal(isNotificationAllowed('BOOKING', { bookingUpdates: false }), false);
+  assert.equal(isNotificationAllowed('CHAT', { chatMessages: false }), false);
+  assert.equal(isNotificationAllowed('MARKETING', { marketing: false }), false);
+  assert.equal(isNotificationAllowed('SECURITY', { bookingUpdates: false, chatMessages: false, marketing: false }), true);
+  assert.equal(isNotificationAllowed('BOOKING', null), true);
+});
+
 test('WP9: mobile realtime transport requires authorized server config and uses Supabase WebSocket join', () => {
   const route = fs.readFileSync('src/app/api/v1/realtime/config/route.ts', 'utf8');
   const client = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/network/BookAmigoApiClient.kt', 'utf8');
