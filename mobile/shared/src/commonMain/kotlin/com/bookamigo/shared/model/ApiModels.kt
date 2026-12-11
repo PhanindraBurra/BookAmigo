@@ -157,6 +157,12 @@ data class AgentScheduleResponse(
 )
 
 @Serializable
+data class CopyScheduleRequest(
+    val sourceDay: Int,
+    val targetDays: List<Int>,
+)
+
+@Serializable
 data class AddressDto(
     val id: String,
     val label: String,
