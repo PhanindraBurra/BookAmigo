@@ -25,6 +25,7 @@ sealed class Screen {
     data class PhoneOtp(val role: String = "CUSTOMER") : Screen()
     data object Register : Screen()
     data object CustomerHome : Screen()
+    data object CustomerAddresses : Screen()
     data class CustomerServices(val categoryId: String, val categoryName: String) : Screen()
     data class CustomerProfessionals(val service: ServiceDto) : Screen()
     data class CustomerProfessionalDetail(val service: ServiceDto, val agentId: String) : Screen()
@@ -207,8 +208,10 @@ fun BookAmigoApp(
                         apiClient = apiClient,
                         onSelectCategory = { cat -> navigateTo(Screen.CustomerServices(cat.id, cat.name)) },
                         onOpenNotifications = { navigateTo(Screen.Notifications) },
-                        onOpenProfile = { navigateTo(Screen.Profile) },
+                        onOpenProfile = { navigateTo(Screen.CustomerAddresses) },
                     )
+
+                    Screen.CustomerAddresses -> CustomerAddressSelectorScreen(apiClient = apiClient)
 
                     is Screen.CustomerServices -> CustomerServicesScreen(
                         categoryId = active.categoryId,

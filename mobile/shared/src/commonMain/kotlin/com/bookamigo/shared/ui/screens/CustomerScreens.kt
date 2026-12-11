@@ -82,6 +82,51 @@ fun BookAmigoAccountShortcut(
 }
 
 @Composable
+fun CustomerAddressSelectorScreen(apiClient: BookAmigoApiClient) {
+    var addresses by remember { mutableStateOf<List<AddressDto>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    fun refresh() {
+        scope.launch {
+            loading = true
+            error = null
+            when (val result = apiClient.getAddresses()) {
+                is ApiResult.Success -> {
+                    addresses = result.data.addresses
+                    selectedId = result.data.addresses.firstOrNull()?.id
+                }
+                is ApiResult.Error -> error = customerError(result.message)
+            }
+            loading = false
+        }
+    }
+    LaunchedEffect(Unit) { refresh() }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { BookAmigoSectionHeader("Choose service address", "Nearest-professional dispatch uses this saved address") }
+        if (loading) item { BookAmigoSkeletonCard() }
+        else if (error != null) item { BookAmigoErrorBanner(error!!); BookAmigoSecondaryButton("Try again", onClick = { refresh() }) }
+        else if (addresses.isEmpty()) item { BookAmigoEmptyState("No saved addresses", "Add an address before booking a professional.") }
+        else items(addresses) { address ->
+            BookAmigoCard(modifier = Modifier.clickable { selectedId = address.id }) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(address.label, fontWeight = FontWeight.Bold)
+                        Text(address.line1, style = MaterialTheme.typography.bodySmall)
+                        Text("${address.city} · ${address.pincode}", style = MaterialTheme.typography.labelSmall)
+                    }
+                    if (selectedId == address.id) BookAmigoStatusBadge("Selected", isPositive = true)
+                }
+            }
+        }
+        if (!loading && error == null && addresses.isNotEmpty()) item {
+            Text("Selected address will be revalidated during booking.", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+        }
+    }
+}
+
+@Composable
 fun CustomerHomeScreen(
     userName: String?,
     apiClient: BookAmigoApiClient,

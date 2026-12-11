@@ -17,6 +17,9 @@ test('customer marketplace screens expose premium states and real retry actions'
   assert.match(support, /Try again/);
   assert.match(support, /loading = submitting/);
   assert.match(app, /onOpenNotifications = \{ navigateTo\(Screen\.Notifications\) \}/);
+  assert.match(app, /CustomerAddresses/);
+  assert.match(screens, /fun CustomerAddressSelectorScreen/);
+  assert.match(screens, /Nearest-professional dispatch uses this saved address/);
   assert.match(app, /CustomerProfessionals\(val service: ServiceDto\)/);
   assert.match(app, /CustomerProfessionalsScreen/);
   assert.match(app, /CustomerProfessionalDetailScreen/);
