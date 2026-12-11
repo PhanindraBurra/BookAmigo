@@ -62,4 +62,5 @@ Local handler and regression tests do not replace hosted PostgreSQL concurrency 
 - Razorpay: provide Test Mode server credentials only; keep Live Mode disabled.
 - Google Maps: provide approved Android/iOS/browser key restrictions and API key.
 - iOS: provide a macOS runner, Apple signing identity, bundle identifier, APNs capability and Firebase iOS configuration.
+- iOS API configuration: add HTTPS `BOOKAMIGO_API_BASE_URL` and optional HTTPS `BOOKAMIGO_MARKETPLACE_BASE_URL` to the iOS app Info.plist/build settings; the shared `MainViewController` rejects non-HTTPS Marketplace origins.
 - Admin Web: approve the HTTPS hosting target and inject server-only Supabase/FCM/payment secrets.
