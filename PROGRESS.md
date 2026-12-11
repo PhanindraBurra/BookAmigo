@@ -38,3 +38,7 @@
 - Firebase SMS billing (Blaze plan) — owner activated; native Android/iOS OTP flow and Play-Integrity-compatible app verification are source-verified. Live SMS delivery remains pending Firebase Console fictional test-number configuration or a real device/number.
 - Native iOS compilation on GitHub macOS Runner
 - Owner-local Android APK build & physical-device runtime verification (`cd mobile; .\gradlew.bat :android:clean :android:assembleDebug; cd ..; .\mobile\scripts\verify-apk.ps1`)
+
+## Booking guard correction follow-up (9c814b4)
+- **Source implemented**: shared agent advisory lock key is now agent:<profile-id> for booking triggers and schedule-copy writers. The additive writer guard validates professional approval/service eligibility, working hours, breaks, time-off, future time, duration, and active overlap while skipping those checks for status-only lifecycle updates.
+- **Local verification**: focused source regression plus Node, TypeScript, and Deno handler checks are required before checkpoint; PostgreSQL concurrency remains owner-controlled and unexecuted.

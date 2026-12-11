@@ -2,10 +2,10 @@
 -- including direct Next.js Prisma writes and Edge/RPC writes.
 CREATE OR REPLACE FUNCTION public.bookamigo_booking_writer_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
-DECLARE v_agent_status text; v_user_deleted boolean; v_suspended boolean; v_conflict boolean;
+DECLARE v_agent_status text; v_user_deleted boolean; v_suspended boolean; v_conflict boolean; v_day integer; v_start text; v_end text; v_week_closed boolean;
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtext('customer:' || NEW."customerId"));
-  IF NEW."agentId" IS NOT NULL THEN
+  IF NEW."agentId" IS NOT NULL AND (TG_OP='INSERT' OR NEW."customerId" IS DISTINCT FROM OLD."customerId" OR NEW."agentId" IS DISTINCT FROM OLD."agentId" OR NEW."serviceId" IS DISTINCT FROM OLD."serviceId" OR NEW."scheduledAt" IS DISTINCT FROM OLD."scheduledAt" OR NEW."durationMins" IS DISTINCT FROM OLD."durationMins") THEN
     PERFORM pg_advisory_xact_lock(hashtext('agent:' || NEW."agentId"));
   END IF;
   SELECT "isDeleted", "isSuspended" INTO v_user_deleted, v_suspended
@@ -18,6 +18,12 @@ BEGIN
   IF NEW."agentId" IS NOT NULL THEN
     SELECT status INTO v_agent_status FROM public."AgentProfile" WHERE id=NEW."agentId" AND status='APPROVED' AND "verificationStatus"='APPROVED';
     IF v_agent_status IS NULL THEN RAISE EXCEPTION 'AGENT_NOT_APPROVED'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM public."AgentService" WHERE "agentId"=NEW."agentId" AND "serviceId"=NEW."serviceId" AND "isActive"=true) THEN RAISE EXCEPTION 'SERVICE_NOT_ELIGIBLE'; END IF;
+    v_day := extract(dow from NEW."scheduledAt" at time zone 'Asia/Kolkata')::integer;
+    SELECT "startTime", "endTime", "isClosed" INTO v_start, v_end, v_week_closed FROM public."AgentWeeklyHour" WHERE "agentId"=NEW."agentId" AND "dayOfWeek"=v_day;
+    IF v_week_closed IS TRUE OR v_start IS NULL OR to_char(NEW."scheduledAt" at time zone 'Asia/Kolkata','HH24:MI') < v_start OR to_char((NEW."scheduledAt" + make_interval(mins=>coalesce(NEW."durationMins",60))) at time zone 'Asia/Kolkata','HH24:MI') > v_end THEN RAISE EXCEPTION 'OUTSIDE_WORKING_HOURS'; END IF;
+    IF EXISTS (SELECT 1 FROM public."AgentBreak" br WHERE br."agentId"=NEW."agentId" AND br."dayOfWeek"=v_day AND to_char(NEW."scheduledAt" at time zone 'Asia/Kolkata','HH24:MI') < br."endTime" AND to_char((NEW."scheduledAt" + make_interval(mins=>coalesce(NEW."durationMins",60))) at time zone 'Asia/Kolkata','HH24:MI') > br."startTime") THEN RAISE EXCEPTION 'BREAK_CONFLICT'; END IF;
+    IF EXISTS (SELECT 1 FROM public."AgentTimeOff" off WHERE off."agentId"=NEW."agentId" AND off."startAt" < NEW."scheduledAt" + make_interval(mins=>coalesce(NEW."durationMins",60)) AND off."endAt" > NEW."scheduledAt") THEN RAISE EXCEPTION 'TIME_OFF_CONFLICT'; END IF;
     SELECT EXISTS (
       SELECT 1 FROM public."Booking" b
       WHERE b."agentId"=NEW."agentId" AND b.id<>NEW.id
@@ -34,6 +40,21 @@ CREATE TRIGGER bookamigo_booking_writer_guard BEFORE INSERT OR UPDATE OF "custom
 FOR EACH ROW EXECUTE FUNCTION public.bookamigo_booking_writer_guard();
 REVOKE ALL ON FUNCTION public.bookamigo_booking_writer_guard() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.bookamigo_booking_writer_guard() TO service_role;
+
+CREATE OR REPLACE FUNCTION public.bookamigo_schedule_writer_lock()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('agent:' || coalesce(NEW."agentId", OLD."agentId")));
+  RETURN coalesce(NEW, OLD);
+END; $$;
+DROP TRIGGER IF EXISTS bookamigo_weekly_writer_lock ON public."AgentWeeklyHour";
+CREATE TRIGGER bookamigo_weekly_writer_lock BEFORE INSERT OR UPDATE OR DELETE ON public."AgentWeeklyHour" FOR EACH ROW EXECUTE FUNCTION public.bookamigo_schedule_writer_lock();
+DROP TRIGGER IF EXISTS bookamigo_break_writer_lock ON public."AgentBreak";
+CREATE TRIGGER bookamigo_break_writer_lock BEFORE INSERT OR UPDATE OR DELETE ON public."AgentBreak" FOR EACH ROW EXECUTE FUNCTION public.bookamigo_schedule_writer_lock();
+DROP TRIGGER IF EXISTS bookamigo_timeoff_writer_lock ON public."AgentTimeOff";
+CREATE TRIGGER bookamigo_timeoff_writer_lock BEFORE INSERT OR UPDATE OR DELETE ON public."AgentTimeOff" FOR EACH ROW EXECUTE FUNCTION public.bookamigo_schedule_writer_lock();
+REVOKE ALL ON FUNCTION public.bookamigo_schedule_writer_lock() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.bookamigo_schedule_writer_lock() TO service_role;
 
 CREATE OR REPLACE FUNCTION public.bookamigo_wallet_summary(p_user_id text)
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=public AS $$

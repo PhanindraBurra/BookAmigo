@@ -23,3 +23,14 @@ test('security correction: bank credentials fail closed and location writes reje
   assert.match(locationRoute, /ON CONFLICT/);
   assert.match(locationRoute, /recordedAt.*< EXCLUDED/);
 });
+
+test('booking writer guard preserves lifecycle updates while enforcing shared agent locks', () => {
+  const guard = read('supabase/migrations/20261218_booking_writer_guard.sql');
+  const schedule = read('supabase/migrations/20261212_schedule_atomic_rpc.sql');
+  assert.ok(guard.includes("hashtext('agent:'"));
+  assert.ok(guard.includes('OUTSIDE_WORKING_HOURS'));
+  assert.ok(guard.includes('BREAK_CONFLICT'));
+  assert.ok(guard.includes('TIME_OFF_CONFLICT'));
+  assert.ok(guard.includes("TG_OP='INSERT'"));
+  assert.ok(schedule.includes("hashtext('agent:' || p_agent_id)"));
+});
