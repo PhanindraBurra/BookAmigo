@@ -33,3 +33,20 @@ Deno.test("protected profile and address routes reject missing authentication", 
   const bookings = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/bookings", { method: "POST", body: "{}" }));
   assertEquals(bookings.status, 401);
 });
+
+Deno.test("booking detail and lifecycle routes require authentication before database access", async () => {
+  Deno.env.set("JWT_SECRET", "test-only-secret");
+  const detail = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/bookings/b1"));
+  assertEquals(detail.status, 401);
+  const cancel = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/bookings/b1/cancel", { method: "POST" }));
+  assertEquals(cancel.status, 401);
+  const reschedule = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/bookings/b1/reschedule", { method: "POST", body: "{}" }));
+  assertEquals(reschedule.status, 401);
+  const transition = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/agent/jobs/b1/status", { method: "POST", body: "{}" }));
+  assertEquals(transition.status, 401);
+});
+
+Deno.test("lifecycle paths reject unsupported methods without invoking protected operations", async () => {
+  const response = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/bookings/b1/cancel"));
+  assertEquals(response.status, 404);
+});
