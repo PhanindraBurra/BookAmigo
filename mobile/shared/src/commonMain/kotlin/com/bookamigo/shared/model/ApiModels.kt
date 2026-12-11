@@ -328,3 +328,19 @@ data class NotificationPreferencesDto(
 data class NotificationPreferencesResponse(
     val preferences: NotificationPreferencesDto = NotificationPreferencesDto(),
 )
+
+@Serializable
+data class SupportTicketDto(
+    val id: String,
+    val subject: String,
+    val message: String,
+    val status: String = "OPEN",
+    val bookingId: String? = null,
+    val createdAt: String? = null,
+)
+
+@Serializable
+data class SupportTicketsResponse(val tickets: List<SupportTicketDto> = emptyList())
+
+@Serializable
+data class SupportTicketResponse(val ticket: SupportTicketDto)

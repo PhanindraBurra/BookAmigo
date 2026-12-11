@@ -36,6 +36,7 @@ sealed class Screen {
     data object Favorites : Screen()
     data class BookingChat(val bookingId: String) : Screen()
     data object Profile : Screen()
+    data object Support : Screen()
 }
 
 @Composable
@@ -133,6 +134,7 @@ fun BookAmigoApp(
                             label = { Text("Saved") },
                             icon = {},
                         )
+                        NavigationBarItem(selected = screen == Screen.Support, onClick = { navigateTo(Screen.Support) }, label = { Text("Support") }, icon = {})
                     }
                 }
             },
@@ -297,6 +299,7 @@ fun BookAmigoApp(
                                 },
                             )
                             if (confirmDeleteAccount) Text("This permanently removes your account after active bookings are resolved.", style = MaterialTheme.typography.labelSmall)
+                            BookAmigoSecondaryButton(text = "Open support & payment help", onClick = { navigateTo(Screen.Support) })
                         }
                         var savedAddresses by remember { mutableStateOf<List<com.bookamigo.shared.model.AddressDto>>(emptyList()) }
                         var confirmDeleteId by remember { mutableStateOf<String?>(null) }
@@ -417,6 +420,8 @@ fun BookAmigoApp(
                             },
                         )
                     }
+
+                    Screen.Support -> SupportScreen(apiClient)
                 }
             }
         }

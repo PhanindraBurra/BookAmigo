@@ -120,6 +120,34 @@ class BookAmigoApiClient(
         mapOf("bookingUpdates" to bookingUpdates, "chatMessages" to chatMessages, "marketing" to marketing),
     )
 
+    suspend fun getSupportTickets(): ApiResult<SupportTicketsResponse> = get("/api/v1/support/tickets")
+
+    suspend fun createSupportTicket(subject: String, message: String, bookingId: String? = null): ApiResult<SupportTicketResponse> = post(
+        "/api/v1/support/tickets",
+        mapOf("subject" to subject, "message" to message, "bookingId" to bookingId),
+    )
+
+    suspend fun getPayoutMethod(): ApiResult<Map<String, String?>> = get("/api/v1/agent/payout-method")
+
+    suspend fun updatePayoutMethod(type: String, value: String, ifsc: String? = null): ApiResult<Map<String, String?>> = put(
+        "/api/v1/agent/payout-method",
+        if (type == "UPI") mapOf("type" to type, "upiId" to value) else mapOf("type" to type, "accountNumber" to value, "ifsc" to (ifsc ?: "")),
+    )
+
+    private suspend inline fun <reified Req, reified Res> put(path: String, body: Req): ApiResult<Res> {
+        return try {
+            val token = tokenStorage.getToken()
+            val response = client.put("${config.apiBaseUrl}$path") {
+                contentType(ContentType.Application.Json)
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+                setBody(body)
+            }
+            val envelope = response.body<ApiEnvelope<Res>>()
+            if (envelope.ok && envelope.data != null) ApiResult.Success(envelope.data)
+            else ApiResult.Error(envelope.error?.code ?: "HTTP_${response.status.value}", envelope.error?.message ?: "Request failed.")
+        } catch (e: Exception) { ApiResult.Error("NETWORK_ERROR", e.message ?: "Request failed.") }
+    }
+
     suspend fun getBookingMessages(bookingId: String): ApiResult<MessagesResponse> =
         getMarketplace("/customer/bookings/$bookingId/messages")
 
