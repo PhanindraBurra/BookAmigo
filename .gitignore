@@ -45,4 +45,5 @@ local.properties
 Thumbs.db
 *.log
 .gradle-quality-cache/
+.gradle-quality-cache-recovery/
 supabase/.temp/

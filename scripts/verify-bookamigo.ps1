@@ -6,7 +6,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$env:GRADLE_USER_HOME = if ($env:BOOKAMIGO_GRADLE_USER_HOME) { $env:BOOKAMIGO_GRADLE_USER_HOME } else { Join-Path $root '.gradle-quality-cache' }
+$defaultGradleHome = Join-Path $root '.gradle-quality-cache'
+$env:GRADLE_USER_HOME = if ($env:BOOKAMIGO_GRADLE_USER_HOME) { $env:BOOKAMIGO_GRADLE_USER_HOME } else { $defaultGradleHome }
 $adb = 'C:\Users\venuc\AppData\Local\Android\Sdk\platform-tools\adb.exe'
 $emu = 'C:\Users\venuc\AppData\Local\Android\Sdk\emulator\emulator.exe'
 $apk = Join-Path $root 'mobile\android\build\outputs\apk\debug\android-debug.apk'
@@ -31,6 +32,16 @@ function Use-BookAmigoNode24 {
 }
 
 function Invoke-BookAmigoGradle([string[]]$Arguments) {
+    $journalLock = Join-Path $env:GRADLE_USER_HOME 'caches\journal-1\journal-1.lock'
+    if (-not $env:BOOKAMIGO_GRADLE_USER_HOME -and (Test-Path $journalLock)) {
+        $age = ((Get-Date) - (Get-Item $journalLock).LastWriteTime).TotalSeconds
+        if ($age -gt 120) {
+            $recoveryHome = Join-Path $root '.gradle-quality-cache-recovery'
+            New-Item -ItemType Directory -Force $recoveryHome | Out-Null
+            $env:GRADLE_USER_HOME = $recoveryHome
+            Write-Host "[mobile] Stale Gradle journal lock detected; preserving $defaultGradleHome and using $recoveryHome"
+        }
+    }
     Write-Host "[mobile] Gradle cache: $env:GRADLE_USER_HOME"
     $installed = 'C:\Users\venuc\.gradle\wrapper\dists\gradle-8.9-bin\90cnw93cvbtalezasaz0blq0a\gradle-8.9\bin\gradle.bat'
     if (Test-Path $installed) { & $installed @Arguments } else { & .\gradlew.bat @Arguments }
@@ -80,10 +91,14 @@ if ($Scope -in @('mobile','all')) {
     Invoke-BookAmigoAdb @('shell', 'am', 'force-stop', 'com.bookamigo.app')
     Invoke-BookAmigoAdb @('shell', 'am', 'start', '-n', 'com.bookamigo.app/com.bookamigo.android.MainActivity')
     Start-Sleep 8
-    & $adb exec-out screencap -p > (Join-Path $root "$ScreenshotDir\auth-initial.png")
+    $initialShot = Join-Path $root "$ScreenshotDir\auth-initial.png"
+    cmd.exe /c "`"$adb`" exec-out screencap -p > `"$initialShot`""
+    if ($LASTEXITCODE -ne 0) { throw 'Initial screenshot capture failed.' }
     & $adb shell input swipe 500 1800 500 350 800
     Start-Sleep 2
-    & $adb exec-out screencap -p > (Join-Path $root "$ScreenshotDir\auth-scrolled.png")
+    $scrolledShot = Join-Path $root "$ScreenshotDir\auth-scrolled.png"
+    cmd.exe /c "`"$adb`" exec-out screencap -p > `"$scrolledShot`""
+    if ($LASTEXITCODE -ne 0) { throw 'Scrolled screenshot capture failed.' }
     Write-Host "Runtime screenshots: $ScreenshotDir"
 }
 Write-Host 'BookAmigo quality gate passed for requested scope.'
