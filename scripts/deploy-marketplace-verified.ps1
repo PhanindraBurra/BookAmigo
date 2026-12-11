@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $deno = if ($env:BOOKAMIGO_DENO) { $env:BOOKAMIGO_DENO } else { "C:\Users\venuc\AppData\Local\npm-cache\_npx\05b6ef7b13673c57\node_modules\deno\deno.exe" }
 if (-not (Test-Path $deno)) { throw "Deno 2.9.9 is required. Set BOOKAMIGO_DENO to its absolute path." }
-$buildId = "marketplace-package-d-v6-availability-5ad0f6b"
+$buildId = "marketplace-security-v8-d14d4fa"
 Push-Location $root
 try {
   if ([string]::IsNullOrWhiteSpace($env:SUPABASE_ACCESS_TOKEN)) { throw "SUPABASE_ACCESS_TOKEN is required before marketplace preflight/deployment." }

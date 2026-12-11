@@ -5,6 +5,7 @@ CREATE OR REPLACE FUNCTION public.bookamigo_publish_live_location(
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE v_agent text; v_old timestamptz; v_status text;
 BEGIN
+  IF p_recorded_at > now() + interval '60 seconds' OR p_recorded_at < now() - interval '10 minutes' THEN RAISE EXCEPTION 'LOCATION_TIMESTAMP_INVALID'; END IF;
   IF p_latitude NOT BETWEEN -90 AND 90 OR p_longitude NOT BETWEEN -180 AND 180 THEN RAISE EXCEPTION 'INVALID_COORDINATES'; END IF;
   SELECT id INTO v_agent FROM public."AgentProfile" WHERE "userId"=p_agent_user_id AND status='APPROVED' AND "verificationStatus"='APPROVED' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'AGENT_NOT_APPROVED'; END IF;
@@ -28,6 +29,7 @@ CREATE OR REPLACE FUNCTION public.bookamigo_delete_account(p_user_id text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE v_active integer;
 BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('customer:' || p_user_id));
   SELECT count(*) INTO v_active FROM public."Booking"
     WHERE ("customerId"=p_user_id OR "agentId" IN (SELECT id FROM public."AgentProfile" WHERE "userId"=p_user_id))
       AND status IN ('PENDING_PAYMENT','AWAITING_AGENT','ACCEPTED','CONFIRMED','ASSIGNED','IN_PROGRESS');
