@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db';
 import { apiError, apiOk, parseJsonBody, requireApiAuth } from '@/lib/api/v1';
+import { dispatchUserNotification } from '@/lib/notificationDispatch';
 
 const statusSchema = z.object({
   status: z.enum(['IN_PROGRESS', 'COMPLETED']),
@@ -41,6 +42,13 @@ export async function POST(
   const updated = await db.booking.update({
     where: { id },
     data: { status: next },
+  });
+  await dispatchUserNotification({
+    userId: job.customerId,
+    category: 'BOOKING',
+    title: next === 'COMPLETED' ? 'Service completed' : 'Professional is on the way',
+    body: next === 'COMPLETED' ? 'Your booking has been marked completed.' : 'Your professional has started the service journey.',
+    data: { bookingId: id, status: next },
   });
   return apiOk({ job: updated });
 }
