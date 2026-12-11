@@ -1,7 +1,7 @@
 param(
     [string]$ProjectRef = 'bndavxvdlrmfumiywbcs',
     [string]$ExpectedBaseCommit = '438ff05',
-    [string]$ExpectedBuildId = 'auth-route-v3-1320865',
+    [string]$ExpectedBuildId = 'auth-route-v5-firebase-otp-9489ad1',
     [int]$ExpectedRemoteVersion = 3,
     [switch]$Preflight,
     [switch]$VerifyOnly
