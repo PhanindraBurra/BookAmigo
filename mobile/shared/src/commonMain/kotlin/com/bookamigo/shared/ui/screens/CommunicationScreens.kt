@@ -1,6 +1,7 @@
 package com.bookamigo.shared.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -62,7 +63,14 @@ fun NotificationsScreen(apiClient: BookAmigoApiClient) {
             item { BookAmigoEmptyState("No Notifications", "You're all caught up.") }
         } else {
             items(items) { n ->
-                BookAmigoCard {
+                BookAmigoCard(modifier = Modifier.clickable(enabled = !n.isRead) {
+                    scope.launch {
+                        when (apiClient.markNotificationRead(n.id)) {
+                            is ApiResult.Success -> items = items.map { item -> if (item.id == n.id) item.copy(isRead = true) else item }
+                            is ApiResult.Error -> error = communicationError("Unable to update notification")
+                        }
+                    }
+                }) {
                     Text(n.title, fontWeight = FontWeight.SemiBold)
                     Text(n.body)
                     if (!n.isRead) BookAmigoStatusBadge(label = "Unread", isPositive = true)
