@@ -108,6 +108,18 @@ class BookAmigoApiClient(
     suspend fun markNotificationRead(notificationId: String): ApiResult<Map<String, Boolean>> =
         postMarketplace("/notifications/$notificationId/read", emptyMap<String, String>())
 
+    suspend fun getNotificationPreferences(): ApiResult<NotificationPreferencesResponse> =
+        get("/api/v1/notifications/preferences")
+
+    suspend fun updateNotificationPreferences(
+        bookingUpdates: Boolean,
+        chatMessages: Boolean,
+        marketing: Boolean,
+    ): ApiResult<NotificationPreferencesResponse> = post(
+        "/api/v1/notifications/preferences",
+        mapOf("bookingUpdates" to bookingUpdates, "chatMessages" to chatMessages, "marketing" to marketing),
+    )
+
     suspend fun getBookingMessages(bookingId: String): ApiResult<MessagesResponse> =
         getMarketplace("/customer/bookings/$bookingId/messages")
 

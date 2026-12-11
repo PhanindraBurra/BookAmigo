@@ -316,3 +316,15 @@ data class NotificationDto(
 data class NotificationsResponse(
     val notifications: List<NotificationDto> = emptyList(),
 )
+
+@Serializable
+data class NotificationPreferencesDto(
+    val bookingUpdates: Boolean = true,
+    val chatMessages: Boolean = true,
+    val marketing: Boolean = false,
+)
+
+@Serializable
+data class NotificationPreferencesResponse(
+    val preferences: NotificationPreferencesDto = NotificationPreferencesDto(),
+)

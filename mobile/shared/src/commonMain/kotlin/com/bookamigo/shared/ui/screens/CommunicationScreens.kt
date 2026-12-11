@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -30,6 +31,7 @@ fun NotificationsScreen(apiClient: BookAmigoApiClient) {
     var items by remember { mutableStateOf<List<NotificationDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var preferences by remember { mutableStateOf(com.bookamigo.shared.model.NotificationPreferencesDto()) }
 
     fun refresh() {
         scope.launch {
@@ -42,13 +44,46 @@ fun NotificationsScreen(apiClient: BookAmigoApiClient) {
         loading = false
         }
     }
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(Unit) {
+        refresh()
+        when (val result = apiClient.getNotificationPreferences()) {
+            is ApiResult.Success -> preferences = result.data.preferences
+            is ApiResult.Error -> Unit
+        }
+    }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Notifications", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             val unread = items.count { !it.isRead }
             Text(if (unread == 0) "You're all caught up" else "$unread unread update${if (unread == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall)
+        }
+        item {
+            BookAmigoCard {
+                Text("Notification preferences", fontWeight = FontWeight.SemiBold)
+                listOf(
+                    "Booking updates" to preferences.bookingUpdates,
+                    "Chat messages" to preferences.chatMessages,
+                    "Marketing" to preferences.marketing,
+                ).forEach { (label, enabled) ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(label)
+                        Switch(checked = enabled, onCheckedChange = { checked ->
+                            scope.launch {
+                                val next = when (label) {
+                                    "Booking updates" -> preferences.copy(bookingUpdates = checked)
+                                    "Chat messages" -> preferences.copy(chatMessages = checked)
+                                    else -> preferences.copy(marketing = checked)
+                                }
+                                when (val result = apiClient.updateNotificationPreferences(next.bookingUpdates, next.chatMessages, next.marketing)) {
+                                    is ApiResult.Success -> preferences = result.data.preferences
+                                    is ApiResult.Error -> error = communicationError(result.message)
+                                }
+                            }
+                        })
+                    }
+                }
+            }
         }
         if (loading) {
             item { BookAmigoSkeletonCard() }

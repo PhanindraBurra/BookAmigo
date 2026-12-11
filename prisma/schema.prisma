@@ -70,8 +70,19 @@ model User {
   reviews            Review[]
   auditLogs          AuditLog[]
   notifications      Notification[]
+  notificationPreference NotificationPreference?
   activities         UserActivity[]
   statusEvents       BookingStatusEvent[]
+}
+
+model NotificationPreference {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookingUpdates  Boolean  @default(true)
+  chatMessages    Boolean  @default(true)
+  marketing       Boolean  @default(false)
+  updatedAt       DateTime @updatedAt
 }
 
 model CustomerProfile {
