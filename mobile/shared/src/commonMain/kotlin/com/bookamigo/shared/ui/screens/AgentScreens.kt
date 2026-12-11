@@ -109,7 +109,7 @@ fun AgentDashboardScreen(
                 Text("Pending: ₹${(earnings?.pendingPaise ?: 0) / 100}")
             }
             BookAmigoCard {
-                Text("Payout history", fontWeight = FontWeight.SemiBold)
+                BookAmigoSectionHeader("Earnings & payouts", "Authoritative totals and payout history")
                 if (payoutHistory.isEmpty()) {
                     Text("No payout records yet.", style = MaterialTheme.typography.bodySmall)
                 } else {
@@ -197,7 +197,7 @@ fun AgentDashboardScreen(
             }
             LaunchedEffect(Unit) { loadSchedule() }
             BookAmigoCard {
-                Text("Schedule & breaks (IST)", fontWeight = FontWeight.SemiBold)
+                BookAmigoSectionHeader("Weekly schedule", "Working hours and breaks · Asia/Kolkata")
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat").forEachIndexed { index, label ->
                         BookAmigoSecondaryButton(text = if (scheduleDay == index) "✓$label" else label, onClick = { scheduleDay = index })
@@ -250,7 +250,7 @@ fun AgentDashboardScreen(
             var bio by remember { mutableStateOf("") }
             var profileStatus by remember { mutableStateOf<String?>(null) }
             BookAmigoCard {
-                Text("Professional Profile", fontWeight = FontWeight.SemiBold)
+                BookAmigoSectionHeader("Professional profile", "Build trust with an approved profile")
                 com.bookamigo.shared.ui.components.BookAmigoTextField(
                     value = displayName,
                     onValueChange = { displayName = it },
@@ -275,7 +275,7 @@ fun AgentDashboardScreen(
                 profileStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
             BookAmigoCard {
-                Text("Verification & Documents", fontWeight = FontWeight.SemiBold)
+                BookAmigoSectionHeader("Verification", "Documents are reviewed securely by BookAmigo")
                 BookAmigoSecondaryButton(
                     text = "Select & Upload Verification Doc",
                     onClick = {
@@ -313,7 +313,7 @@ fun AgentDashboardScreen(
             val dayNames = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
             val scheduleDates = remember { com.bookamigo.shared.platform.upcomingIstDates(8) }
             BookAmigoCard {
-                Text("Weekly Availability (IST)", fontWeight = FontWeight.SemiBold)
+                BookAmigoSectionHeader("Working hours", "Set availability without changing confirmed bookings")
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     dayNames.forEachIndexed { idx, label ->
                         BookAmigoSecondaryButton(
@@ -395,7 +395,7 @@ fun AgentDashboardScreen(
             }
             if (agentServices.isNotEmpty()) {
                 BookAmigoCard {
-                    Text("Services & Pricing", fontWeight = FontWeight.SemiBold)
+                    BookAmigoSectionHeader("Services & pricing", "Server-validated hourly rates")
                     agentServices.take(5).forEach { svc ->
                         var priceInr by remember(svc.id) { mutableStateOf((svc.basePrice / 100).toString()) }
                         Row(

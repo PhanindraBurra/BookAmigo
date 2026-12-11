@@ -23,7 +23,7 @@ fun AgentPayoutMethodScreen(apiClient: BookAmigoApiClient) {
     LaunchedEffect(Unit) { when (val result = apiClient.getPayoutMethod()) { is ApiResult.Success -> masked = result.data["payoutMethod"]; is ApiResult.Error -> status = "Unable to load payout details." } }
     val valid = if (type == "UPI") Regex("^[\\w.-]+@[\\w.-]+$").matches(value.trim()) else Regex("^\\d{9,18}$").matches(value.trim()) && Regex("^[A-Z]{4}0[A-Z0-9]{6}$").matches(ifsc.trim())
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Payout method", style = MaterialTheme.typography.headlineSmall)
+        BookAmigoSectionHeader("Payout method", "Secure UPI or bank destination")
         Text("Your payout destination is protected and shown masked. Existing payout history is unchanged.", style = MaterialTheme.typography.bodySmall)
         BookAmigoCard {
             masked?.let { Text("Saved destination: $it", style = MaterialTheme.typography.titleMedium) }
