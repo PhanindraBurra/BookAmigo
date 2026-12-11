@@ -33,6 +33,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify-bookamigo.p
 
 The marketplace deployment script requires an owner-authenticated `SUPABASE_ACCESS_TOKEN` and stops before cloud changes when it is absent. Use `-Preflight` for local checks and `-VerifyOnly` for an existing deployment.
 
+## Owner-authenticated execution
+
+Read-only migration status check in the Supabase SQL Editor:
+
+```sql
+select version from supabase_migrations.schema_migrations order by version;
+```
+
+After confirming the forward SQL is approved and applied, run from the repository root in authenticated PowerShell:
+
+```powershell
+$env:SUPABASE_ACCESS_TOKEN = '<owner-token-in-this-session-only>'
+& .\scripts\deploy-marketplace-verified.ps1 -Preflight
+& .\scripts\deploy-marketplace-verified.ps1
+```
+
+Hosted smoke tests must then verify `/functions/v1/marketplace/health`, customer categories/services/slots, customer booking history, participant chat, notifications, and professional earnings/availability using real JWTs. Do not paste tokens into committed files or command history shared with the project.
+
 ## Acceptance boundary
 
 Local handler and regression tests do not replace hosted PostgreSQL concurrency verification. Hosted acceptance must verify overlapping booking rejection, idempotency replay, lifecycle ownership, cancellation/rescheduling conflicts and rollback behavior after the approved SQL is applied.

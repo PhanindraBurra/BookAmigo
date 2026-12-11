@@ -25,6 +25,10 @@ android {
                 ?: System.getenv("BOOKAMIGO_API_BASE_URL")
                 ?: "http://10.0.2.2:3000"
             buildConfigField("String", "API_BASE_URL", "\"$debugUrl\"")
+            val marketplaceUrl = (project.findProperty("BOOKAMIGO_MARKETPLACE_BASE_URL") as? String)
+                ?: System.getenv("BOOKAMIGO_MARKETPLACE_BASE_URL")
+                ?: ""
+            buildConfigField("String", "MARKETPLACE_BASE_URL", "\"$marketplaceUrl\"")
         }
         release {
             manifestPlaceholders["usesCleartextTraffic"] = false
@@ -33,6 +37,11 @@ android {
                 ?: "https://api.bookamigo.in"
             require(releaseUrl.startsWith("https://")) { "Release API_BASE_URL must use https://" }
             buildConfigField("String", "API_BASE_URL", "\"$releaseUrl\"")
+            val marketplaceUrl = (project.findProperty("BOOKAMIGO_MARKETPLACE_BASE_URL") as? String)
+                ?: System.getenv("BOOKAMIGO_MARKETPLACE_BASE_URL")
+                ?: ""
+            if (marketplaceUrl.isNotBlank()) require(marketplaceUrl.startsWith("https://")) { "Release MARKETPLACE_BASE_URL must use https://" }
+            buildConfigField("String", "MARKETPLACE_BASE_URL", "\"$marketplaceUrl\"")
         }
     }
 

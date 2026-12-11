@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
                 BookAmigoApp(
                     platform = platformName(),
                     apiBaseUrl = BuildConfig.API_BASE_URL,
+                    marketplaceBaseUrl = BuildConfig.MARKETPLACE_BASE_URL.takeIf { it.isNotBlank() },
                 )
             }
         }

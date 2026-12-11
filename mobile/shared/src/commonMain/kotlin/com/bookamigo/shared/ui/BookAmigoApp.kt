@@ -40,13 +40,14 @@ sealed class Screen {
 fun BookAmigoApp(
     platform: String,
     apiBaseUrl: String = "http://10.0.2.2:3000",
+    marketplaceBaseUrl: String? = null,
 ) {
     BookAmigoTheme {
         val scope = rememberCoroutineScope()
         val tokenStorage = remember { createPlatformTokenStorage() }
-        val apiClient = remember(apiBaseUrl) {
+        val apiClient = remember(apiBaseUrl, marketplaceBaseUrl) {
             BookAmigoApiClient(
-                config = AppConfig(apiBaseUrl = apiBaseUrl),
+                config = AppConfig(apiBaseUrl = apiBaseUrl, marketplaceBaseUrl = marketplaceBaseUrl),
                 tokenStorage = tokenStorage,
             )
         }
