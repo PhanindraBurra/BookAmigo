@@ -66,3 +66,17 @@ Local handler and regression tests do not replace hosted PostgreSQL concurrency 
 - iOS: provide a macOS runner, Apple signing identity, bundle identifier, APNs capability and Firebase iOS configuration.
 - iOS API configuration: add HTTPS `BOOKAMIGO_API_BASE_URL` and optional HTTPS `BOOKAMIGO_MARKETPLACE_BASE_URL` to the iOS app Info.plist/build settings; the shared `MainViewController` rejects non-HTTPS Marketplace origins.
 - Admin Web: approve the HTTPS hosting target and inject server-only Supabase/FCM/payment secrets.
+
+## Migration security reconciliation
+
+The ordered forward set continues through 20261216_security_concurrency.sql:
+20261212_agent_breaks.sql, 20261212_schedule_atomic_rpc.sql,
+20261213_live_location.sql, 20261214_notification_preferences.sql,
+20261215_support_tickets.sql, then 20261216_security_concurrency.sql.
+The 20261216 rollback remains outside automatic forward discovery at
+supabase/migrations/rollback/20261216_security_concurrency.rollback.sql.
+
+The 20261213-20261215 tables are service-role-only by explicit revoke/grant.
+Run scripts/verify-migration-security.sql in the approved development SQL
+Editor to reconcile applied versions, RLS state, private-table grants, and
+RPC execution grants. This check is read-only and is not run remotely here.
