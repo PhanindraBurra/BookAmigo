@@ -37,6 +37,7 @@ sealed class Screen {
     data class BookingChat(val bookingId: String) : Screen()
     data object Profile : Screen()
     data object Support : Screen()
+    data object PayoutMethods : Screen()
 }
 
 @Composable
@@ -135,6 +136,7 @@ fun BookAmigoApp(
                             icon = {},
                         )
                         NavigationBarItem(selected = screen == Screen.Support, onClick = { navigateTo(Screen.Support) }, label = { Text("Support") }, icon = {})
+                        if (isAgent) NavigationBarItem(selected = screen == Screen.PayoutMethods, onClick = { navigateTo(Screen.PayoutMethods) }, label = { Text("Payout") }, icon = {})
                     }
                 }
             },
@@ -422,6 +424,7 @@ fun BookAmigoApp(
                     }
 
                     Screen.Support -> SupportScreen(apiClient)
+                    Screen.PayoutMethods -> AgentPayoutMethodScreen(apiClient)
                 }
             }
         }
