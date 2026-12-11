@@ -112,6 +112,21 @@ data class BookingsResponse(
 )
 
 @Serializable
+data class PaymentStatusDto(
+    val id: String? = null,
+    val status: String? = null,
+    val amount: Int = 0,
+    val createdAt: String? = null,
+)
+
+@Serializable
+data class PaymentStatusResponse(
+    val payment: PaymentStatusDto? = null,
+    val retryable: Boolean = false,
+    val providerConfigured: Boolean = false,
+)
+
+@Serializable
 data class JobsResponse(
     val jobs: List<BookingSummaryDto> = emptyList(),
 )

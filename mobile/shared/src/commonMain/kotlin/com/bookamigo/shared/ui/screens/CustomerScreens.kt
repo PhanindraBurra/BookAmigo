@@ -422,6 +422,30 @@ fun CustomerBookingsScreen(apiClient: BookAmigoApiClient) {
                         BookAmigoStatusBadge(label = b.status, isPositive = b.status == "COMPLETED")
                     }
                     Text("Total: ₹${b.totalAmount / 100}")
+                    var payment by remember(b.id) { mutableStateOf<PaymentStatusResponse?>(null) }
+                    var paymentLoading by remember(b.id) { mutableStateOf(true) }
+                    LaunchedEffect(b.id) {
+                        when (val result = apiClient.getBookingPaymentStatus(b.id)) {
+                            is ApiResult.Success -> payment = result.data
+                            is ApiResult.Error -> payment = null
+                        }
+                        paymentLoading = false
+                    }
+                    if (paymentLoading) {
+                        Text("Checking payment status…", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        val paymentLabel = payment?.payment?.status ?: "NOT_STARTED"
+                        val paymentCopy = when (paymentLabel) {
+                            "PAID" -> "Payment confirmed"
+                            "FAILED" -> "Payment failed — retry is available when the provider is configured."
+                            "PENDING" -> "Payment pending — you can safely return to this booking later."
+                            else -> "Payment not started"
+                        }
+                        Text(paymentCopy, style = MaterialTheme.typography.bodySmall)
+                        if (paymentLabel == "FAILED") {
+                            Text("Need help? Contact support with booking #${b.id.takeLast(6)}.", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                     val timeline = listOf("AWAITING_AGENT", "ACCEPTED", "IN_PROGRESS", "COMPLETED")
                     val currentStep = timeline.indexOf(b.status)
                     if (currentStep >= 0) {

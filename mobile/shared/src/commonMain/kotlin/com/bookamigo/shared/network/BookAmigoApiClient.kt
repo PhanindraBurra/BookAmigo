@@ -80,6 +80,9 @@ class BookAmigoApiClient(
     suspend fun getCustomerBookings(): ApiResult<BookingsResponse> =
         getMarketplace("/customer/bookings")
 
+    suspend fun getBookingPaymentStatus(bookingId: String): ApiResult<PaymentStatusResponse> =
+        get("/api/v1/customer/bookings/$bookingId/payment")
+
     suspend fun getWallet(): ApiResult<WalletResponse> =
         get("/api/v1/customer/wallet")
 
