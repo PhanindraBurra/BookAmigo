@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { db } from '@/lib/db';
 import { requireApprovedAgent } from '@/lib/auth';
 import type { ActionResult } from '@/lib/actionResult';
+import { validateScheduleBreaks } from '@/lib/weeklyHours';
 
 export async function updateBaseLocation(
   agentId: string,
@@ -100,6 +101,72 @@ export async function setAvailability(
     where: { agentId_dayOfWeek: { agentId, dayOfWeek } },
     update: { startTime, endTime, isClosed },
     create: { agentId, dayOfWeek, startTime, endTime, isClosed },
+  });
+  revalidatePath('/agent/profile');
+  return { ok: true };
+}
+
+export async function saveScheduleBreak(
+  agentId: string,
+  dayOfWeek: number,
+  startTime: string,
+  endTime: string,
+  breakId?: string,
+): Promise<ActionResult> {
+  const session = await requireApprovedAgent();
+  const profile = await db.agentProfile.findUnique({ where: { id: agentId }, select: { userId: true } });
+  if (!profile || profile.userId !== session.sub) return { ok: false, error: 'Forbidden: cannot modify another professional schedule.' };
+  try {
+    validateScheduleBreaks(
+      { dayOfWeek, startTime: '00:00', endTime: '23:59', isClosed: false },
+      [{ startTime, endTime }],
+    );
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Break times are invalid.' };
+  }
+  const hours = await db.agentWeeklyHour.findUnique({ where: { agentId_dayOfWeek: { agentId, dayOfWeek } } });
+  if (!hours || hours.isClosed) return { ok: false, error: 'Add working hours for this day before adding a break.' };
+  try {
+    validateScheduleBreaks(hours, [{ startTime, endTime }]);
+    const existing = await db.agentBreak.findMany({ where: { agentId, dayOfWeek, ...(breakId ? { id: { not: breakId } } : {}) }, select: { startTime: true, endTime: true } });
+    validateScheduleBreaks(hours, [...existing, { startTime, endTime }]);
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Break times are invalid.' };
+  }
+  if (breakId) {
+    await db.agentBreak.update({ where: { id: breakId }, data: { dayOfWeek, startTime, endTime } });
+  } else {
+    await db.agentBreak.create({ data: { agentId, dayOfWeek, startTime, endTime } });
+  }
+  revalidatePath('/agent/profile');
+  return { ok: true };
+}
+
+export async function removeScheduleBreak(agentId: string, breakId: string): Promise<ActionResult> {
+  const session = await requireApprovedAgent();
+  const item = await db.agentBreak.findUnique({ where: { id: breakId }, select: { agentId: true } });
+  const profile = await db.agentProfile.findUnique({ where: { id: agentId }, select: { userId: true } });
+  if (!item || item.agentId !== agentId || !profile || profile.userId !== session.sub) return { ok: false, error: 'Forbidden: cannot remove this schedule break.' };
+  await db.agentBreak.delete({ where: { id: breakId } });
+  revalidatePath('/agent/profile');
+  return { ok: true };
+}
+
+export async function copyScheduleBreaks(agentId: string, sourceDay: number, targetDays: number[]): Promise<ActionResult> {
+  const session = await requireApprovedAgent();
+  const profile = await db.agentProfile.findUnique({ where: { id: agentId }, select: { userId: true } });
+  if (!profile || profile.userId !== session.sub) return { ok: false, error: 'Forbidden: cannot copy another professional schedule.' };
+  const uniqueTargets = [...new Set(targetDays)].filter((day) => Number.isInteger(day) && day >= 0 && day <= 6 && day !== sourceDay);
+  const source = await db.agentBreak.findMany({ where: { agentId, dayOfWeek: sourceDay }, select: { startTime: true, endTime: true } });
+  if (source.length === 0) return { ok: false, error: 'The source day has no breaks to copy.' };
+  await db.$transaction(async (tx) => {
+    for (const day of uniqueTargets) {
+      const hours = await tx.agentWeeklyHour.findUnique({ where: { agentId_dayOfWeek: { agentId, dayOfWeek: day } } });
+      if (!hours || hours.isClosed) throw new Error(`Target day ${day} is closed.`);
+      validateScheduleBreaks(hours, source);
+      await tx.agentBreak.deleteMany({ where: { agentId, dayOfWeek: day } });
+      await tx.agentBreak.createMany({ data: source.map((item) => ({ agentId, dayOfWeek: day, startTime: item.startTime, endTime: item.endTime })) });
+    }
   });
   revalidatePath('/agent/profile');
   return { ok: true };
