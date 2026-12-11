@@ -27,7 +27,7 @@ fun FavoritesScreen(apiClient: BookAmigoApiClient) {
     var favorites by remember { mutableStateOf<List<FavoriteDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    fun refresh() { scope.launch { loading = true; error = null; when (val result = apiClient.getFavorites()) { is ApiResult.Success -> favorites = result.data.favorites; is ApiResult.Error -> error = "We couldn't load your saved professionals. Please try again." }; loading = false } }
+    fun refresh() { scope.launch { loading = true; error = null; when (val result = apiClient.getFavorites()) { is ApiResult.Success -> favorites = result.data.favorites; is ApiResult.Error -> error = "Saved professionals unavailable (${result.code}). Please try again." }; loading = false } }
     LaunchedEffect(Unit) { refresh() }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Saved Professionals", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("Your trusted professionals, ready when you are.", style = MaterialTheme.typography.bodySmall) }
@@ -56,13 +56,17 @@ fun CustomerHomeScreen(
     userName: String?,
     apiClient: BookAmigoApiClient,
     onSelectCategory: (ServiceCategoryDto) -> Unit,
+    onOpenNotifications: () -> Unit = {},
 ) {
+    val scope = rememberCoroutineScope()
     var categories by remember { mutableStateOf<List<ServiceCategoryDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) {
+    fun refresh() {
+        // Real catalogue data only; an empty response remains an intentional empty state.
+        scope.launch {
         loading = true
         error = null
         when (val res = apiClient.getCategories()) {
@@ -70,7 +74,9 @@ fun CustomerHomeScreen(
             is ApiResult.Error -> error = customerError(res.message)
         }
         loading = false
+        }
     }
+    LaunchedEffect(Unit) { refresh() }
 
     val visibleCategories = categories.filter { category ->
         query.isBlank() || category.name.contains(query, ignoreCase = true) || category.group.orEmpty().contains(query, ignoreCase = true)
@@ -83,24 +89,35 @@ fun CustomerHomeScreen(
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Good day, ${userName ?: "Customer"}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = com.bookamigo.shared.theme.BookAmigoColors.OnDark)
-                    Text("Trusted home services, right at your doorstep.", color = com.bookamigo.shared.theme.BookAmigoColors.WarmBeigeSurface)
-                    BookAmigoStatusBadge(label = "⌖ Rajahmundry", isPositive = true)
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Good day, ${userName ?: "there"}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = com.bookamigo.shared.theme.BookAmigoColors.OnDark)
+                            Text("What can we help you with today?", color = com.bookamigo.shared.theme.BookAmigoColors.WarmBeigeSurface)
+                        }
+                        BookAmigoSecondaryButton(text = "Notifications", onClick = onOpenNotifications, modifier = Modifier.width(128.dp))
+                    }
+                    BookAmigoStatusBadge(label = "Service area · Set in Profile", isPositive = true)
                 }
             }
         }
         item {
-            BookAmigoTextField(value = query, onValueChange = { query = it }, label = "Search services, e.g. AC repair")
+            BookAmigoTextField(value = query, onValueChange = { query = it }, label = "Search services or categories")
         }
         item {
-            Text("Popular categories", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Browse services", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Trusted professionals for your home", style = MaterialTheme.typography.bodySmall)
+                }
+                BookAmigoStatusBadge(label = "Verified")
+            }
         }
         if (loading) {
             item { BookAmigoSkeletonCard() }
             item { BookAmigoSkeletonCard() }
         } else if (error != null) {
-            item { BookAmigoErrorBanner("We couldn't load services right now. Check your connection and try again.") }
+            item { BookAmigoErrorBanner(error!!); BookAmigoSecondaryButton(text = "Try again", onClick = { refresh() }) }
         } else if (categories.isEmpty()) {
             item { BookAmigoEmptyState("No Service Categories", "Categories will appear once configured in BookAmigo-Dev.") }
         } else {
@@ -395,7 +412,7 @@ fun CustomerBookingsScreen(
             error = null
             when (val res = apiClient.getCustomerBookings()) {
                 is ApiResult.Success -> bookings = res.data.bookings
-                is ApiResult.Error -> error = customerError(res.message)
+                is ApiResult.Error -> error = "Bookings unavailable (${res.code}). ${customerError(res.message)}"
             }
             loading = false
         }

@@ -115,27 +115,27 @@ fun BookAmigoApp(
                             selected = screen == Screen.CustomerHome || screen == Screen.AgentDashboard,
                             onClick = { replaceRoot(if (isAgent) Screen.AgentDashboard else Screen.CustomerHome) },
                             label = { Text(if (isAgent) "Dashboard" else "Home") },
-                            icon = {},
+                            icon = { Text(if (isAgent) "▣" else "⌂") },
                         )
                         NavigationBarItem(
                             selected = screen == Screen.CustomerBookings || screen == Screen.AgentJobs,
                             onClick = { navigateTo(if (isAgent) Screen.AgentJobs else Screen.CustomerBookings) },
                             label = { Text(if (isAgent) "Jobs" else "Bookings") },
-                            icon = {},
+                            icon = { Text(if (isAgent) "✓" else "▤") },
                         )
                         NavigationBarItem(
                             selected = screen == Screen.Profile,
                             onClick = { navigateTo(Screen.Profile) },
                             label = { Text("Profile") },
-                            icon = {},
+                            icon = { Text("◉") },
                         )
                         if (!isAgent) NavigationBarItem(
                             selected = screen == Screen.Favorites,
                             onClick = { navigateTo(Screen.Favorites) },
                             label = { Text("Saved") },
-                            icon = {},
+                            icon = { Text("♡") },
                         )
-                        NavigationBarItem(selected = screen == Screen.Support, onClick = { navigateTo(Screen.Support) }, label = { Text("Support") }, icon = {})
+                        NavigationBarItem(selected = screen == Screen.Support, onClick = { navigateTo(Screen.Support) }, label = { Text("Support") }, icon = { Text("?") })
                         if (isAgent) NavigationBarItem(selected = screen == Screen.PayoutMethods, onClick = { navigateTo(Screen.PayoutMethods) }, label = { Text("Payout") }, icon = {})
                     }
                 }
@@ -204,6 +204,7 @@ fun BookAmigoApp(
                         userName = currentUser?.name,
                         apiClient = apiClient,
                         onSelectCategory = { cat -> navigateTo(Screen.CustomerServices(cat.id, cat.name)) },
+                        onOpenNotifications = { navigateTo(Screen.Notifications) },
                     )
 
                     is Screen.CustomerServices -> CustomerServicesScreen(
