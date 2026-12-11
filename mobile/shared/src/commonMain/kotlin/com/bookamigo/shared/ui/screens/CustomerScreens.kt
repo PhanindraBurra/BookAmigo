@@ -21,6 +21,30 @@ import com.bookamigo.shared.network.BookAmigoApiClient
 import com.bookamigo.shared.ui.components.*
 import kotlinx.coroutines.launch
 
+@Composable
+fun FavoritesScreen(apiClient: BookAmigoApiClient) {
+    val scope = rememberCoroutineScope()
+    var favorites by remember { mutableStateOf<List<FavoriteDto>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun refresh() { scope.launch { loading = true; error = null; when (val result = apiClient.getFavorites()) { is ApiResult.Success -> favorites = result.data.favorites; is ApiResult.Error -> error = "We couldn't load your saved professionals. Please try again." }; loading = false } }
+    LaunchedEffect(Unit) { refresh() }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("Saved Professionals", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("Your trusted professionals, ready when you are.", style = MaterialTheme.typography.bodySmall) }
+        if (loading) item { BookAmigoSkeletonCard() }
+        else if (error != null) item { BookAmigoErrorBanner(error!!); BookAmigoSecondaryButton(text = "Try again", onClick = { refresh() }) }
+        else if (favorites.isEmpty()) item { BookAmigoEmptyState("No saved professionals", "Tap the heart on a professional profile to save it here.") }
+        else items(favorites, key = { it.id }) { favorite ->
+            BookAmigoCard {
+                Text(favorite.agent?.name ?: "Professional", fontWeight = FontWeight.SemiBold)
+                favorite.agent?.bio?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                favorite.agent?.experienceYears?.let { Text("$it years experience", style = MaterialTheme.typography.labelMedium) }
+                BookAmigoSecondaryButton(text = "Remove", onClick = { scope.launch { if (apiClient.removeFavorite(favorite.agentId) is ApiResult.Success) favorites = favorites.filterNot { it.id == favorite.id } } })
+            }
+        }
+    }
+}
+
 private fun customerError(message: String): String = when {
     message.contains("timeout", ignoreCase = true) || message.contains("connect", ignoreCase = true) -> "We couldn't reach BookAmigo right now. Check your connection and try again."
     message.contains("unauthorized", ignoreCase = true) || message.contains("forbidden", ignoreCase = true) -> "Your session needs attention. Please sign in again."

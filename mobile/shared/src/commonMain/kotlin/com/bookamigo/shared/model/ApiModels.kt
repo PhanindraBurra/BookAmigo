@@ -88,6 +88,15 @@ data class ServicesResponse(
 )
 
 @Serializable
+data class FavoriteAgentDto(val id: String, val name: String? = null, val bio: String? = null, val experienceYears: Int? = null, val verificationStatus: String? = null)
+
+@Serializable
+data class FavoriteDto(val id: String, val agentId: String, val createdAt: String? = null, val agent: FavoriteAgentDto? = null)
+
+@Serializable
+data class FavoritesResponse(val favorites: List<FavoriteDto> = emptyList())
+
+@Serializable
 data class BookingSummaryDto(
     val id: String,
     val status: String,

@@ -101,7 +101,7 @@ class BookAmigoApiClient(
     suspend fun submitReview(bookingId: String, rating: Int, comment: String): ApiResult<Map<String, Boolean>> =
         postMarketplace("/customer/bookings/$bookingId/review", mapOf("rating" to rating, "comment" to comment))
 
-    suspend fun getFavorites(): ApiResult<Map<String, List<Map<String, String>>>> =
+    suspend fun getFavorites(): ApiResult<FavoritesResponse> =
         getMarketplace("/customer/favorites")
 
     suspend fun addFavorite(agentId: String): ApiResult<Map<String, Boolean>> =

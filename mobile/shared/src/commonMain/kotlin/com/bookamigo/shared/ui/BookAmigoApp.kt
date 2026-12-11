@@ -32,6 +32,7 @@ sealed class Screen {
     data object AgentJobs : Screen()
     data object Notifications : Screen()
     data object Wallet : Screen()
+    data object Favorites : Screen()
     data class BookingChat(val bookingId: String) : Screen()
     data object Profile : Screen()
 }
@@ -123,6 +124,12 @@ fun BookAmigoApp(
                             selected = screen == Screen.Profile,
                             onClick = { navigateTo(Screen.Profile) },
                             label = { Text("Profile") },
+                            icon = {},
+                        )
+                        if (!isAgent) NavigationBarItem(
+                            selected = screen == Screen.Favorites,
+                            onClick = { navigateTo(Screen.Favorites) },
+                            label = { Text("Saved") },
                             icon = {},
                         )
                     }
@@ -222,6 +229,8 @@ fun BookAmigoApp(
                     Screen.Notifications -> NotificationsScreen(apiClient = apiClient)
 
                     Screen.Wallet -> WalletScreen(apiClient = apiClient)
+
+                    Screen.Favorites -> FavoritesScreen(apiClient = apiClient)
 
                     is Screen.BookingChat -> BookingChatScreen(
                         bookingId = active.bookingId,
