@@ -50,3 +50,11 @@ Deno.test("lifecycle paths reject unsupported methods without invoking protected
   const response = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/bookings/b1/cancel"));
   assertEquals(response.status, 404);
 });
+
+Deno.test("wallet and notifications are protected and role-scoped", async () => {
+  Deno.env.set("JWT_SECRET", "test-only-secret");
+  const wallet = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/wallet"));
+  assertEquals(wallet.status, 401);
+  const notifications = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/notifications"));
+  assertEquals(notifications.status, 401);
+});

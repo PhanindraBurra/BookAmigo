@@ -60,25 +60,25 @@ class BookAmigoApiClient(
     }
 
     suspend fun getCategories(): ApiResult<CategoriesResponse> =
-        get("/api/v1/customer/categories")
+        getMarketplace("/categories")
 
     suspend fun getServices(categoryId: String? = null): ApiResult<ServicesResponse> =
-        get(if (categoryId != null) "/api/v1/customer/services?categoryId=$categoryId" else "/api/v1/customer/services")
+        getMarketplace(if (categoryId != null) "/services?categoryId=$categoryId" else "/services")
 
     suspend fun getAddresses(): ApiResult<AddressesResponse> =
-        get("/api/v1/customer/addresses")
+        getMarketplace("/customer/addresses")
 
     suspend fun createAddress(label: String, line1: String, city: String, pincode: String): ApiResult<CreateAddressResponse> =
-        post("/api/v1/customer/addresses", CreateAddressRequest(label, line1, city, pincode))
+        postMarketplace("/customer/addresses", CreateAddressRequest(label, line1, city, pincode))
 
     suspend fun createBooking(serviceId: String, addressId: String, scheduledAt: String, durationMins: Int = 60): ApiResult<CreateBookingResponse> =
-        post("/api/v1/customer/bookings", CreateBookingRequest(serviceId, addressId, scheduledAt, durationMins))
+        postMarketplace("/customer/bookings", CreateBookingRequest(serviceId, addressId, scheduledAt, durationMins))
 
     suspend fun cancelBooking(bookingId: String): ApiResult<JobActionResponse> =
-        post("/api/v1/customer/bookings/$bookingId/cancel", emptyMap<String, String>())
+        postMarketplace("/customer/bookings/$bookingId/cancel", emptyMap<String, String>())
 
     suspend fun getCustomerBookings(): ApiResult<BookingsResponse> =
-        get("/api/v1/customer/bookings")
+        getMarketplace("/customer/bookings")
 
     suspend fun getWallet(): ApiResult<WalletResponse> =
         get("/api/v1/customer/wallet")
@@ -203,9 +203,17 @@ class BookAmigoApiClient(
     }
 
     private suspend inline fun <reified Res> get(path: String): ApiResult<Res> {
+        return getFrom(config.apiBaseUrl, path)
+    }
+
+    private suspend inline fun <reified Res> getMarketplace(path: String): ApiResult<Res> {
+        return getFrom(config.marketplaceBaseUrl ?: config.apiBaseUrl, path)
+    }
+
+    private suspend inline fun <reified Res> getFrom(baseUrl: String, path: String): ApiResult<Res> {
         return try {
             val token = tokenStorage.getToken()
-            val response = client.get("${config.apiBaseUrl}$path") {
+            val response = client.get("$baseUrl$path") {
                 if (!token.isNullOrBlank()) {
                     header(HttpHeaders.Authorization, "Bearer $token")
                 }
@@ -228,9 +236,24 @@ class BookAmigoApiClient(
         path: String,
         body: Req,
     ): ApiResult<Res> {
+        return postTo(config.apiBaseUrl, path, body)
+    }
+
+    private suspend inline fun <reified Req, reified Res> postMarketplace(
+        path: String,
+        body: Req,
+    ): ApiResult<Res> {
+        return postTo(config.marketplaceBaseUrl ?: config.apiBaseUrl, path, body)
+    }
+
+    private suspend inline fun <reified Req, reified Res> postTo(
+        baseUrl: String,
+        path: String,
+        body: Req,
+    ): ApiResult<Res> {
         return try {
             val token = tokenStorage.getToken()
-            val response = client.post("${config.apiBaseUrl}$path") {
+            val response = client.post("$baseUrl$path") {
                 contentType(ContentType.Application.Json)
                 if (!token.isNullOrBlank()) {
                     header(HttpHeaders.Authorization, "Bearer $token")

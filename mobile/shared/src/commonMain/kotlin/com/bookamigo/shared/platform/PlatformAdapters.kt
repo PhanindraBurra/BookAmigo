@@ -19,6 +19,7 @@ class InMemoryTokenStorage : SecureTokenStorage {
 
 data class AppConfig(
     val apiBaseUrl: String,
+    val marketplaceBaseUrl: String? = null,
     val isProduction: Boolean = false,
 )
 
