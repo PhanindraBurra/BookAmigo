@@ -72,3 +72,9 @@ Deno.test("coupon and chat routes fail closed before data access", async () => {
   const chat = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/customer/bookings/b1/messages"));
   assertEquals(chat.status, 401);
 });
+
+Deno.test("notification read mutation is authenticated before ownership lookup", async () => {
+  Deno.env.set("JWT_SECRET", "test-only-secret");
+  const response = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/notifications/n1/read", { method: "POST" }));
+  assertEquals(response.status, 401);
+});

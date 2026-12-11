@@ -86,6 +86,9 @@ class BookAmigoApiClient(
     suspend fun getNotifications(): ApiResult<NotificationsResponse> =
         getMarketplace("/notifications")
 
+    suspend fun markNotificationRead(notificationId: String): ApiResult<Map<String, Boolean>> =
+        postMarketplace("/notifications/$notificationId/read", emptyMap<String, String>())
+
     suspend fun getBookingMessages(bookingId: String): ApiResult<MessagesResponse> =
         getMarketplace("/customer/bookings/$bookingId/messages")
 
