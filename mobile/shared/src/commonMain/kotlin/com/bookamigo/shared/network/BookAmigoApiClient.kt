@@ -18,6 +18,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 sealed class ApiResult<out T> {
     data class Success<T>(val data: T) : ApiResult<T>()
@@ -28,6 +30,7 @@ class BookAmigoApiClient(
     private val config: AppConfig,
     private val tokenStorage: SecureTokenStorage,
 ) {
+    private val refreshMutex = Mutex()
     private val client = HttpClient {
         install(WebSockets)
         install(ContentNegotiation) {
@@ -55,14 +58,32 @@ class BookAmigoApiClient(
         post("/api/v1/auth/switch-role", RoleSwitchRequest(role))
 
     suspend fun logout(): ApiResult<Unit> {
-        tokenStorage.clearToken()
+        runCatching { postAuth<Map<String, String>, Map<String, Boolean>>("/logout", emptyMap()) }
+        tokenStorage.clearSession()
         return ApiResult.Success(Unit)
     }
 
-    suspend fun refreshSession(): ApiResult<AuthResponse> {
-        val result = postAuth<Map<String, String>, AuthResponse>("/refresh", emptyMap())
-        if (result is ApiResult.Success) tokenStorage.saveToken(result.data.token)
-        return result
+    suspend fun restoreSession(): ApiResult<AuthResponse> = refreshMutex.withLock {
+        val stored = tokenStorage.getSession() ?: return@withLock ApiResult.Error("NO_SESSION", "No saved session.")
+        when (val result = postAuth<Map<String, String>, AuthResponse>("/refresh", emptyMap())) {
+            is ApiResult.Success -> {
+                tokenStorage.saveSession(result.data.token, result.data.user)
+                result
+            }
+            is ApiResult.Error -> if (result.code in setOf("HTTP_401", "UNAUTHORIZED", "SESSION_REVOKED")) {
+                tokenStorage.clearSession()
+                result
+            } else {
+                // Keep the encrypted session for temporary offline/network failures.
+                ApiResult.Success(AuthResponse(stored.token, stored.user))
+            }
+        }
+    }
+
+    suspend fun refreshSession(): ApiResult<AuthResponse> = restoreSession()
+
+    suspend fun persistAuth(response: AuthResponse) {
+        tokenStorage.saveSession(response.token, response.user)
     }
 
     suspend fun deleteAccount(): ApiResult<Map<String, Boolean>> =
@@ -429,7 +450,7 @@ class BookAmigoApiClient(
             mapOf("idToken" to idToken, "role" to role),
         )
         if (result is ApiResult.Success) {
-            tokenStorage.saveToken(result.data.token)
+            tokenStorage.saveSession(result.data.token, result.data.user)
         }
         return result
     }

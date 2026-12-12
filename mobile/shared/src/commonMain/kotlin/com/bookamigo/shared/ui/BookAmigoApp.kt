@@ -87,6 +87,18 @@ fun BookAmigoApp(
         var currentUser by remember { mutableStateOf<AuthUser?>(null) }
         var loading by remember { mutableStateOf(false) }
         var errorMessage by remember { mutableStateOf<String?>(null) }
+        var sessionReady by remember { mutableStateOf(false) }
+
+        LaunchedEffect(apiClient) {
+            when (val restored = apiClient.restoreSession()) {
+                is ApiResult.Success -> {
+                    currentUser = restored.data.user
+                    replaceRoot(if (restored.data.user.role == UserRole.AGENT) Screen.AgentDashboard else Screen.CustomerHome)
+                }
+                is ApiResult.Error -> Unit
+            }
+            sessionReady = true
+        }
 
         val isAuthenticated = currentUser != null &&
             screen != Screen.Welcome &&
@@ -94,7 +106,12 @@ fun BookAmigoApp(
             screen != Screen.Register &&
             screen !is Screen.PhoneOtp
 
-        Scaffold(
+        if (!sessionReady) {
+            Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                CircularProgressIndicator(color = BookAmigoColors.GoldenYellowAccent)
+                Text("Restoring your secure session…", modifier = Modifier.padding(top = 72.dp), color = BookAmigoColors.NightNavyPrimary)
+            }
+        } else Scaffold(
             containerColor = BookAmigoColors.WarmBeigeBackground,
             topBar = {
                 if (isAuthenticated) {
@@ -435,8 +452,9 @@ fun BookAmigoApp(
                                     errorMessage = null
                                     when (val res = apiClient.switchRole(nextRole)) {
                                         is ApiResult.Success -> {
-                                            tokenStorage.saveToken(res.data.token)
-                                            currentUser = currentUser?.copy(role = res.data.role)
+                                            val updatedUser = currentUser?.copy(role = res.data.role)
+                                            if (updatedUser != null) apiClient.persistAuth(AuthResponse(res.data.token, updatedUser))
+                                            currentUser = updatedUser
                                             replaceRoot(if (res.data.role == UserRole.AGENT) Screen.AgentDashboard else Screen.CustomerHome)
                                         }
                                         is ApiResult.Error -> errorMessage = "${res.code}: ${res.message}"

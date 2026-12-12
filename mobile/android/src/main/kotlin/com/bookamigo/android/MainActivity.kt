@@ -21,6 +21,7 @@ import com.bookamigo.shared.platform.AndroidFilePickerBridge
 import com.bookamigo.shared.platform.AndroidFirebaseBridge
 import com.bookamigo.shared.platform.AndroidLocationBridge
 import com.bookamigo.shared.platform.AndroidNavigationBridge
+import com.bookamigo.shared.platform.AndroidAppContext
 import com.bookamigo.shared.platform.FilePickerAdapter
 import com.bookamigo.shared.platform.FirebaseAuthAdapter
 import com.bookamigo.shared.platform.FirebasePhoneAuthResult
@@ -96,6 +97,7 @@ class MainActivity : ComponentActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        AndroidAppContext.applicationContext = applicationContext
         AndroidNavigationBridge.open = { latitude, longitude ->
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$latitude,$longitude")))
         }

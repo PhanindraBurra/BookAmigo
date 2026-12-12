@@ -2,17 +2,67 @@ package com.bookamigo.shared.platform
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.interop.UIKitView
-import kotlinx.cinterop.ExperimentalForeignApi
 import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.MapKit.MKCoordinateRegionMakeWithDistance
 import platform.MapKit.MKMapView
 import platform.MapKit.MKPointAnnotation
 import platform.UIKit.UIApplication
 import platform.Foundation.NSURL
+import platform.Foundation.NSData
+import platform.Security.SecItemAdd
+import platform.Security.SecItemCopyMatching
+import platform.Security.SecItemDelete
+import platform.Security.kSecAttrAccount
+import platform.Security.kSecClass
+import platform.Security.kSecClassGenericPassword
+import platform.Security.kSecMatchLimit
+import platform.Security.kSecMatchLimitOne
+import platform.Security.kSecReturnData
+import platform.Security.kSecValueData
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.CFTypeRefVar
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.addressOf
+import platform.CoreFoundation.kCFBooleanTrue
 
 actual fun platformName(): String = "iOS"
 
-actual fun createPlatformTokenStorage(): SecureTokenStorage = InMemoryTokenStorage()
+@OptIn(ExperimentalForeignApi::class)
+private class IosKeychainSessionStorage : SecureTokenStorage {
+    private val service = "com.bookamigo.session"
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private fun query(returnData: Boolean = false): MutableMap<Any?, Any?> = mutableMapOf(
+        kSecClass as Any? to kSecClassGenericPassword as Any?,
+        kSecAttrAccount as Any? to service,
+        kSecMatchLimit as Any? to kSecMatchLimitOne,
+        kSecReturnData as Any? to if (returnData) kCFBooleanTrue else false,
+    )
+
+    override suspend fun saveSession(token: String, user: com.bookamigo.shared.model.AuthUser) {
+        val bytes = json.encodeToString(StoredAuthSession(token, user)).encodeToByteArray()
+        val data = bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
+        SecItemDelete(query().toMap())
+        val item = query().apply { put(kSecValueData as Any?, data) }
+        check(SecItemAdd(item.toMap(), null) == 0) { "Unable to persist Keychain session." }
+    }
+
+    override suspend fun getSession(): StoredAuthSession? = memScoped {
+        val result = alloc<CFTypeRefVar<Any?>>()
+        if (SecItemCopyMatching(query(returnData = true).toMap(), result.ptr) != 0) return@memScoped null
+        val data = result.value as? NSData ?: return@memScoped null
+        val bytes = ByteArray(data.length.toInt())
+        bytes.usePinned { data.getBytes(it.addressOf(0), data.length) }
+        runCatching { json.decodeFromString<StoredAuthSession>(bytes.decodeToString()) }.getOrNull()
+    }
+    override suspend fun clearSession() { SecItemDelete(query().toMap()) }
+}
+
+actual fun createPlatformTokenStorage(): SecureTokenStorage = IosKeychainSessionStorage()
 
 /**
  * Native iOS Firebase bridge populated by `BookAmigoApp.swift` using `FirebaseAuth`

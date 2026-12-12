@@ -514,7 +514,7 @@ fun LoginScreen(
                     error = null
                     when (val res = apiClient.login(email.trim(), password)) {
                         is ApiResult.Success -> {
-                            tokenStorage.saveToken(res.data.token)
+                            apiClient.persistAuth(res.data)
                             onLoginSuccess(res.data.user)
                         }
                         is ApiResult.Error -> error = authCustomerError(res.message)
@@ -626,7 +626,7 @@ fun RegisterScreen(
                     error = null
                     when (val res = apiClient.register(email.trim(), password, name.trim())) {
                         is ApiResult.Success -> {
-                            tokenStorage.saveToken(res.data.token)
+                            apiClient.persistAuth(res.data)
                             onRegisterSuccess(res.data.user)
                         }
                         is ApiResult.Error -> error = authCustomerError(res.message)

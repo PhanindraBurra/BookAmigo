@@ -1,23 +1,31 @@
 package com.bookamigo.shared.platform
 
 import androidx.compose.runtime.Composable
+import com.bookamigo.shared.model.AuthUser
+import kotlinx.serialization.Serializable
 
 interface SecureTokenStorage {
-    suspend fun saveToken(token: String)
-    suspend fun getToken(): String?
-    suspend fun clearToken()
+    suspend fun saveSession(token: String, user: AuthUser)
+    suspend fun getSession(): StoredAuthSession?
+    suspend fun clearSession()
+
+    suspend fun saveToken(token: String) {
+        val existing = getSession()
+        if (existing != null) saveSession(token, existing.user)
+    }
+    suspend fun getToken(): String? = getSession()?.token
+    suspend fun clearToken() = clearSession()
 }
 
 class InMemoryTokenStorage : SecureTokenStorage {
-    private var token: String? = null
-    override suspend fun saveToken(token: String) {
-        this.token = token
-    }
-    override suspend fun getToken(): String? = token
-    override suspend fun clearToken() {
-        token = null
-    }
+    private var session: StoredAuthSession? = null
+    override suspend fun saveSession(token: String, user: AuthUser) { session = StoredAuthSession(token, user) }
+    override suspend fun getSession(): StoredAuthSession? = session
+    override suspend fun clearSession() { session = null }
 }
+
+@Serializable
+data class StoredAuthSession(val token: String, val user: AuthUser)
 
 data class AppConfig(
     val apiBaseUrl: String,

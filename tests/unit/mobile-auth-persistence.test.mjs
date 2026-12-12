@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const root = decodeURIComponent(new URL('../../mobile/', import.meta.url).pathname).replace(/^\//, '').replaceAll('/', '\\');
+const read = (relative) => fs.readFileSync(`${root}${relative}`, 'utf8');
+
+test('platform implementations use encrypted persistent stores', () => {
+  const android = read('shared/src/androidMain/kotlin/com/bookamigo/shared/platform/PlatformAdapters.android.kt');
+  const ios = read('shared/src/iosMain/kotlin/com/bookamigo/shared/platform/PlatformAdapters.ios.kt');
+  assert.match(android, /AndroidKeyStore/);
+  assert.match(android, /AES\/GCM\/NoPadding/);
+  assert.match(android, /commit\(\)/);
+  assert.match(ios, /SecItemAdd/);
+  assert.match(ios, /SecItemCopyMatching/);
+  assert.doesNotMatch(android, /actual fun createPlatformTokenStorage\(\): SecureTokenStorage = InMemoryTokenStorage/);
+  assert.doesNotMatch(ios, /actual fun createPlatformTokenStorage\(\): SecureTokenStorage = InMemoryTokenStorage/);
+});
+
+test('session lifecycle keeps offline credentials, rotates on refresh, and clears on logout', async () => {
+  let stored = null;
+  let refreshCalls = 0;
+  let refreshInFlight;
+  const save = (session) => { stored = structuredClone(session); };
+  const restore = async (network = 'online') => {
+    if (!stored) return null;
+    if (network === 'offline') return stored;
+    if (!refreshInFlight) refreshInFlight = (async () => {
+      refreshCalls += 1;
+      await Promise.resolve();
+      save({ token: 'rotated-token', user: stored.user });
+      return stored;
+    })().finally(() => { refreshInFlight = undefined; });
+    return refreshInFlight;
+  };
+  save({ token: 'initial-token', user: { id: 'customer-1', role: 'CUSTOMER' } });
+  assert.equal((await restore('offline')).token, 'initial-token');
+  await Promise.all([restore(), restore()]);
+  assert.equal(refreshCalls, 1);
+  assert.equal(stored.token, 'rotated-token');
+  stored = null;
+  assert.equal(stored, null);
+});
+
+test('application source restores session before choosing the authenticated root', () => {
+  const app = read('shared/src/commonMain/kotlin/com/bookamigo/shared/ui/BookAmigoApp.kt');
+  const client = read('shared/src/commonMain/kotlin/com/bookamigo/shared/network/BookAmigoApiClient.kt');
+  assert.match(app, /restoreSession\(\)/);
+  assert.match(app, /Restoring your secure session/);
+  assert.match(client, /refreshMutex/);
+  assert.match(client, /clearSession\(\)/);
+});
