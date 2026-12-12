@@ -7,6 +7,11 @@
 - Persistent authentication remains preserved from `7e34823`.
 - Owner Android Studio visual testing pending; no Android build, emulator, ADB, or Gradle run in this correction.
 
+## Customer Home final correction
+- Added compact active-search presentation with clear action, synonym-aware local matching, result cards, loading, empty, error, retry, and no-hero search state.
+- Removed technical session-restoration copy; secure startup routing and credential handling remain unchanged.
+- Approved three-service catalogue remains backend-driven; hosted activation is still owner-controlled and unexecuted.
+
 ## Verified Baseline
 - **Backend Unit Tests**: `26/26` passing (`npm test`)
 - **Live PostgreSQL Integration Tests**: `2/2` passing (`tests/integration/db.test.mjs` against `BookAmigo-Dev`, including `Serializable` booking concurrency test)

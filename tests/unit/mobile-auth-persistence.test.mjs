@@ -46,7 +46,7 @@ test('application source restores session before choosing the authenticated root
   const app = read('shared/src/commonMain/kotlin/com/bookamigo/shared/ui/BookAmigoApp.kt');
   const client = read('shared/src/commonMain/kotlin/com/bookamigo/shared/network/BookAmigoApiClient.kt');
   assert.match(app, /restoreSession\(\)/);
-  assert.match(app, /Restoring your secure session/);
+  assert.match(app, /BookAmigo/);
   assert.match(client, /refreshMutex/);
   assert.match(client, /clearSession\(\)/);
 });
@@ -75,4 +75,14 @@ test('appearance switching is removed and authentication fields use explicit lig
   assert.doesNotMatch(app, /AppearanceMode|appearanceStore|Text\("Appearance"/);
   assert.match(auth, /focusedTextColor = BookAmigoColors\.NightNavyPrimary/);
   assert.match(auth, /cursorColor = BookAmigoColors\.GoldenYellowAccent/);
+});
+
+test('customer home has a compact active-search state and no technical restore copy', () => {
+  const home = read('shared/src/commonMain/kotlin/com/bookamigo/shared/ui/screens/CustomerScreens.kt');
+  const app = read('shared/src/commonMain/kotlin/com/bookamigo/shared/ui/BookAmigoApp.kt');
+  assert.match(home, /searchFocused/);
+  assert.match(home, /Search for a service/);
+  assert.match(home, /Clear search/);
+  assert.match(home, /No matching services/);
+  assert.doesNotMatch(app, /Restoring your secure session/);
 });

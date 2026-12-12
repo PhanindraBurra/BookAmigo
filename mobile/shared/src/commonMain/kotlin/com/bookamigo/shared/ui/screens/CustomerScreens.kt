@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
@@ -18,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bookamigo.shared.model.*
@@ -145,6 +147,7 @@ fun CustomerHomeScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
+    var searchFocused by remember { mutableStateOf(false) }
 
     fun refresh() {
         // Real catalogue data only; an empty response remains an intentional empty state.
@@ -166,25 +169,25 @@ fun CustomerHomeScreen(
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
-            Surface(color = BookAmigoColors.NightNavyPrimary, shape = androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp), modifier = Modifier.fillMaxWidth()) {
+            Surface(color = BookAmigoColors.WarmBeigeBackground, shape = androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.clickable(onClick = onOpenLocation), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Surface(color = BookAmigoColors.GoldenYellowAccent, shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), modifier = Modifier.size(34.dp)) { Box(contentAlignment = Alignment.Center) { Text("A", color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.Bold) } }
+                            Surface(color = BookAmigoColors.NightNavyPrimary, shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), modifier = Modifier.size(34.dp)) { Box(contentAlignment = Alignment.Center) { Text("A", color = BookAmigoColors.GoldenYellowAccent, fontWeight = FontWeight.Bold) } }
                             Column {
-                                Row(verticalAlignment = Alignment.CenterVertically) { Text("Danavaipeta", color = BookAmigoColors.OnDark, fontWeight = FontWeight.SemiBold); Icon(Icons.Default.ExpandMore, contentDescription = "Choose address", tint = BookAmigoColors.GoldenYellowHighlight) }
-                                Text("Rajahmundry • Choose address", color = BookAmigoColors.WarmBeigeSurface, style = MaterialTheme.typography.labelSmall)
+                                Row(verticalAlignment = Alignment.CenterVertically) { Text("Danavaipeta", color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.SemiBold); Icon(Icons.Default.ExpandMore, contentDescription = "Choose address", tint = BookAmigoColors.NightNavyPrimary) }
+                                Text("Rajahmundry • Choose address", color = BookAmigoColors.NightNavySecondary, style = MaterialTheme.typography.labelSmall)
                             }
                         }
-                        IconButton(onClick = onOpenNotifications) { Icon(Icons.Default.NotificationsNone, contentDescription = "Notifications", tint = BookAmigoColors.OnDark) }
+                        IconButton(onClick = onOpenNotifications) { Icon(Icons.Default.NotificationsNone, contentDescription = "Notifications", tint = BookAmigoColors.NightNavyPrimary) }
                     }
-                    Text("Good day, ${userName ?: "there"}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = BookAmigoColors.OnDark)
-                    Text("What can we help you with today?", color = BookAmigoColors.WarmBeigeSurface)
-                    OutlinedTextField(value = query, onValueChange = { query = it }, placeholder = { Text("What service do you need today?") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }, trailingIcon = { Icon(Icons.Default.Tune, contentDescription = "Filter") }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(), colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(unfocusedContainerColor = BookAmigoColors.WarmBeigeBackground, focusedContainerColor = BookAmigoColors.WarmBeigeBackground, unfocusedBorderColor = BookAmigoColors.WarmBeigeSurface, focusedBorderColor = BookAmigoColors.GoldenYellowAccent))
+                    Text("Good day, ${userName ?: "there"}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary, maxLines = 1)
+                    Text("What can we help you with today?", color = BookAmigoColors.NightNavySecondary)
+                    OutlinedTextField(value = query, onValueChange = { query = it }, placeholder = { Text("Search for a service", maxLines = 1) }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search") }, trailingIcon = { if (query.isNotBlank()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, contentDescription = "Clear search") } }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).onFocusChanged { searchFocused = it.isFocused }, colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(unfocusedContainerColor = BookAmigoColors.WarmBeigeBackground, focusedContainerColor = BookAmigoColors.WarmBeigeBackground, unfocusedBorderColor = BookAmigoColors.WarmBeigeSurface, focusedBorderColor = BookAmigoColors.GoldenYellowAccent))
                 }
             }
         }
-        item {
+        if (!searchFocused && query.isBlank()) item {
             Box(Modifier.fillMaxWidth()) {
             Surface(
                 color = BookAmigoColors.NightNavyPrimary,
@@ -208,7 +211,7 @@ fun CustomerHomeScreen(
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(16.dp).background(BookAmigoColors.GoldenYellowAccent, androidx.compose.foundation.shape.RoundedCornerShape(topStart = 50.dp, topEnd = 50.dp)))
             }
         }
-        item {
+        if (!searchFocused && query.isBlank()) item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Browse services", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -217,7 +220,32 @@ fun CustomerHomeScreen(
                 BookAmigoStatusBadge(label = "Verified")
             }
         }
-        if (loading) {
+        if (searchFocused || query.isNotBlank()) {
+            item { Text("Search results", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary) }
+            if (loading) item { BookAmigoSkeletonCard() }
+            else if (error != null) item { BookAmigoErrorBanner(error!!); BookAmigoSecondaryButton(text = "Try again", onClick = { refresh() }) }
+            else if (visibleCategories.isEmpty()) item { BookAmigoEmptyState("No matching services", "Try electrician, plumbing or home cleaning.") }
+            else item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    visibleCategories.forEach { cat ->
+                        Surface(color = BookAmigoColors.WarmBeigeSurface, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable { onSelectCategory(cat) }) {
+                            Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Box(Modifier.size(64.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                                    when (cat.slug.lowercase()) {
+                                        "electrician", "electricians", "electrical" -> Image(painterResource(Res.drawable.service_category_electrical), cat.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                        "plumber", "plumbers", "plumbing" -> Image(painterResource(Res.drawable.service_category_plumbing), cat.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                        "home-cleaning", "house-cleaning", "cleaning" -> Image(painterResource(Res.drawable.service_category_cleaning), cat.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                        else -> Text(cat.name.take(1).uppercase(), color = BookAmigoColors.GoldenYellowAccent, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Text(cat.name, color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                Text("›", color = BookAmigoColors.NightNavyPrimary, style = MaterialTheme.typography.headlineSmall)
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (loading) {
             item { BookAmigoSkeletonCard() }
             item { BookAmigoSkeletonCard() }
         } else if (error != null) {
@@ -234,17 +262,14 @@ fun CustomerHomeScreen(
                             modifier = Modifier.width(150.dp).clickable { onSelectCategory(cat) },
                         ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Image(
-                                    painter = when (cat.slug.lowercase()) {
-                                        "electrician", "electricians", "electrical" -> painterResource(Res.drawable.service_category_electrical)
-                                        "plumber", "plumbers", "plumbing" -> painterResource(Res.drawable.service_category_plumbing)
-                                        "home-cleaning", "house-cleaning", "cleaning" -> painterResource(Res.drawable.service_category_cleaning)
-                                        else -> painterResource(Res.drawable.rajahmundry_bridge_hero)
-                                    },
-                                    contentDescription = cat.name,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxWidth().height(112.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
-                                )
+                                Box(Modifier.fillMaxWidth().height(112.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                                    when (cat.slug.lowercase()) {
+                                        "electrician", "electricians", "electrical" -> Image(painterResource(Res.drawable.service_category_electrical), cat.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                        "plumber", "plumbers", "plumbing" -> Image(painterResource(Res.drawable.service_category_plumbing), cat.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                        "home-cleaning", "house-cleaning", "cleaning" -> Image(painterResource(Res.drawable.service_category_cleaning), cat.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                        else -> Text(cat.name.take(1).uppercase(), color = BookAmigoColors.GoldenYellowAccent, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                                    }
+                                }
                                 Surface(color = BookAmigoColors.NightNavyPrimary, shape = androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp), modifier = Modifier.fillMaxWidth()) {
                                     Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text("✦", color = BookAmigoColors.GoldenYellowAccent)

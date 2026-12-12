@@ -118,7 +118,7 @@ fun BookAmigoApp(
         if (!sessionReady) {
             Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
                 CircularProgressIndicator(color = BookAmigoColors.GoldenYellowAccent)
-                Text("Restoring your secure session…", modifier = Modifier.padding(top = 72.dp), color = BookAmigoColors.NightNavyPrimary)
+                Text("BookAmigo", modifier = Modifier.padding(top = 72.dp), color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.Bold)
             }
         } else Scaffold(
             containerColor = BookAmigoColors.WarmBeigeBackground,
