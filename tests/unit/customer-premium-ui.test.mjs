@@ -15,7 +15,7 @@ test('customer marketplace screens expose premium states and real retry actions'
   assert.match(screens, /service_category_plumbing/);
   assert.match(screens, /service_category_cleaning/);
   const activation = fs.readFileSync('supabase/migrations/20261219_launch_category_activation.sql', 'utf8');
-  assert.match(activation, /set "isActive" = case/);
+  assert.match(activation, /update public\."ServiceCategory" set "isActive"/);
   assert.match(activation, /CATEGORY_DISABLED/);
   assert.match(activation, /before insert on public\."Booking"/);
   assert.match(activation, /BookAmigoLaunchCategoryActivationBackup/);
