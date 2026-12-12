@@ -222,9 +222,17 @@ fun CustomerHomeScreen(
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                             modifier = Modifier.width(150.dp).clickable { onSelectCategory(cat) },
                         ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Surface(
+                                    color = BookAmigoColors.NightNavyPrimary,
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                                    modifier = Modifier.size(42.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) { Text(cat.icon?.takeIf { it.isNotBlank() } ?: "✦", color = BookAmigoColors.GoldenYellowHighlight, style = MaterialTheme.typography.titleLarge) }
+                                }
                                 Text(cat.name, fontWeight = FontWeight.SemiBold)
                                 Text(cat.group ?: "Verified professionals", style = MaterialTheme.typography.labelSmall)
+                                BookAmigoStatusBadge(label = "Available", isPositive = true)
                             }
                         }
                     }

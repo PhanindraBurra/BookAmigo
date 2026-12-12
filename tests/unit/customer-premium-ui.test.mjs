@@ -10,6 +10,8 @@ test('customer marketplace screens expose premium states and real retry actions'
   const client = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/network/BookAmigoApiClient.kt', 'utf8');
   assert.match(screens, /Good day, \$\{userName \?: "there"\}/);
   assert.match(screens, /What service do you need today\?/);
+  assert.match(screens, /Available/);
+  assert.match(screens, /cat\.icon/);
   assert.match(screens, /onOpenNotifications/);
   assert.match(screens, /Saved professionals unavailable \(\$\{result\.code\}\)/);
   assert.match(screens, /Bookings unavailable \(\$\{res\.code\}\)/);

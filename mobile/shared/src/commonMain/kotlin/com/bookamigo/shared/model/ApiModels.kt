@@ -66,6 +66,7 @@ data class ServiceCategoryDto(
     val id: String,
     val name: String,
     val slug: String,
+    val icon: String? = null,
     val group: String? = null,
 )
 
