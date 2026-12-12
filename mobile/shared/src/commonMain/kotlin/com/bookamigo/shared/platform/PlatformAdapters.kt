@@ -17,21 +17,6 @@ interface SecureTokenStorage {
     suspend fun clearToken() = clearSession()
 }
 
-enum class AppearanceMode { SYSTEM, LIGHT, DARK }
-
-interface AppearancePreferenceStore {
-    suspend fun getMode(): AppearanceMode
-    suspend fun saveMode(mode: AppearanceMode)
-}
-
-class InMemoryAppearancePreferenceStore : AppearancePreferenceStore {
-    private var mode = AppearanceMode.SYSTEM
-    override suspend fun getMode() = mode
-    override suspend fun saveMode(mode: AppearanceMode) { this.mode = mode }
-}
-
-expect fun createAppearancePreferenceStore(): AppearancePreferenceStore
-
 class InMemoryTokenStorage : SecureTokenStorage {
     private var session: StoredAuthSession? = null
     override suspend fun saveSession(token: String, user: AuthUser) { session = StoredAuthSession(token, user) }

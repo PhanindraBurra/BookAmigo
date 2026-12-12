@@ -103,9 +103,13 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
-                android.graphics.Color.TRANSPARENT,
-                android.graphics.Color.TRANSPARENT,
-            )
+                android.graphics.Color.rgb(250, 246, 238),
+                android.graphics.Color.rgb(250, 246, 238),
+            ),
+            navigationBarStyle = SystemBarStyle.light(
+                android.graphics.Color.rgb(250, 246, 238),
+                android.graphics.Color.rgb(250, 246, 238),
+            ),
         )
         super.onCreate(savedInstanceState)
         val isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0

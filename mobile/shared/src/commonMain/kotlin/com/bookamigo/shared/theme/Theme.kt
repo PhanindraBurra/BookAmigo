@@ -2,11 +2,8 @@ package com.bookamigo.shared.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.graphics.Color
-import com.bookamigo.shared.platform.AppearanceMode
 
 object BookAmigoColors {
     val WarmBeigeSurface = Color(0xFFEDE4D3)
@@ -34,29 +31,10 @@ private val BookAmigoLightScheme = lightColorScheme(
     error = BookAmigoColors.ErrorRed,
 )
 
-private val BookAmigoDarkScheme = darkColorScheme(
-    primary = BookAmigoColors.GoldenYellowHighlight,
-    onPrimary = BookAmigoColors.NightNavyPrimary,
-    secondary = BookAmigoColors.WarmBeigeSurface,
-    onSecondary = BookAmigoColors.NightNavyPrimary,
-    tertiary = BookAmigoColors.GoldenYellowAccent,
-    onTertiary = BookAmigoColors.NightNavyPrimary,
-    background = BookAmigoColors.NightNavyPrimary,
-    onBackground = BookAmigoColors.WarmBeigeBackground,
-    surface = BookAmigoColors.NightNavySecondary,
-    onSurface = BookAmigoColors.WarmBeigeBackground,
-    error = Color(0xFFFFB4AB),
-)
-
 @Composable
-fun BookAmigoTheme(appearance: AppearanceMode = AppearanceMode.SYSTEM, content: @Composable () -> Unit) {
-    val dark = when (appearance) {
-        AppearanceMode.SYSTEM -> isSystemInDarkTheme()
-        AppearanceMode.LIGHT -> false
-        AppearanceMode.DARK -> true
-    }
+fun BookAmigoTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (dark) BookAmigoDarkScheme else BookAmigoLightScheme,
+        colorScheme = BookAmigoLightScheme,
         content = content,
     )
 }

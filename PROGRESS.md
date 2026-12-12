@@ -1,5 +1,12 @@
 # BookAmigo — Development Progress
 
+## Customer Home appearance correction
+- Checkpoint `950c018` Style C Home visuals preserved.
+- Checkpoint `b8143dc` dynamic appearance additions reversed per owner decision.
+- Fixed light palette, explicit authentication field contrast, and Android system-bar scrims implemented.
+- Persistent authentication remains preserved from `7e34823`.
+- Owner Android Studio visual testing pending; no Android build, emulator, ADB, or Gradle run in this correction.
+
 ## Verified Baseline
 - **Backend Unit Tests**: `26/26` passing (`npm test`)
 - **Live PostgreSQL Integration Tests**: `2/2` passing (`tests/integration/db.test.mjs` against `BookAmigo-Dev`, including `Serializable` booking concurrency test)

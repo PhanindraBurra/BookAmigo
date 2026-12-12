@@ -344,6 +344,15 @@ internal fun AuthInputField(
         enabled = enabled,
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth(),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = BookAmigoColors.NightNavyPrimary,
+            unfocusedTextColor = BookAmigoColors.NightNavyPrimary,
+            focusedPlaceholderColor = BookAmigoColors.NightNavySecondary,
+            unfocusedPlaceholderColor = BookAmigoColors.NightNavySecondary,
+            focusedBorderColor = BookAmigoColors.NightNavyPrimary,
+            unfocusedBorderColor = BookAmigoColors.NightNavySecondary,
+            cursorColor = BookAmigoColors.GoldenYellowAccent,
+        ),
     )
 }
 

@@ -54,8 +54,7 @@ test('application source restores session before choosing the authenticated root
 test('customer home uses persisted appearance mode and dynamic catalogue imagery', () => {
   const theme = read('shared/src/commonMain/kotlin/com/bookamigo/shared/theme/Theme.kt');
   const home = read('shared/src/commonMain/kotlin/com/bookamigo/shared/ui/screens/CustomerScreens.kt');
-  assert.match(theme, /AppearanceMode\.SYSTEM/);
-  assert.match(theme, /darkColorScheme/);
+  assert.match(theme, /lightColorScheme/);
   assert.match(home, /service_category_electrical/);
   assert.match(home, /onOpenLocation/);
   assert.doesNotMatch(home, /BookAmigoStatusBadge\(label = "Available"/);
@@ -66,4 +65,14 @@ test('customer home uses persisted appearance mode and dynamic catalogue imagery
   const app = read('shared/src/commonMain/kotlin/com/bookamigo/shared/ui/BookAmigoApp.kt');
   assert.match(app, /customerNavColors/);
   assert.match(app, /CalendarMonth/);
+});
+
+test('appearance switching is removed and authentication fields use explicit light contrast', () => {
+  const theme = read('shared/src/commonMain/kotlin/com/bookamigo/shared/theme/Theme.kt');
+  const app = read('shared/src/commonMain/kotlin/com/bookamigo/shared/ui/BookAmigoApp.kt');
+  const auth = read('shared/src/commonMain/kotlin/com/bookamigo/shared/ui/screens/AuthScreens.kt');
+  assert.doesNotMatch(theme, /darkColorScheme|AppearanceMode|isSystemInDarkTheme/);
+  assert.doesNotMatch(app, /AppearanceMode|appearanceStore|Text\("Appearance"/);
+  assert.match(auth, /focusedTextColor = BookAmigoColors\.NightNavyPrimary/);
+  assert.match(auth, /cursorColor = BookAmigoColors\.GoldenYellowAccent/);
 });
