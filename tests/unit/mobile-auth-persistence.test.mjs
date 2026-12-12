@@ -50,3 +50,13 @@ test('application source restores session before choosing the authenticated root
   assert.match(client, /refreshMutex/);
   assert.match(client, /clearSession\(\)/);
 });
+
+test('customer home uses persisted appearance mode and dynamic catalogue imagery', () => {
+  const theme = read('shared/src/commonMain/kotlin/com/bookamigo/shared/theme/Theme.kt');
+  const home = read('shared/src/commonMain/kotlin/com/bookamigo/shared/ui/screens/CustomerScreens.kt');
+  assert.match(theme, /AppearanceMode\.SYSTEM/);
+  assert.match(theme, /darkColorScheme/);
+  assert.match(home, /service_category_electrical/);
+  assert.match(home, /onOpenLocation/);
+  assert.doesNotMatch(home, /BookAmigoStatusBadge\(label = "Available"/);
+});

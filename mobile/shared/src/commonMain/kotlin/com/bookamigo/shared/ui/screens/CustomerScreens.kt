@@ -136,6 +136,7 @@ fun CustomerHomeScreen(
     onSelectCategory: (ServiceCategoryDto) -> Unit,
     onOpenNotifications: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
+    onOpenLocation: () -> Unit = onOpenProfile,
 ) {
     val scope = rememberCoroutineScope()
     var categories by remember { mutableStateOf<List<ServiceCategoryDto>>(emptyList()) }
@@ -165,9 +166,9 @@ fun CustomerHomeScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.clickable(onClick = onOpenProfile)) {
+                    Column(Modifier.clickable(onClick = onOpenLocation)) {
                         Text("Your location", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
-                        Text("Rajahmundry · Set in Profile", fontWeight = FontWeight.SemiBold)
+                        Text("Rajahmundry · Choose address", fontWeight = FontWeight.SemiBold)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         BookAmigoStatusBadge(label = "Verified", isPositive = true)
@@ -239,7 +240,6 @@ fun CustomerHomeScreen(
                                 )
                                 Text(cat.name, fontWeight = FontWeight.SemiBold)
                                 Text(cat.group ?: "Verified professionals", style = MaterialTheme.typography.labelSmall)
-                                BookAmigoStatusBadge(label = "Available", isPositive = true)
                             }
                         }
                     }

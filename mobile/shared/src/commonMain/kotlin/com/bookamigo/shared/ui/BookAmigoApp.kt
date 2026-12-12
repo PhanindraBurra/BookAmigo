@@ -11,6 +11,8 @@ import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
 import com.bookamigo.shared.platform.AppConfig
 import com.bookamigo.shared.platform.createPlatformTokenStorage
+import com.bookamigo.shared.platform.AppearanceMode
+import com.bookamigo.shared.platform.createAppearancePreferenceStore
 import com.bookamigo.shared.theme.BookAmigoColors
 import com.bookamigo.shared.theme.BookAmigoTheme
 import com.bookamigo.shared.ui.components.*
@@ -49,7 +51,10 @@ fun BookAmigoApp(
     apiBaseUrl: String = "https://bndavxvdlrmfumiywbcs.supabase.co/functions/v1/auth",
     marketplaceBaseUrl: String? = null,
 ) {
-    BookAmigoTheme {
+    val appearanceStore = remember { createAppearancePreferenceStore() }
+    var appearance by remember { mutableStateOf(AppearanceMode.SYSTEM) }
+    LaunchedEffect(appearanceStore) { appearance = appearanceStore.getMode() }
+    BookAmigoTheme(appearance) {
         val scope = rememberCoroutineScope()
         val tokenStorage = remember { createPlatformTokenStorage() }
         val apiClient = remember(apiBaseUrl, marketplaceBaseUrl) {
@@ -226,6 +231,7 @@ fun BookAmigoApp(
                         onSelectCategory = { cat -> navigateTo(Screen.CustomerServices(cat.id, cat.name)) },
                         onOpenNotifications = { navigateTo(Screen.Notifications) },
                         onOpenProfile = { navigateTo(Screen.CustomerAddresses) },
+                        onOpenLocation = { navigateTo(Screen.CustomerAddresses) },
                     )
 
                     Screen.CustomerAddresses -> CustomerAddressSelectorScreen(apiClient = apiClient)
@@ -301,6 +307,23 @@ fun BookAmigoApp(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             BookAmigoAccountShortcut("?", "Support", { navigateTo(Screen.Support) }, Modifier.weight(1f))
                             BookAmigoAccountShortcut("◉", "Alerts", { navigateTo(Screen.Notifications) }, Modifier.weight(1f))
+                        }
+                        Text("Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AppearanceMode.values().forEach { mode ->
+                                if (mode == appearance) BookAmigoPrimaryButton(
+                                    text = mode.name.lowercase().replaceFirstChar { it.uppercase() },
+                                    onClick = {},
+                                    modifier = Modifier.weight(1f),
+                                ) else BookAmigoSecondaryButton(
+                                    text = mode.name.lowercase().replaceFirstChar { it.uppercase() },
+                                    onClick = {
+                                        appearance = mode
+                                        scope.launch { appearanceStore.saveMode(mode) }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
                         if (errorMessage != null) BookAmigoErrorBanner(errorMessage!!)
                         var editName by remember(currentUser?.id) { mutableStateOf(currentUser?.name ?: "") }

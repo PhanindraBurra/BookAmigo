@@ -68,6 +68,15 @@ object AndroidAppContext {
     var applicationContext: Context? = null
 }
 
+private class AndroidAppearancePreferenceStore(private val context: Context) : AppearancePreferenceStore {
+    private val prefs = context.getSharedPreferences("bookamigo_appearance", Context.MODE_PRIVATE)
+    override suspend fun getMode() = runCatching { AppearanceMode.valueOf(prefs.getString("mode", AppearanceMode.SYSTEM.name)!!) }.getOrDefault(AppearanceMode.SYSTEM)
+    override suspend fun saveMode(mode: AppearanceMode) { prefs.edit().putString("mode", mode.name).apply() }
+}
+
+actual fun createAppearancePreferenceStore(): AppearancePreferenceStore =
+    AndroidAppContext.applicationContext?.let(::AndroidAppearancePreferenceStore) ?: InMemoryAppearancePreferenceStore()
+
 actual fun createPlatformTokenStorage(): SecureTokenStorage =
     AndroidAppContext.applicationContext?.let(::AndroidKeystoreSessionStorage)
         ?: InMemoryTokenStorage()

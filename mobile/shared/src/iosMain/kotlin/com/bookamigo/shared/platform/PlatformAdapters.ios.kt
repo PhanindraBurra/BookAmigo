@@ -64,6 +64,16 @@ private class IosKeychainSessionStorage : SecureTokenStorage {
 
 actual fun createPlatformTokenStorage(): SecureTokenStorage = IosKeychainSessionStorage()
 
+private class IosAppearancePreferenceStore : AppearancePreferenceStore {
+    private val defaults = platform.Foundation.NSUserDefaults.standardUserDefaults
+    override suspend fun getMode() = runCatching {
+        AppearanceMode.valueOf(defaults.stringForKey("bookamigo.appearance") ?: AppearanceMode.SYSTEM.name)
+    }.getOrDefault(AppearanceMode.SYSTEM)
+    override suspend fun saveMode(mode: AppearanceMode) { defaults.setObject(mode.name, forKey = "bookamigo.appearance") }
+}
+
+actual fun createAppearancePreferenceStore(): AppearancePreferenceStore = IosAppearancePreferenceStore()
+
 /**
  * Native iOS Firebase bridge populated by `BookAmigoApp.swift` using `FirebaseAuth`
  * (`PhoneAuthProvider.provider()`) and `FirebaseMessaging` (`Messaging.messaging()`).
