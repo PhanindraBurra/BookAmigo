@@ -11,7 +11,14 @@ test('customer marketplace screens expose premium states and real retry actions'
   assert.match(screens, /Good day, \$\{userName \?: "there"\}/);
   assert.match(screens, /What service do you need today\?/);
   assert.match(screens, /Available/);
-  assert.match(screens, /cat\.icon/);
+  assert.match(screens, /service_category_electrical/);
+  assert.match(screens, /service_category_plumbing/);
+  assert.match(screens, /service_category_cleaning/);
+  const activation = fs.readFileSync('supabase/migrations/20261219_launch_category_activation.sql', 'utf8');
+  assert.match(activation, /set "isActive" = case/);
+  assert.match(activation, /CATEGORY_DISABLED/);
+  assert.match(activation, /before insert on public\."Booking"/);
+  assert.match(activation, /BookAmigoLaunchCategoryActivationBackup/);
   assert.match(screens, /onOpenNotifications/);
   assert.match(screens, /Saved professionals unavailable \(\$\{result\.code\}\)/);
   assert.match(screens, /Bookings unavailable \(\$\{res\.code\}\)/);

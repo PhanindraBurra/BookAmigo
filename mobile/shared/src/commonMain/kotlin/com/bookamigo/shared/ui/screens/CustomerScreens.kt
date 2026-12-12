@@ -26,6 +26,9 @@ import com.bookamigo.shared.ui.components.*
 import kotlinx.coroutines.launch
 import bookamigo.shared.generated.resources.Res
 import bookamigo.shared.generated.resources.rajahmundry_bridge_hero
+import bookamigo.shared.generated.resources.service_category_cleaning
+import bookamigo.shared.generated.resources.service_category_electrical
+import bookamigo.shared.generated.resources.service_category_plumbing
 import org.jetbrains.compose.resources.painterResource
 
 @Composable
@@ -223,13 +226,17 @@ fun CustomerHomeScreen(
                             modifier = Modifier.width(150.dp).clickable { onSelectCategory(cat) },
                         ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Surface(
-                                    color = BookAmigoColors.NightNavyPrimary,
-                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                                    modifier = Modifier.size(42.dp),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) { Text(cat.icon?.takeIf { it.isNotBlank() } ?: "✦", color = BookAmigoColors.GoldenYellowHighlight, style = MaterialTheme.typography.titleLarge) }
-                                }
+                                Image(
+                                    painter = when (cat.slug.lowercase()) {
+                                        "electrician", "electricians", "electrical" -> painterResource(Res.drawable.service_category_electrical)
+                                        "plumber", "plumbers", "plumbing" -> painterResource(Res.drawable.service_category_plumbing)
+                                        "home-cleaning", "house-cleaning", "cleaning" -> painterResource(Res.drawable.service_category_cleaning)
+                                        else -> painterResource(Res.drawable.rajahmundry_bridge_hero)
+                                    },
+                                    contentDescription = cat.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxWidth().height(112.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+                                )
                                 Text(cat.name, fontWeight = FontWeight.SemiBold)
                                 Text(cat.group ?: "Verified professionals", style = MaterialTheme.typography.labelSmall)
                                 BookAmigoStatusBadge(label = "Available", isPositive = true)

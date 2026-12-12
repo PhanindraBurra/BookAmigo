@@ -57,3 +57,9 @@
 - Future catalogue remains retained for Admin Web activation: Home Cooks, Elder Care, Babysitters, Handymen, Gardening, Tech Support, Drivers, Rent a Car, Packers & Movers, Tutors, Personal Trainers, Laundry, Saree Draping, Bridal Makeup and Flower Decorations.
 - Server-side booking/dispatch must reject inactive categories while preserving historical bookings. Nearest eligible-professional dispatch must support rejection and timeout fallback for the three launch services.
 - A safe data migration is still owner-review work; no remote category state was changed in this Home milestone. No SOW/PRD/DECISION_LOG files exist in this checkout, so this record is retained here pending document reconciliation.
+
+## Launch category activation package (Home milestone)
+- Original generated assets: `mobile/shared/src/commonMain/composeResources/drawable/service_category_electrical.webp`, `service_category_plumbing.webp`, `service_category_cleaning.webp`; each is 640×640 sRGB WebP and under 120 KB.
+- Forward migration prepared: `supabase/migrations/20261219_launch_category_activation.sql`.
+- Rollback prepared outside forward discovery: `supabase/rollback/20261219_launch_category_activation.rollback.sql`.
+- The migration snapshots current category flags, enables only recognized electrician/electrical, plumber/plumbing and home/house-cleaning identifiers, disables all other categories without deleting records, and adds an insert trigger rejecting bookings for inactive categories. It is not applied remotely.
