@@ -2,6 +2,13 @@ package com.bookamigo.shared.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -119,7 +126,7 @@ fun BookAmigoApp(
         } else Scaffold(
             containerColor = BookAmigoColors.WarmBeigeBackground,
             topBar = {
-                if (isAuthenticated) {
+                if (isAuthenticated && screen != Screen.CustomerHome) {
                     val roleLabel = if (currentUser?.role == UserRole.AGENT) "Professional" else "Customer"
                     Column {
                         BookAmigoTopBar(title = "BookAmigo", subtitle = "$roleLabel · Trusted Home Services")
@@ -135,7 +142,16 @@ fun BookAmigoApp(
             bottomBar = {
                 if (isAuthenticated) {
                     val isAgent = currentUser?.role == UserRole.AGENT
-                    NavigationBar(containerColor = BookAmigoColors.WarmBeigeSurface) {
+                    if (!isAgent) NavigationBar(
+                        containerColor = BookAmigoColors.NightNavyPrimary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(24.dp)),
+                    ) {
+                        val customerNavColors = NavigationBarItemDefaults.colors(selectedIconColor = BookAmigoColors.GoldenYellowAccent, selectedTextColor = BookAmigoColors.GoldenYellowAccent, unselectedIconColor = BookAmigoColors.WarmBeigeSurface, unselectedTextColor = BookAmigoColors.WarmBeigeSurface, indicatorColor = BookAmigoColors.NightNavyPrimary)
+                        NavigationBarItem(selected = screen == Screen.CustomerHome, onClick = { replaceRoot(Screen.CustomerHome) }, label = { Text("Home") }, icon = { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Default.Home, contentDescription = "Home"); if (screen == Screen.CustomerHome) Box(Modifier.width(16.dp).height(2.dp).background(BookAmigoColors.GoldenYellowAccent)) } }, colors = customerNavColors)
+                        NavigationBarItem(selected = screen == Screen.CustomerBookings, onClick = { navigateTo(Screen.CustomerBookings) }, label = { Text("Bookings") }, icon = { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Default.CalendarMonth, contentDescription = "Bookings"); if (screen == Screen.CustomerBookings) Box(Modifier.width(16.dp).height(2.dp).background(BookAmigoColors.GoldenYellowAccent)) } }, colors = customerNavColors)
+                        NavigationBarItem(selected = screen == Screen.Notifications, onClick = { navigateTo(Screen.Notifications) }, label = { Text("Alerts") }, icon = { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Default.NotificationsNone, contentDescription = "Alerts"); if (screen == Screen.Notifications) Box(Modifier.width(16.dp).height(2.dp).background(BookAmigoColors.GoldenYellowAccent)) } }, colors = customerNavColors)
+                        NavigationBarItem(selected = screen == Screen.Profile, onClick = { navigateTo(Screen.Profile) }, label = { Text("Profile") }, icon = { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Default.Person, contentDescription = "Profile"); if (screen == Screen.Profile) Box(Modifier.width(16.dp).height(2.dp).background(BookAmigoColors.GoldenYellowAccent)) } }, colors = customerNavColors)
+                    } else NavigationBar(containerColor = BookAmigoColors.WarmBeigeSurface) {
                         NavigationBarItem(
                             selected = screen == Screen.CustomerHome || screen == Screen.AgentDashboard,
                             onClick = { replaceRoot(if (isAgent) Screen.AgentDashboard else Screen.CustomerHome) },

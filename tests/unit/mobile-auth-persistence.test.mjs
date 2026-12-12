@@ -59,4 +59,11 @@ test('customer home uses persisted appearance mode and dynamic catalogue imagery
   assert.match(home, /service_category_electrical/);
   assert.match(home, /onOpenLocation/);
   assert.doesNotMatch(home, /BookAmigoStatusBadge\(label = "Available"/);
+  assert.match(home, /NightNavyPrimary/);
+  assert.match(home, /GoldenYellowAccent/);
+  assert.match(home, /NotificationsNone/);
+  assert.match(home, /Choose address/);
+  const app = read('shared/src/commonMain/kotlin/com/bookamigo/shared/ui/BookAmigoApp.kt');
+  assert.match(app, /customerNavColors/);
+  assert.match(app, /CalendarMonth/);
 });
