@@ -42,6 +42,9 @@ import bookamigo.shared.generated.resources.rajahmundry_bridge_hero
 import bookamigo.shared.generated.resources.service_category_cleaning
 import bookamigo.shared.generated.resources.service_category_electrical
 import bookamigo.shared.generated.resources.service_category_plumbing
+import bookamigo.shared.generated.resources.service_banner_cleaning
+import bookamigo.shared.generated.resources.service_banner_electrical
+import bookamigo.shared.generated.resources.service_banner_plumbing
 import org.jetbrains.compose.resources.painterResource
 
 @Composable
@@ -413,9 +416,9 @@ fun CustomerServicesScreen(
         item {
             Column(Modifier.fillMaxWidth().height(176.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))) {
                 val image = when {
-                    categorySlug.contains("electric") -> Res.drawable.service_category_electrical
-                    categorySlug.contains("plumb") -> Res.drawable.service_category_plumbing
-                    categorySlug.contains("clean") -> Res.drawable.service_category_cleaning
+                    categorySlug.contains("electric") -> Res.drawable.service_banner_electrical
+                    categorySlug.contains("plumb") -> Res.drawable.service_banner_plumbing
+                    categorySlug.contains("clean") -> Res.drawable.service_banner_cleaning
                     else -> Res.drawable.rajahmundry_bridge_hero
                 }
                 Box(Modifier.fillMaxWidth().weight(1f).background(BookAmigoColors.WarmBeigeSurface), contentAlignment = Alignment.Center) {

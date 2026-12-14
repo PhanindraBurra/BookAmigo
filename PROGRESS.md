@@ -98,3 +98,9 @@
 - **Source correction**: category banners now use a fixed, consistent 176dp composition with non-destructive `ContentScale.Fit` imagery and a separate compact navy caption section. Important subjects remain visible and no overlay covers faces/tools.
 - **Asset dependency**: `service_banner_electrical.webp`, `service_banner_plumbing.webp`, and `service_banner_cleaning.webp` (1280×720 WebP, sRGB, target <180KB) are not present locally. The current source safely uses existing square assets until approved landscape assets are supplied; no stretched or fabricated assets were added.
 - **Acceptance status**: focused source regression and diff checks pass; owner Android Studio visual testing remains required at 320/360/393/412dp.
+
+## Dedicated landscape category banner assets
+- **Source assets generated**: `service_banner_electrical.webp`, `service_banner_plumbing.webp`, and `service_banner_cleaning.webp` are original generated photographs with visible faces, hands, tools, and residential context.
+- **Asset verification**: each is 1280×720, WebP, sRGB, and below 180KB (`61,648`, `70,526`, and `80,256` bytes respectively).
+- **Integration**: `CustomerServicesScreen` now selects these assets by stable category slug; square `service_category_*` thumbnails remain unchanged for Home cards.
+- **Acceptance status**: focused Node regressions 9/9 and `git diff --check` passed. Owner Android Studio visual approval remains pending.
