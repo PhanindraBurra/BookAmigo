@@ -128,7 +128,7 @@ fun BookAmigoApp(
         } else Scaffold(
             containerColor = BookAmigoColors.WarmBeigeBackground,
             topBar = {
-                if (isAuthenticated && screen != Screen.CustomerHome) {
+                if (isAuthenticated && screen != Screen.CustomerHome && screen !is Screen.CustomerServices) {
                     val roleLabel = if (currentUser?.role == UserRole.AGENT) "Professional" else "Customer"
                     Column {
                         BookAmigoTopBar(title = "BookAmigo", subtitle = "$roleLabel · Trusted Home Services")
@@ -259,6 +259,8 @@ fun BookAmigoApp(
                         categoryId = active.categoryId,
                         categoryName = active.categoryName,
                         apiClient = apiClient,
+                        onBack = { navigateBack() },
+                        onSelectAddress = { navigateTo(Screen.CustomerAddresses) },
                         onSelectService = { svc -> navigateTo(Screen.CustomerProfessionals(svc)) },
                     )
 

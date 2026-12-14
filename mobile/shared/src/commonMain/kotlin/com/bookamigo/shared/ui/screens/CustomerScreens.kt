@@ -14,6 +14,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ElectricalServices
 import androidx.compose.material.icons.filled.Plumbing
 import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
@@ -268,12 +270,12 @@ fun CustomerHomeScreen(
             item { BookAmigoEmptyState("No Service Categories", "Categories will appear once configured in BookAmigo-Dev.") }
         } else {
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     visibleCategories.take(3).forEach { cat ->
                         Surface(
                             color = BookAmigoColors.NightNavyPrimary,
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                            modifier = Modifier.weight(1f).clickable { onSelectCategory(cat) },
+                            modifier = Modifier.weight(1f).fillMaxHeight().clickable { onSelectCategory(cat) },
                         ) {
                             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)), contentAlignment = Alignment.Center) {
@@ -284,7 +286,7 @@ fun CustomerHomeScreen(
                                         else -> Text(cat.name.take(1).uppercase(), color = BookAmigoColors.GoldenYellowAccent, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                                     }
                                 }
-                                Column(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 5.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Column(Modifier.fillMaxWidth().heightIn(min = 82.dp).padding(horizontal = 5.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Icon(
                                             imageVector = when (cat.slug.lowercase()) {
                                                 "electrician", "electricians", "electrical" -> Icons.Default.ElectricalServices
@@ -362,6 +364,8 @@ fun CustomerServicesScreen(
     categoryId: String,
     categoryName: String,
     apiClient: BookAmigoApiClient,
+    onBack: () -> Unit,
+    onSelectAddress: () -> Unit,
     onSelectService: (ServiceDto) -> Unit,
 ) {
     var services by remember(categoryId) { mutableStateOf<List<ServiceDto>>(emptyList()) }
@@ -383,10 +387,43 @@ fun CustomerServicesScreen(
     val visibleServices = services
         .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
         .let { if (sortByPrice) it.sortedBy(ServiceDto::basePrice) else it }
+    val hasConfiguredPrices = services.any { it.basePrice > 0 }
+    val categorySlug = categoryName.lowercase().replace(' ', '-')
+    val categoryDescription = when {
+        categorySlug.contains("electric") -> "Trusted electrical help for everyday home repairs."
+        categorySlug.contains("plumb") -> "Reliable plumbing support for repairs and installations."
+        categorySlug.contains("clean") -> "Thoughtful home cleaning from local professionals."
+        else -> "Choose a verified home service for your address."
+    }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { BookAmigoSectionHeader(categoryName, "Choose a service with transparent pricing") }
-        item { BookAmigoTextField(value = query, onValueChange = { query = it }, label = "Search in $categoryName") }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+                Column(Modifier.weight(1f)) {
+                    Text(categoryName, color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    Text("Rajahmundry", color = BookAmigoColors.NightNavySecondary, style = MaterialTheme.typography.labelSmall)
+                }
+                IconButton(onClick = onSelectAddress) { Icon(Icons.Default.LocationOn, contentDescription = "Choose service address", tint = BookAmigoColors.NightNavyPrimary) }
+            }
+        }
+        item {
+            Box(Modifier.fillMaxWidth().height(152.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))) {
+                val image = when {
+                    categorySlug.contains("electric") -> Res.drawable.service_category_electrical
+                    categorySlug.contains("plumb") -> Res.drawable.service_category_plumbing
+                    categorySlug.contains("clean") -> Res.drawable.service_category_cleaning
+                    else -> Res.drawable.rajahmundry_bridge_hero
+                }
+                Image(painterResource(image), categoryName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(BookAmigoColors.NightNavyPrimary.copy(.9f), BookAmigoColors.NightNavyPrimary.copy(.32f)))))
+                Column(Modifier.align(Alignment.CenterStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(categoryName, color = BookAmigoColors.OnDark, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(categoryDescription, color = BookAmigoColors.WarmBeigeSurface, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item { BookAmigoTextField(value = query, onValueChange = { query = it }, label = "Search $categoryName services") }
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -394,11 +431,7 @@ fun CustomerServicesScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("${visibleServices.size} available", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                FilterChip(
-                    selected = sortByPrice,
-                    onClick = { sortByPrice = !sortByPrice },
-                    label = { Text(if (sortByPrice) "Lowest price" else "Sort by price") },
-                )
+                if (hasConfiguredPrices) FilterChip(selected = sortByPrice, onClick = { sortByPrice = !sortByPrice }, label = { Text(if (sortByPrice) "Lowest price" else "Sort by price") })
             }
         }
         if (loading) {
@@ -406,13 +439,13 @@ fun CustomerServicesScreen(
         } else if (error != null) {
             item { BookAmigoErrorBanner(error!!) }
         } else if (visibleServices.isEmpty()) {
-            item { BookAmigoEmptyState("No Services", "No active services in this category.") }
+            item { BookAmigoEmptyState(if (query.isBlank()) "Services are being prepared" else "No matching services", if (query.isBlank()) "Configured services will appear here once pricing and availability are approved." else "Try a different service name.") }
         } else {
             items(visibleServices) { svc ->
                 BookAmigoServiceCard(
                     name = svc.name,
-                    priceLabel = "₹${svc.basePrice / 100}",
-                    supportingText = "Professional service · transparent pricing",
+                    priceLabel = if (svc.basePrice > 0) "₹${svc.basePrice / 100}" else "Price on request",
+                    supportingText = if (svc.basePrice > 0) "Server-confirmed starting price" else "Pricing is being configured",
                     onClick = { onSelectService(svc) },
                 )
             }

@@ -76,3 +76,9 @@
 - Forward migration prepared: `supabase/migrations/20261219_launch_category_activation.sql`.
 - Rollback prepared outside forward discovery: `supabase/rollback/20261219_launch_category_activation.rollback.sql`.
 - The migration snapshots current category flags, enables only recognized electrician/electrical, plumber/plumbing and home/house-cleaning identifiers, disables all other categories without deleting records, and adds an insert trigger rejecting bookings for inactive categories. It is not applied remotely.
+
+## Customer Home alignment and Service Category Details (3561c17 → current)
+- **Home alignment**: category cards now use equal intrinsic row height, identical square image ratios, and a shared 82dp minimum label panel so House Cleaning wraps without extending below the other launch cards. Complete backend names remain untruncated.
+- **Screen 02 source implemented**: reusable `CustomerServicesScreen` now derives category imagery, description, service loading, search, configured-price sorting, missing-price handling, and service selection from the selected category/API response. It uses a compact back/address app bar and category-specific hero rather than the generic global header.
+- **Regression status**: focused mobile regression remains 9/9; `git diff --check` passed. Android Studio visual/interaction acceptance remains owner-pending; no Android build or emulator run was performed.
+- **Service configuration dependency**: no prices, durations, availability, or duplicate service records were invented. Owner/Admin catalogue configuration is required before services become bookable.
