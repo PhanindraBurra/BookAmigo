@@ -92,3 +92,9 @@
 - **Home correction**: service badges no longer overlay photographic subjects. Each launch card now places its semantic gold icon above the complete category name inside the shared navy label panel, with equal intrinsic row sizing and reserved two-line height.
 - **Category details**: the reusable screen now uses category-specific headings (Electrical services, Plumbing services, Professional home cleaning), compact category search with supported synonyms, and the existing real service response/price states. The category hero remains photographic and unobstructed.
 - **Acceptance status**: focused Node regressions 9/9 and `git diff --check` passed. Runtime visual and interaction acceptance remains owner-pending.
+
+## Service Category banner correction
+- **Root cause**: the existing square 640×640 category thumbnails were placed in a wide 152dp container with `ContentScale.Crop`; the resulting crop removed the top of the subject, while the `.90` navy gradient obscured the remaining photograph.
+- **Source correction**: category banners now use a fixed, consistent 176dp composition with non-destructive `ContentScale.Fit` imagery and a separate compact navy caption section. Important subjects remain visible and no overlay covers faces/tools.
+- **Asset dependency**: `service_banner_electrical.webp`, `service_banner_plumbing.webp`, and `service_banner_cleaning.webp` (1280×720 WebP, sRGB, target <180KB) are not present locally. The current source safely uses existing square assets until approved landscape assets are supplied; no stretched or fabricated assets were added.
+- **Acceptance status**: focused source regression and diff checks pass; owner Android Studio visual testing remains required at 320/360/393/412dp.

@@ -375,16 +375,6 @@ fun CustomerServicesScreen(
         loading = false
     }
 
-    val searchAliases = when {
-        categorySlug.contains("electric") -> listOf("electric", "electrical", "wiring", "light", "fan", "switch", "socket", "mcb", "fuse")
-        categorySlug.contains("plumb") -> listOf("plumb", "tap", "pipe", "drain", "bathroom", "water", "flush", "toilet")
-        categorySlug.contains("clean") -> listOf("clean", "bathroom", "kitchen", "bedroom", "deep", "move")
-        else -> emptyList()
-    }
-    val visibleServices = services
-        .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || searchAliases.any { alias -> query.contains(alias, ignoreCase = true) && it.name.contains(alias, ignoreCase = true) } }
-        .let { if (sortByPrice) it.sortedBy(ServiceDto::basePrice) else it }
-    val hasConfiguredPrices = services.any { it.basePrice > 0 }
     val categorySlug = categoryName.lowercase().replace(' ', '-')
     val categoryDescription = when {
         categorySlug.contains("electric") -> "Trusted electrical help for everyday home repairs."
@@ -398,6 +388,16 @@ fun CustomerServicesScreen(
         categorySlug.contains("clean") -> "Professional home cleaning"
         else -> categoryName
     }
+    val searchAliases = when {
+        categorySlug.contains("electric") -> listOf("electric", "electrical", "wiring", "light", "fan", "switch", "socket", "mcb", "fuse")
+        categorySlug.contains("plumb") -> listOf("plumb", "tap", "pipe", "drain", "bathroom", "water", "flush", "toilet")
+        categorySlug.contains("clean") -> listOf("clean", "bathroom", "kitchen", "bedroom", "deep", "move")
+        else -> emptyList()
+    }
+    val visibleServices = services
+        .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || searchAliases.any { alias -> query.contains(alias, ignoreCase = true) && it.name.contains(alias, ignoreCase = true) } }
+        .let { if (sortByPrice) it.sortedBy(ServiceDto::basePrice) else it }
+    val hasConfiguredPrices = services.any { it.basePrice > 0 }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -411,18 +411,19 @@ fun CustomerServicesScreen(
             }
         }
         item {
-            Box(Modifier.fillMaxWidth().height(152.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))) {
+            Column(Modifier.fillMaxWidth().height(176.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))) {
                 val image = when {
                     categorySlug.contains("electric") -> Res.drawable.service_category_electrical
                     categorySlug.contains("plumb") -> Res.drawable.service_category_plumbing
                     categorySlug.contains("clean") -> Res.drawable.service_category_cleaning
                     else -> Res.drawable.rajahmundry_bridge_hero
                 }
-                Image(painterResource(image), categoryName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(BookAmigoColors.NightNavyPrimary.copy(.9f), BookAmigoColors.NightNavyPrimary.copy(.32f)))))
-                Column(Modifier.align(Alignment.CenterStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(categoryHeading, color = BookAmigoColors.OnDark, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(categoryDescription, color = BookAmigoColors.WarmBeigeSurface, style = MaterialTheme.typography.bodySmall)
+                Box(Modifier.fillMaxWidth().weight(1f).background(BookAmigoColors.WarmBeigeSurface), contentAlignment = Alignment.Center) {
+                    Image(painterResource(image), categoryName, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                }
+                Column(Modifier.fillMaxWidth().background(BookAmigoColors.NightNavyPrimary).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(categoryHeading, color = BookAmigoColors.OnDark, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(categoryDescription, color = BookAmigoColors.WarmBeigeSurface, style = MaterialTheme.typography.bodySmall, maxLines = 2)
                 }
             }
         }
