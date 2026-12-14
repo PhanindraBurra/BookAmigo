@@ -109,3 +109,9 @@ test('search back state machine consumes keyboard and query before root back', (
   assert.equal(back(), 'search-cleared');
   assert.equal(back(), 'root-back');
 });
+
+test('marketplace services enforce active category filtering server-side', () => {
+  const marketplace = fs.readFileSync(new URL('../../supabase/functions/marketplace/index.ts', import.meta.url), 'utf8');
+  assert.match(marketplace, /category:ServiceCategory!inner\(id,name,slug,isActive\)/);
+  assert.match(marketplace, /category\.isActive=eq\.true/);
+});
