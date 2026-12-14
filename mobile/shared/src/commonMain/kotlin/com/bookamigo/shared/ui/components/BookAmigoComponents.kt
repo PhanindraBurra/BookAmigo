@@ -1,14 +1,23 @@
 package com.bookamigo.shared.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.ElectricalServices
+import androidx.compose.material.icons.filled.HomeWork
+import androidx.compose.material.icons.filled.Plumbing
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -43,6 +52,33 @@ fun BookAmigoTopBar(
             containerColor = BookAmigoColors.NightNavyPrimary,
         ),
     )
+}
+
+/** Branded, data-driven service symbol used on photographic category surfaces. */
+@Composable
+fun ServiceCategoryIconBadge(
+    slug: String,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+) {
+    val icon = when (slug.lowercase()) {
+        "electrician", "electricians", "electrical" -> Icons.Default.ElectricalServices
+        "plumber", "plumbers", "plumbing" -> Icons.Default.Plumbing
+        "home-cleaning", "house-cleaning", "cleaning" -> Icons.Default.CleaningServices
+        "home-cooks", "home-cook", "cooks" -> Icons.Default.HomeWork
+        else -> Icons.Default.Search
+    }
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .shadow(3.dp, CircleShape)
+            .clip(CircleShape)
+            .background(BookAmigoColors.NightNavyPrimary)
+            .border(2.dp, BookAmigoColors.GoldenYellowAccent, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = BookAmigoColors.GoldenYellowAccent, modifier = Modifier.size(22.dp))
+    }
 }
 
 @Composable

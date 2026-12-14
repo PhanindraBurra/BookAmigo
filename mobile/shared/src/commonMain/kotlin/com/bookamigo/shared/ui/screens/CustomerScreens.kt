@@ -285,18 +285,9 @@ fun CustomerHomeScreen(
                                         "home-cleaning", "house-cleaning", "cleaning" -> Image(painterResource(Res.drawable.service_category_cleaning), cat.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                         else -> Text(cat.name.take(1).uppercase(), color = BookAmigoColors.GoldenYellowAccent, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                                     }
+                                    ServiceCategoryIconBadge(slug = cat.slug, modifier = Modifier.align(Alignment.TopStart).padding(8.dp), contentDescription = "${cat.name} service")
                                 }
                                 Column(Modifier.fillMaxWidth().heightIn(min = 82.dp).padding(horizontal = 5.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Icon(
-                                            imageVector = when (cat.slug.lowercase()) {
-                                                "electrician", "electricians", "electrical" -> Icons.Default.ElectricalServices
-                                                "plumber", "plumbers", "plumbing" -> Icons.Default.Plumbing
-                                                "home-cleaning", "house-cleaning", "cleaning" -> Icons.Default.CleaningServices
-                                                else -> Icons.Default.Search
-                                            },
-                                            contentDescription = null,
-                                            tint = BookAmigoColors.GoldenYellowAccent,
-                                        )
                                         Text(cat.name, color = BookAmigoColors.OnDark, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, textAlign = TextAlign.Center)
                                 }
                             }
@@ -417,6 +408,7 @@ fun CustomerServicesScreen(
                 }
                 Image(painterResource(image), categoryName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(BookAmigoColors.NightNavyPrimary.copy(.9f), BookAmigoColors.NightNavyPrimary.copy(.32f)))))
+                ServiceCategoryIconBadge(slug = categorySlug, modifier = Modifier.align(Alignment.TopStart).padding(10.dp), contentDescription = "$categoryName service")
                 Column(Modifier.align(Alignment.CenterStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(categoryName, color = BookAmigoColors.OnDark, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(categoryDescription, color = BookAmigoColors.WarmBeigeSurface, style = MaterialTheme.typography.bodySmall)

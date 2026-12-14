@@ -82,3 +82,8 @@
 - **Screen 02 source implemented**: reusable `CustomerServicesScreen` now derives category imagery, description, service loading, search, configured-price sorting, missing-price handling, and service selection from the selected category/API response. It uses a compact back/address app bar and category-specific hero rather than the generic global header.
 - **Regression status**: focused mobile regression remains 9/9; `git diff --check` passed. Android Studio visual/interaction acceptance remains owner-pending; no Android build or emulator run was performed.
 - **Service configuration dependency**: no prices, durations, availability, or duplicate service records were invented. Owner/Admin catalogue configuration is required before services become bookable.
+
+## Approved service-card iconography refinement (current)
+- **Reference applied**: owner-provided photographic card reference with Electricians lightning, Plumbers tap, and House Cleaning broom symbols in navy/gold circular badges.
+- **Source implemented**: reusable `ServiceCategoryIconBadge` in shared components; launch-category aliases map to semantic vector icons and unknown categories retain a neutral fallback. The badge is positioned at the photo top-left on Home cards and the selected-category hero; duplicate label-panel icons were removed.
+- **Acceptance status**: focused Node regressions 9/9 and `git diff --check` passed. Android Studio visual acceptance remains pending; no runtime claim is made.
