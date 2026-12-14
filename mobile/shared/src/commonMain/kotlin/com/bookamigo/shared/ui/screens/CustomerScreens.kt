@@ -285,9 +285,9 @@ fun CustomerHomeScreen(
                                         "home-cleaning", "house-cleaning", "cleaning" -> Image(painterResource(Res.drawable.service_category_cleaning), cat.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                         else -> Text(cat.name.take(1).uppercase(), color = BookAmigoColors.GoldenYellowAccent, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                                     }
-                                    ServiceCategoryIconBadge(slug = cat.slug, modifier = Modifier.align(Alignment.TopStart).padding(8.dp), contentDescription = "${cat.name} service")
                                 }
                                 Column(Modifier.fillMaxWidth().heightIn(min = 82.dp).padding(horizontal = 5.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        ServiceCategoryIconBadge(slug = cat.slug, modifier = Modifier.size(34.dp), contentDescription = "${cat.name} service")
                                         Text(cat.name, color = BookAmigoColors.OnDark, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, textAlign = TextAlign.Center)
                                 }
                             }
@@ -375,8 +375,14 @@ fun CustomerServicesScreen(
         loading = false
     }
 
+    val searchAliases = when {
+        categorySlug.contains("electric") -> listOf("electric", "electrical", "wiring", "light", "fan", "switch", "socket", "mcb", "fuse")
+        categorySlug.contains("plumb") -> listOf("plumb", "tap", "pipe", "drain", "bathroom", "water", "flush", "toilet")
+        categorySlug.contains("clean") -> listOf("clean", "bathroom", "kitchen", "bedroom", "deep", "move")
+        else -> emptyList()
+    }
     val visibleServices = services
-        .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
+        .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || searchAliases.any { alias -> query.contains(alias, ignoreCase = true) && it.name.contains(alias, ignoreCase = true) } }
         .let { if (sortByPrice) it.sortedBy(ServiceDto::basePrice) else it }
     val hasConfiguredPrices = services.any { it.basePrice > 0 }
     val categorySlug = categoryName.lowercase().replace(' ', '-')
@@ -386,13 +392,19 @@ fun CustomerServicesScreen(
         categorySlug.contains("clean") -> "Thoughtful home cleaning from local professionals."
         else -> "Choose a verified home service for your address."
     }
+    val categoryHeading = when {
+        categorySlug.contains("electric") -> "Electrical services"
+        categorySlug.contains("plumb") -> "Plumbing services"
+        categorySlug.contains("clean") -> "Professional home cleaning"
+        else -> categoryName
+    }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
                 Column(Modifier.weight(1f)) {
-                    Text(categoryName, color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    Text(categoryHeading, color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                     Text("Rajahmundry", color = BookAmigoColors.NightNavySecondary, style = MaterialTheme.typography.labelSmall)
                 }
                 IconButton(onClick = onSelectAddress) { Icon(Icons.Default.LocationOn, contentDescription = "Choose service address", tint = BookAmigoColors.NightNavyPrimary) }
@@ -408,21 +420,20 @@ fun CustomerServicesScreen(
                 }
                 Image(painterResource(image), categoryName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(BookAmigoColors.NightNavyPrimary.copy(.9f), BookAmigoColors.NightNavyPrimary.copy(.32f)))))
-                ServiceCategoryIconBadge(slug = categorySlug, modifier = Modifier.align(Alignment.TopStart).padding(10.dp), contentDescription = "$categoryName service")
                 Column(Modifier.align(Alignment.CenterStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(categoryName, color = BookAmigoColors.OnDark, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(categoryHeading, color = BookAmigoColors.OnDark, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(categoryDescription, color = BookAmigoColors.WarmBeigeSurface, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
-        item { BookAmigoTextField(value = query, onValueChange = { query = it }, label = "Search $categoryName services") }
+        item { BookAmigoTextField(value = query, onValueChange = { query = it }, label = "Search ${categoryName.lowercase()} services") }
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("${visibleServices.size} available", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text("${visibleServices.size} services", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 if (hasConfiguredPrices) FilterChip(selected = sortByPrice, onClick = { sortByPrice = !sortByPrice }, label = { Text(if (sortByPrice) "Lowest price" else "Sort by price") })
             }
         }

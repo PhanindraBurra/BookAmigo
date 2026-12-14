@@ -87,3 +87,8 @@
 - **Reference applied**: owner-provided photographic card reference with Electricians lightning, Plumbers tap, and House Cleaning broom symbols in navy/gold circular badges.
 - **Source implemented**: reusable `ServiceCategoryIconBadge` in shared components; launch-category aliases map to semantic vector icons and unknown categories retain a neutral fallback. The badge is positioned at the photo top-left on Home cards and the selected-category hero; duplicate label-panel icons were removed.
 - **Acceptance status**: focused Node regressions 9/9 and `git diff --check` passed. Android Studio visual acceptance remains pending; no runtime claim is made.
+
+## Final Home icon placement correction and Screen 02 refinement
+- **Home correction**: service badges no longer overlay photographic subjects. Each launch card now places its semantic gold icon above the complete category name inside the shared navy label panel, with equal intrinsic row sizing and reserved two-line height.
+- **Category details**: the reusable screen now uses category-specific headings (Electrical services, Plumbing services, Professional home cleaning), compact category search with supported synonyms, and the existing real service response/price states. The category hero remains photographic and unobstructed.
+- **Acceptance status**: focused Node regressions 9/9 and `git diff --check` passed. Runtime visual and interaction acceptance remains owner-pending.
