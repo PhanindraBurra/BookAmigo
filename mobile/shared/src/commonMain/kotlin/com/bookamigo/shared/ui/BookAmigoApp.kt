@@ -81,9 +81,11 @@ fun BookAmigoApp(
             backStack.add(target)
         }
         var customerHomeBackHandler by remember { mutableStateOf<(() -> Boolean)?>(null) }
+        val currentScreen by rememberUpdatedState(screen)
+        val currentCustomerHomeBackHandler by rememberUpdatedState(customerHomeBackHandler)
         DisposableEffect(Unit) {
             com.bookamigo.shared.platform.registerBackHandler {
-                if (screen == Screen.CustomerHome && customerHomeBackHandler?.invoke() == true) {
+                if (currentScreen == Screen.CustomerHome && currentCustomerHomeBackHandler?.invoke() == true) {
                     true
                 } else if (backStack.size > 1) {
                     navigateBack()

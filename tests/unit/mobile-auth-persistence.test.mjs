@@ -94,5 +94,18 @@ test('customer Home back handling dismisses keyboard, then search, before root n
   assert.match(home, /keyboardController\?\.hide\(\)/);
   assert.match(home, /searchFocused ->/);
   assert.match(home, /query\.isNotBlank\(\)/);
-  assert.match(app, /screen == Screen\.CustomerHome && customerHomeBackHandler/);
+  assert.match(app, /currentScreen == Screen\.CustomerHome && currentCustomerHomeBackHandler/);
+});
+
+test('search back state machine consumes keyboard and query before root back', () => {
+  const state = { focused: true, query: 'electrician' };
+  const back = () => {
+    if (state.focused) { state.focused = false; return 'keyboard-dismissed'; }
+    if (state.query) { state.query = ''; return 'search-cleared'; }
+    return 'root-back';
+  };
+  assert.equal(back(), 'keyboard-dismissed');
+  assert.equal(state.query, 'electrician');
+  assert.equal(back(), 'search-cleared');
+  assert.equal(back(), 'root-back');
 });

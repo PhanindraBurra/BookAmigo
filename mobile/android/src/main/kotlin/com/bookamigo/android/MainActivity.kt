@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         if (isDebuggable) {
+            android.util.Log.i("BookAmigoDebug", "build=${BuildConfig.DEBUG_BUILD_ID} applicationId=${BuildConfig.APPLICATION_ID}")
             installDebugCrashHandler()
             showPendingCrashReportIfAny()
         }

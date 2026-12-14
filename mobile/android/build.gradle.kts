@@ -30,6 +30,7 @@ android {
                 ?: System.getenv("BOOKAMIGO_MARKETPLACE_BASE_URL")
                 ?: "https://bndavxvdlrmfumiywbcs.supabase.co/functions/v1/marketplace"
             buildConfigField("String", "MARKETPLACE_BASE_URL", "\"$marketplaceUrl\"")
+            buildConfigField("String", "DEBUG_BUILD_ID", "\"customer-home-recovery-2f5cc47\"")
         }
         release {
             manifestPlaceholders["usesCleartextTraffic"] = false
@@ -44,6 +45,7 @@ android {
                 ?: "https://bndavxvdlrmfumiywbcs.supabase.co/functions/v1/marketplace"
             if (marketplaceUrl.isNotBlank()) require(marketplaceUrl.startsWith("https://")) { "Release MARKETPLACE_BASE_URL must use https://" }
             buildConfigField("String", "MARKETPLACE_BASE_URL", "\"$marketplaceUrl\"")
+            buildConfigField("String", "DEBUG_BUILD_ID", "\"release-no-debug-id\"")
         }
     }
 

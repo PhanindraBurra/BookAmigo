@@ -11,6 +11,7 @@
 - Added compact active-search presentation with clear action, synonym-aware local matching, result cards, loading, empty, error, retry, and no-hero search state.
 - Removed technical session-restoration copy; secure startup routing and credential handling remain unchanged.
 - Approved three-service catalogue remains backend-driven; hosted activation is still owner-controlled and unexecuted.
+- Recovery review found the prior Back callback captured the initial Login screen; the callback now tracks the current screen and Home search handler. Debug build ID logging is limited to the Android debug variant.
 
 ## Verified Baseline
 - **Backend Unit Tests**: `26/26` passing (`npm test`)
