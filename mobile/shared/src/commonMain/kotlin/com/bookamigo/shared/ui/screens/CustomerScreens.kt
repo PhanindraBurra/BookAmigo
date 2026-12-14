@@ -11,6 +11,9 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ElectricalServices
+import androidx.compose.material.icons.filled.Plumbing
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
@@ -20,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bookamigo.shared.model.*
@@ -141,6 +145,7 @@ fun CustomerHomeScreen(
     onOpenNotifications: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
     onOpenLocation: () -> Unit = onOpenProfile,
+    onBackHandlerChanged: ((() -> Boolean)?) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var categories by remember { mutableStateOf<List<ServiceCategoryDto>>(emptyList()) }
@@ -148,6 +153,25 @@ fun CustomerHomeScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var searchFocused by remember { mutableStateOf(false) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val currentBackHandler by rememberUpdatedState {
+        when {
+            searchFocused -> {
+                keyboardController?.hide()
+                searchFocused = false
+                true
+            }
+            query.isNotBlank() -> {
+                query = ""
+                true
+            }
+            else -> false
+        }
+    }
+    DisposableEffect(Unit) {
+        onBackHandlerChanged { currentBackHandler() }
+        onDispose { onBackHandlerChanged(null) }
+    }
 
     fun refresh() {
         // Real catalogue data only; an empty response remains an intentional empty state.
@@ -272,7 +296,16 @@ fun CustomerHomeScreen(
                                 }
                                 Surface(color = BookAmigoColors.NightNavyPrimary, shape = androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp), modifier = Modifier.fillMaxWidth()) {
                                     Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text("✦", color = BookAmigoColors.GoldenYellowAccent)
+                                        Icon(
+                                            imageVector = when (cat.slug.lowercase()) {
+                                                "electrician", "electricians", "electrical" -> Icons.Default.ElectricalServices
+                                                "plumber", "plumbers", "plumbing" -> Icons.Default.Plumbing
+                                                "home-cleaning", "house-cleaning", "cleaning" -> Icons.Default.CleaningServices
+                                                else -> Icons.Default.Search
+                                            },
+                                            contentDescription = null,
+                                            tint = BookAmigoColors.GoldenYellowAccent,
+                                        )
                                         Text(cat.name, color = BookAmigoColors.OnDark, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                     }
                                 }

@@ -80,9 +80,12 @@ fun BookAmigoApp(
             backStack.clear()
             backStack.add(target)
         }
+        var customerHomeBackHandler by remember { mutableStateOf<(() -> Boolean)?>(null) }
         DisposableEffect(Unit) {
             com.bookamigo.shared.platform.registerBackHandler {
-                if (backStack.size > 1) {
+                if (screen == Screen.CustomerHome && customerHomeBackHandler?.invoke() == true) {
+                    true
+                } else if (backStack.size > 1) {
                     navigateBack()
                     true
                 } else {
@@ -245,6 +248,7 @@ fun BookAmigoApp(
                         onOpenNotifications = { navigateTo(Screen.Notifications) },
                         onOpenProfile = { navigateTo(Screen.CustomerAddresses) },
                         onOpenLocation = { navigateTo(Screen.CustomerAddresses) },
+                        onBackHandlerChanged = { customerHomeBackHandler = it },
                     )
 
                     Screen.CustomerAddresses -> CustomerAddressSelectorScreen(apiClient = apiClient)

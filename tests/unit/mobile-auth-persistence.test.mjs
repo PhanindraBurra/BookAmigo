@@ -86,3 +86,13 @@ test('customer home has a compact active-search state and no technical restore c
   assert.match(home, /No matching services/);
   assert.doesNotMatch(app, /Restoring your secure session/);
 });
+
+test('customer Home back handling dismisses keyboard, then search, before root navigation', () => {
+  const home = read('shared/src/commonMain/kotlin/com/bookamigo/shared/ui/screens/CustomerScreens.kt');
+  const app = read('shared/src/commonMain/kotlin/com/bookamigo/shared/ui/BookAmigoApp.kt');
+  assert.match(home, /LocalSoftwareKeyboardController/);
+  assert.match(home, /keyboardController\?\.hide\(\)/);
+  assert.match(home, /searchFocused ->/);
+  assert.match(home, /query\.isNotBlank\(\)/);
+  assert.match(app, /screen == Screen\.CustomerHome && customerHomeBackHandler/);
+});
