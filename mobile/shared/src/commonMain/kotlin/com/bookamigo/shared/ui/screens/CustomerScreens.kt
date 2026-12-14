@@ -25,7 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bookamigo.shared.model.*
 import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
@@ -212,27 +215,15 @@ fun CustomerHomeScreen(
             }
         }
         if (!searchFocused && query.isBlank()) item {
-            Box(Modifier.fillMaxWidth()) {
-            Surface(
-                color = BookAmigoColors.NightNavyPrimary,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Image(
-                        painter = painterResource(Res.drawable.rajahmundry_bridge_hero),
-                        contentDescription = "Rajahmundry Godavari Bridge at golden hour",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().height(148.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)),
-                    )
-                    Column(Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
-                        Text("Home services, made personal.", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BookAmigoColors.OnDark)
-                        Text("Trusted help from verified local professionals.", color = BookAmigoColors.WarmBeigeSurface, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 180.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))) {
+                Image(painterResource(Res.drawable.rajahmundry_bridge_hero), "Rajahmundry Godavari Bridge at golden hour", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(BookAmigoColors.NightNavyPrimary.copy(alpha = .92f), BookAmigoColors.NightNavyPrimary.copy(alpha = .42f)))))
+                Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Rajahmundry's own", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.GoldenYellowHighlight, fontWeight = FontWeight.Bold)
+                    Text("Home services, made personal.", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BookAmigoColors.OnDark)
+                    Text("Trusted local professionals, right at your doorstep.", color = BookAmigoColors.WarmBeigeSurface, style = MaterialTheme.typography.bodySmall)
                 }
-            }
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(16.dp).background(BookAmigoColors.GoldenYellowAccent, androidx.compose.foundation.shape.RoundedCornerShape(topStart = 50.dp, topEnd = 50.dp)))
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(10.dp).background(BookAmigoColors.GoldenYellowAccent, androidx.compose.foundation.shape.RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp)))
             }
         }
         if (!searchFocused && query.isBlank()) item {
@@ -241,7 +232,6 @@ fun CustomerHomeScreen(
                     Text("Browse services", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("Trusted professionals for your home", style = MaterialTheme.typography.bodySmall)
                 }
-                BookAmigoStatusBadge(label = "Verified")
             }
         }
         if (searchFocused || query.isNotBlank()) {
@@ -281,12 +271,12 @@ fun CustomerHomeScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     visibleCategories.take(3).forEach { cat ->
                         Surface(
-                            color = BookAmigoColors.WarmBeigeSurface,
+                            color = BookAmigoColors.NightNavyPrimary,
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                             modifier = Modifier.weight(1f).clickable { onSelectCategory(cat) },
                         ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Box(Modifier.fillMaxWidth().height(112.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)), contentAlignment = Alignment.Center) {
                                     when (cat.slug.lowercase()) {
                                         "electrician", "electricians", "electrical" -> Image(painterResource(Res.drawable.service_category_electrical), cat.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                         "plumber", "plumbers", "plumbing" -> Image(painterResource(Res.drawable.service_category_plumbing), cat.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -294,8 +284,7 @@ fun CustomerHomeScreen(
                                         else -> Text(cat.name.take(1).uppercase(), color = BookAmigoColors.GoldenYellowAccent, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                                     }
                                 }
-                                Surface(color = BookAmigoColors.NightNavyPrimary, shape = androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Column(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 5.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Icon(
                                             imageVector = when (cat.slug.lowercase()) {
                                                 "electrician", "electricians", "electrical" -> Icons.Default.ElectricalServices
@@ -306,8 +295,7 @@ fun CustomerHomeScreen(
                                             contentDescription = null,
                                             tint = BookAmigoColors.GoldenYellowAccent,
                                         )
-                                        Text(cat.name, color = BookAmigoColors.OnDark, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                    }
+                                        Text(cat.name, color = BookAmigoColors.OnDark, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, textAlign = TextAlign.Center)
                                 }
                             }
                         }

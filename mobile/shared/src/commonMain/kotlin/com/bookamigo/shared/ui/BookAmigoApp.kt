@@ -146,7 +146,7 @@ fun BookAmigoApp(
                     val isAgent = currentUser?.role == UserRole.AGENT
                     if (!isAgent) NavigationBar(
                         containerColor = BookAmigoColors.NightNavyPrimary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(24.dp)),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).height(72.dp).clip(RoundedCornerShape(24.dp)),
                     ) {
                         val customerNavColors = NavigationBarItemDefaults.colors(selectedIconColor = BookAmigoColors.GoldenYellowAccent, selectedTextColor = BookAmigoColors.GoldenYellowAccent, unselectedIconColor = BookAmigoColors.WarmBeigeSurface, unselectedTextColor = BookAmigoColors.WarmBeigeSurface, indicatorColor = BookAmigoColors.NightNavyPrimary)
                         NavigationBarItem(selected = screen == Screen.CustomerHome, onClick = { replaceRoot(Screen.CustomerHome) }, label = { Text("Home") }, icon = { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Default.Home, contentDescription = "Home"); if (screen == Screen.CustomerHome) Box(Modifier.width(16.dp).height(2.dp).background(BookAmigoColors.GoldenYellowAccent)) } }, colors = customerNavColors)
