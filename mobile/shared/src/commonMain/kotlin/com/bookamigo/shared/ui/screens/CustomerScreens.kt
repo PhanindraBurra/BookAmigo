@@ -278,12 +278,12 @@ fun CustomerHomeScreen(
             item { BookAmigoEmptyState("No Service Categories", "Categories will appear once configured in BookAmigo-Dev.") }
         } else {
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(visibleCategories.take(8)) { cat ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    visibleCategories.take(3).forEach { cat ->
                         Surface(
                             color = BookAmigoColors.WarmBeigeSurface,
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                            modifier = Modifier.width(150.dp).clickable { onSelectCategory(cat) },
+                            modifier = Modifier.weight(1f).clickable { onSelectCategory(cat) },
                         ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Box(Modifier.fillMaxWidth().height(112.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
