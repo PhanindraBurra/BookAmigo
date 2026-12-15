@@ -111,3 +111,9 @@
 - **Alerts**: notification history now separates loading, API error, successful empty, unread-only filtering, read updates, and preference controls. The “all caught up” state is not rendered on request failure.
 - **API status**: local Marketplace routes for `customer/bookings`, `notifications`, and `notifications/preferences` exist and enforce authenticated claims; hosted runtime acceptance was not performed in this scope and remains owner deployment/verification work.
 - **Verification**: focused Node regression 9/9 and `git diff --check` passed. Android Studio runtime/visual acceptance remains pending.
+
+## Customer dashboard hosted integration and logout
+- **Profile logout**: added a bottom-of-profile red outlined Log out action with the required confirmation dialog, duplicate-action guard, existing server logout call, secure local session clear, authenticated-root replacement, and back-stack clearing through `replaceRoot(Screen.Login)`. The existing offline-safe `BookAmigoApiClient.logout()` behavior is reused.
+- **Contract trace**: local mobile paths match Marketplace routes: `GET /customer/bookings`, `GET /notifications`, `GET/PATCH /notifications/preferences`, and `/customer/profile` via the existing client. Local handlers enforce JWT claims and customer ownership filters.
+- **Hosted status**: read-only marketplace health could not be reached from this managed environment (`No such host is known`); therefore deployed build identity, authenticated empty-list behavior, notification persistence, and data-isolation acceptance remain unverified. No remote deployment or SQL was attempted.
+- **Owner action**: from authenticated PowerShell, run the existing `scripts/deploy-marketplace-verified.ps1 -VerifyOnly` after setting `SUPABASE_ACCESS_TOKEN`; then exercise the authenticated customer smoke tests for bookings, notifications, preferences, profile, and cross-account isolation.

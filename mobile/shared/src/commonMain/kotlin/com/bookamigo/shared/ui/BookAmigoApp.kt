@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -335,6 +336,8 @@ fun BookAmigoApp(
                         var editPhone by remember(currentUser?.id) { mutableStateOf("") }
                         var profileStatus by remember { mutableStateOf<String?>(null) }
                         var confirmDeleteAccount by remember { mutableStateOf(false) }
+                        var confirmLogout by remember { mutableStateOf(false) }
+                        var loggingOut by remember { mutableStateOf(false) }
                         BookAmigoCard {
                             Text(currentUser?.name ?: "Your account", fontWeight = FontWeight.Bold)
                             Text("Customer account", color = BookAmigoColors.NightNavySecondary, style = MaterialTheme.typography.bodySmall)
@@ -488,14 +491,36 @@ fun BookAmigoApp(
                                 }
                             },
                         )
-                        BookAmigoSecondaryButton(
-                            text = "Sign Out",
-                            onClick = {
-                                scope.launch {
-                                    apiClient.logout()
-                                    currentUser = null
-                                    replaceRoot(Screen.Login)
-                                }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { if (!loggingOut) confirmLogout = true },
+                            enabled = !loggingOut,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = BookAmigoColors.ErrorRed),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, BookAmigoColors.ErrorRed),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Icon(Icons.Default.Logout, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (loggingOut) "Logging out…" else "Log out")
+                        }
+                        if (confirmLogout) AlertDialog(
+                            onDismissRequest = { if (!loggingOut) confirmLogout = false },
+                            title = { Text("Log out of BookAmigo?") },
+                            text = { Text("You will need to sign in again to access your account and bookings.") },
+                            dismissButton = { TextButton(onClick = { confirmLogout = false }, enabled = !loggingOut) { Text("Cancel") } },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        if (!loggingOut) scope.launch {
+                                            loggingOut = true
+                                            apiClient.logout()
+                                            currentUser = null
+                                            confirmLogout = false
+                                            replaceRoot(Screen.Login)
+                                        }
+                                    },
+                                    enabled = !loggingOut,
+                                ) { Text("Log out", color = BookAmigoColors.ErrorRed) }
                             },
                         )
                     }
