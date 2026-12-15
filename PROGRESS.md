@@ -129,3 +129,16 @@
 - **Verification expansion**: the verification SQL now checks those tables, required columns, RPC signatures, RLS/triggers, and routine privileges.
 - **Safety**: transaction wrapper, fail-fast dependency checks, `IF NOT EXISTS`, no resets, no migration-history writes, and no remote execution.
 - **Focused evidence**: Node regression 9/9 and `git diff --check` passed. SQL execution remains owner-controlled and unexecuted here.
+
+## Complete Marketplace v8 dependency synchronization
+- **Confirmed second defect**: production also lacked `Favorite`; this was not part of the first prerequisite chain.
+- **Correction**: the upgrade now includes the authoritative `Favorite` definition from `20261211_customer_engagement_rpc.sql`, including its unique `(userId, agentId)` constraint and lookup index.
+- **New preflight**: `scripts/preflight-marketplace-v8-upgrade.sql` reports every expected table/function, present state, source definition, columns, RLS flags, and relevant triggers as readable rows in one execution.
+- **Verification expanded**: Favorite and favorite RPC presence are now included in post-upgrade verification.
+- **SQL execution status**: no isolated PostgreSQL server is available in this environment; migration compatibility is source-reviewed only, not execution-verified. Owner must run the preflight and review all rows before applying the upgrade.
+
+## Marketplace v8 complete prerequisite pass
+- Added the authoritative Favorite table and its unique user/professional constraint.
+- Added the existing favorite-toggle and review-submit RPC definitions to the upgrade and all preflight/postflight checks.
+- Added `scripts/preflight-marketplace-v8-upgrade.sql`, which returns readable rows for every required table/function, columns, RLS flags, and relevant triggers in one execution.
+- PostgreSQL execution remains unavailable locally; no SQL compatibility or concurrency result is claimed until the owner runs the preflight and migration in a disposable/production-approved database.

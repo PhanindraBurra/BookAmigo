@@ -7,6 +7,7 @@ select jsonb_build_object(
     'AgentBreak', to_regclass('public."AgentBreak"') is not null,
     'AgentTimeOff', to_regclass('public."AgentTimeOff"') is not null,
     'BookingRequestIdempotency', to_regclass('public."BookingRequestIdempotency"') is not null
+    , 'Favorite', to_regclass('public."Favorite"') is not null
   ),
   'functions', jsonb_build_object(
     'delete_account', to_regprocedure('public.bookamigo_delete_account(text)') is not null,
@@ -16,6 +17,8 @@ select jsonb_build_object(
     'chat_notification', to_regprocedure('public.bookamigo_emit_chat_notification(text,text)') is not null,
     'schedule_writer_lock', to_regprocedure('public.bookamigo_schedule_writer_lock()') is not null,
     'booking_writer_guard', to_regprocedure('public.bookamigo_booking_writer_guard()') is not null
+    , 'toggle_favorite', to_regprocedure('public.bookamigo_toggle_favorite(text,text,boolean)') is not null
+    , 'submit_review', to_regprocedure('public.bookamigo_submit_review(text,text,integer,text)') is not null
   ),
   'required_columns', (
     select jsonb_agg(jsonb_build_object('table', table_name, 'column', column_name, 'type', data_type) order by table_name, ordinal_position)
