@@ -164,3 +164,10 @@
 - Chat messages remain durable when the optional chat notification RPC is absent; the response reports `notificationDispatched: false`.
 - Focused Deno execution was not available in this Windows session (`deno` is not on PATH); no test result is claimed. Owner should run the existing cached Deno marketplace tests before deployment.
 
+## 2026-12-15 — Core booking compatibility contract
+
+- Reconnected Marketplace booking creation to the secured `bookamigo_create_booking` RPC instead of returning a fabricated success or unsafe REST fallback.
+- Added `scripts/owner-booking-compatibility.sql` as a minimum owner-approved migration: customer/idempotency locking, payload-conflict detection, active-category/service checks, address ownership, approved professional/service eligibility, Asia/Kolkata working-hours checks, time-off exclusion, overlap protection and server pricing.
+- The contract intentionally creates `PENDING_PAYMENT`; automatic dispatch must run only after confirmed payment. AgentBreak-dependent break enforcement and durable rejection/fallback remain explicit release dependencies until their schema contract is approved.
+- No remote SQL, deployment, Android build or database test was executed in this session.
+
