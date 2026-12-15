@@ -73,7 +73,12 @@ export async function POST(req: NextRequest) {
       },
     });
     await db.booking.updateMany({ where: { id: existing.bookingId, status: 'PENDING_PAYMENT' }, data: { status: 'AWAITING_AGENT' } });
-    await assignNearestEligibleAgent(existing.bookingId);
+    try {
+      await assignNearestEligibleAgent(existing.bookingId);
+    } catch (error) {
+      // Payment remains authoritative; the scheduled expiry/dispatch worker retries assignment.
+      console.error('BOOKING_DISPATCH_PENDING', { bookingId: existing.bookingId, error: String(error) });
+    }
   } else if (event.event === 'payment.failed') {
     await db.payment.update({
       where: { id: existing.id },

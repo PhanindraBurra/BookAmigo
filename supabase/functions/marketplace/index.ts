@@ -120,6 +120,12 @@ async function publishLocation(_request: Request, _claims: Awaited<ReturnType<ty
   */
 }
 async function deleteAccount(_claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) { return missingDependency("Account deletion"); }
+async function agentOfferAction(request: Request, claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>, bookingId: string, accept: boolean) {
+  if (claims.role !== "AGENT") return errorResponse("FORBIDDEN", "Professional access is required.", 403);
+  const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+  try { return { result: await rpc("bookamigo_agent_offer_action", { p_agent_user_id: claims.userId, p_booking_id: bookingId, p_accept: accept, p_reason: typeof body.reason === "string" ? body.reason : null }) }; }
+  catch (error) { const message = error instanceof Error ? error.message : ""; if (message.includes("OFFER_EXPIRED")) return errorResponse("CONFLICT", "This professional offer has expired.", 409); if (message.includes("JOB_NOT_AVAILABLE")) return errorResponse("CONFLICT", "This job is no longer available.", 409); return errorResponse("JOB_UPDATE_FAILED", "The job response was not completed.", 409); }
+}
 export async function handleRequest(request: Request) {
   try {
     const path = routePath(request.url, "marketplace");
@@ -160,6 +166,8 @@ export async function handleRequest(request: Request) {
     const publishLocationMatch = path.match(/^agent\/bookings\/([^/]+)\/location$/);
     if (publishLocationMatch && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); const data = await publishLocation(request, claims, publishLocationMatch[1]); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
     if (path === "agent/payout-method" && (request.method === "GET" || request.method === "PUT")) { const claims = await verifyBookAmigoJwt(request); if (claims.role !== "AGENT") return errorResponse("FORBIDDEN", "Professional access is required.", 403); const data = await payoutMethod(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
+    const offerAcceptMatch = path.match(/^agent\/jobs\/([^/]+)\/(accept|reject)$/);
+    if (offerAcceptMatch && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); const data = await agentOfferAction(request, claims, offerAcceptMatch[1], offerAcceptMatch[2] === "accept"); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
     if (path === "account/delete" && request.method === "DELETE") { const claims = await verifyBookAmigoJwt(request); const data = await deleteAccount(claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
     if (path === "notifications" && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); return json(withMeta({ ok: true, data: await notifications(claims) })); }
     if (path === "agent/earnings" && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); if (claims.role !== "AGENT") return errorResponse("FORBIDDEN", "Professional access is required.", 403); const data = await agentEarnings(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }

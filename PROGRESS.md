@@ -179,3 +179,11 @@
 - Razorpay capture now moves a paid booking to `AWAITING_AGENT` before dispatch. Booking creation remains `PENDING_PAYMENT`.
 - Source review completed; npm tests were attempted but the installed Node runtime rejected `--experimental-strip-types`. No PostgreSQL or hosted execution was performed.
 
+## 2026-12-15 — Durable dispatch integration
+
+- Added `scripts/owner-dispatch-compatibility.sql` with durable `DispatchOffer` state, expiry timestamps, rejection/expiry exclusion, candidate exhaustion, agent-level and booking-level advisory locks, nearest eligible professional selection, and transactional accept/reject handling.
+- Added hosted Marketplace `/agent/jobs/:id/accept` and `/agent/jobs/:id/reject` routes backed by the dispatch RPC.
+- Shared KMP agent accept/reject calls now target Marketplace Edge rather than only legacy Next.js routes.
+- Razorpay capture invokes the database dispatch function; payment remains authoritative if dispatch is temporarily unavailable and expiry processing can retry later.
+- Source wiring is complete, but hosted acceptance requires manual execution of the dispatch SQL and a Supabase scheduled invocation of `select public.bookamigo_expire_dispatch_offers();` every minute.
+

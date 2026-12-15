@@ -255,10 +255,10 @@ class BookAmigoApiClient(
         get("/api/v1/agent/jobs")
 
     suspend fun acceptJob(jobId: String): ApiResult<JobActionResponse> =
-        post("/api/v1/agent/jobs/$jobId/accept", emptyMap<String, String>())
+        postMarketplace("/agent/jobs/$jobId/accept", emptyMap<String, String>())
 
     suspend fun rejectJob(jobId: String): ApiResult<JobActionResponse> =
-        post("/api/v1/agent/jobs/$jobId/reject", emptyMap<String, String>())
+        postMarketplace("/agent/jobs/$jobId/reject", emptyMap<String, String>())
 
     suspend fun updateJobStatus(jobId: String, status: String): ApiResult<JobActionResponse> =
         post("/api/v1/agent/jobs/$jobId/status", JobStatusRequest(status))
