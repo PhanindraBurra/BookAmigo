@@ -148,3 +148,10 @@
 - Confirmed production inventory is reflected: six missing tables are handled additively (`AgentBreak`, `Favorite`, `BookingRequestIdempotency`, `LiveLocation`, `NotificationPreference`, `SupportTicket`).
 - Preflight and postflight report RLS for all six tables plus readable dependency rows for functions, columns, and triggers.
 - No PostgreSQL runtime is available here; Node tests do not constitute SQL acceptance.
+
+## Consolidated Marketplace v8 preflight correction
+- Replaced the multi-statement preflight with one SQL statement and one result set.
+- Output columns are exactly `object_type`, `object_name`, `expected`, `actual`, and `status`.
+- Covers required tables, columns, enums, RPC signatures, triggers, RLS flags, and service-role table privileges.
+- Status values are `PASS`, `MISSING_COVERED_BY_UPGRADE`, or `BLOCKER`.
+- No migration or application code changed.

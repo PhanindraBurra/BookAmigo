@@ -1,43 +1,29 @@
--- Read-only, row-oriented prerequisite report. Execute before the upgrade.
-with expected(kind, name, signature) as (values
-  ('table','AgentProfile',null),('table','AgentService',null),('table','AgentWeeklyHour',null),
-  ('table','AgentBreak',null),('table','AgentTimeOff',null),('table','Address',null),
-  ('table','BookingRequestIdempotency',null),('table','Favorite',null),('table','Notification',null),
-  ('table','NotificationPreference',null),('table','SupportTicket',null),('table','LiveLocation',null),
-  ('function','bookamigo_delete_account','text'),
-  ('function','bookamigo_publish_live_location','text,text,double precision,double precision,timestamptz'),
-  ('function','bookamigo_wallet_summary','text'),('function','bookamigo_payout_summary','text'),
-  ('function','bookamigo_emit_chat_notification','text,text'),
-  ('function','bookamigo_toggle_favorite','text,text,boolean'),
-  ('function','bookamigo_submit_review','text,text,integer,text'),
-  ('function','bookamigo_booking_writer_guard',''),('function','bookamigo_schedule_writer_lock','')
+-- Single-result, read-only Marketplace v8 preflight.
+with expected(kind, object_name, signature, covered) as (values
+ ('TABLE','Address','',false),('TABLE','AgentProfile','',false),('TABLE','AgentService','',false),('TABLE','AgentTimeOff','',false),('TABLE','AgentWeeklyHour','',false),('TABLE','Booking','',false),('TABLE','BookingRequestIdempotency','',true),('TABLE','Favorite','',true),('TABLE','LiveLocation','',true),('TABLE','Notification','',false),('TABLE','NotificationPreference','',true),('TABLE','Service','',false),('TABLE','ServiceCategory','',false),('TABLE','SupportTicket','',true),('TABLE','User','',false),
+ ('FUNCTION','bookamigo_check_auth_rate_limit','text,text,integer,integer,integer',false),('FUNCTION','bookamigo_reject_inactive_category_booking','',false),('FUNCTION','bookamigo_delete_account','text',true),('FUNCTION','bookamigo_publish_live_location','text,text,double precision,double precision,timestamptz',true),('FUNCTION','bookamigo_wallet_summary','text',true),('FUNCTION','bookamigo_payout_summary','text',true),('FUNCTION','bookamigo_emit_chat_notification','text,text',true),('FUNCTION','bookamigo_toggle_favorite','text,text,boolean',true),('FUNCTION','bookamigo_submit_review','text,text,integer,text',true),('FUNCTION','bookamigo_booking_writer_guard','',true),('FUNCTION','bookamigo_schedule_writer_lock','',true),
+ ('TRIGGER','bookamigo_reject_inactive_category_booking','Booking',false),('TRIGGER','bookamigo_booking_writer_guard','Booking',true),('TRIGGER','bookamigo_weekly_writer_lock','AgentWeeklyHour',true),('TRIGGER','bookamigo_break_writer_lock','AgentBreak',true),('TRIGGER','bookamigo_timeoff_writer_lock','AgentTimeOff',true),
+ ('ENUM','AgentStatus','',false),('ENUM','BookingStatus','',false),('ENUM','PaymentStatus','',false),('ENUM','PayoutStatus','',false)
+),
+rows as (
+ select kind, object_name, case when kind='TABLE' then 'public."'||object_name||'"' when kind='FUNCTION' then 'public.'||object_name||'('||signature||')' when kind='TRIGGER' then 'public."'||signature||'".'||object_name else 'public.'||object_name end expected,
+ case when kind='TABLE' then case when to_regclass('public."'||object_name||'"') is null then 'absent' else 'present' end
+      when kind='FUNCTION' then case when to_regprocedure('public.'||object_name||'('||signature||')') is null then 'absent' else 'present' end
+      when kind='TRIGGER' then case when exists(select 1 from information_schema.triggers t where t.trigger_schema='public' and t.event_object_table=signature and t.trigger_name=object_name) then 'present' else 'absent' end
+      else case when exists(select 1 from pg_catalog.pg_type t join pg_catalog.pg_namespace n on n.oid=t.typnamespace where n.nspname='public' and t.typname=object_name) then 'present' else 'absent' end end actual,
+ case when (kind='TABLE' and to_regclass('public."'||object_name||'"') is not null) or (kind='FUNCTION' and to_regprocedure('public.'||object_name||'('||signature||')') is not null) or (kind='TRIGGER' and exists(select 1 from information_schema.triggers t where t.trigger_schema='public' and t.event_object_table=signature and t.trigger_name=object_name)) or (kind='ENUM' and exists(select 1 from pg_catalog.pg_type t join pg_catalog.pg_namespace n on n.oid=t.typnamespace where n.nspname='public' and t.typname=object_name)) then 'PASS' when covered then 'MISSING_COVERED_BY_UPGRADE' else 'BLOCKER' end status
+ from expected
+),
+columns as (
+ select 'COLUMN'::text kind, x.table_name||'.'||x.column_name object_name, 'public."'||x.table_name||'"."'||x.column_name||'"' expected,
+ case when exists(select 1 from information_schema.columns c where c.table_schema='public' and c.table_name=x.table_name and c.column_name=x.column_name) then 'present' else 'absent' end actual,
+ case when exists(select 1 from information_schema.columns c where c.table_schema='public' and c.table_name=x.table_name and c.column_name=x.column_name) then 'PASS' else 'BLOCKER' end status
+ from (values ('AgentBreak','id'),('AgentBreak','agentId'),('AgentBreak','dayOfWeek'),('AgentBreak','startTime'),('AgentBreak','endTime'),('AgentWeeklyHour','agentId'),('AgentWeeklyHour','dayOfWeek'),('AgentTimeOff','agentId'),('AgentTimeOff','startAt'),('AgentTimeOff','endAt'),('BookingRequestIdempotency','key'),('BookingRequestIdempotency','customerId'),('BookingRequestIdempotency','bookingId'),('Favorite','userId'),('Favorite','agentId'),('LiveLocation','bookingId'),('LiveLocation','recordedAt'),('NotificationPreference','userId'),('NotificationPreference','bookingUpdates'),('NotificationPreference','chatMessages'),('NotificationPreference','marketing'),('SupportTicket','userId'),('SupportTicket','bookingId')) v(table_name,column_name)
+),
+rls as (
+ select 'RLS'::text, e.object_name, 'relrowsecurity=true; relforcerowsecurity=checked', case when c.oid is null then 'table absent' when c.relrowsecurity then 'enabled' else 'disabled' end, case when c.relrowsecurity then 'PASS' when e.covered then 'MISSING_COVERED_BY_UPGRADE' else 'BLOCKER' end from expected e left join pg_catalog.pg_class c on e.kind='TABLE' and c.relname=e.object_name and c.relnamespace='public'::regnamespace where e.kind='TABLE'
+),
+privileges as (
+ select 'PRIVILEGE'::text, e.object_name||' service_role SELECT', 'service_role SELECT', case when to_regclass('public."'||e.object_name||'"') is not null and has_table_privilege('service_role','public."'||e.object_name||'"','SELECT') then 'granted' else 'missing' end, case when to_regclass('public."'||e.object_name||'"') is not null and has_table_privilege('service_role','public."'||e.object_name||'"','SELECT') then 'PASS' when e.covered then 'MISSING_COVERED_BY_UPGRADE' else 'BLOCKER' end from expected e where e.kind='TABLE'
 )
-select kind, name, coalesce(signature,'') as signature,
-       case when kind='table' then (to_regclass('public."' || name || '"') is not null)
-            else (to_regprocedure('public.' || name || '(' || signature || ')') is not null) end as present,
-       case when kind='table' then 'supabase/migrations/20261213-20261215 and 20261211/20261217 sources'
-            else 'supabase/migrations/20261217_authoritative_mobile_contracts.sql or 20261218_booking_writer_guard.sql' end as authoritative_source
-from expected order by kind, name;
-
-select table_name, column_name, data_type, is_nullable
-from information_schema.columns
-where table_schema='public' and table_name in
-  ('AgentProfile','AgentService','AgentWeeklyHour','AgentBreak','AgentTimeOff','Address',
-   'BookingRequestIdempotency','Favorite','Notification','NotificationPreference','SupportTicket','LiveLocation')
-order by table_name, ordinal_position;
-
-select n.nspname as schemaname, c.relname as tablename,
-       c.relrowsecurity as rowsecurity,
-       c.relforcerowsecurity as forcerowsecurity
-from pg_catalog.pg_class c
-join pg_catalog.pg_namespace n on n.oid=c.relnamespace
-where n.nspname='public' and c.relname in
-  ('AgentProfile','AgentService','AgentWeeklyHour','AgentBreak','AgentTimeOff','Address',
-   'BookingRequestIdempotency','Favorite','Notification','NotificationPreference','SupportTicket','LiveLocation')
-order by tablename;
-
-select event_object_table, trigger_name, action_statement
-from information_schema.triggers
-where trigger_schema='public'
-  and (trigger_name like 'bookamigo%' or event_object_table in ('Booking','AgentWeeklyHour','AgentBreak','AgentTimeOff'))
-order by event_object_table, trigger_name;
+select kind object_type, object_name, expected, actual, status from rows union all select * from columns union all select * from rls union all select * from privileges order by status desc, object_type, object_name;
