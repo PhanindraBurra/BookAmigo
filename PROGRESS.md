@@ -155,3 +155,12 @@
 - Covers required tables, columns, enums, RPC signatures, triggers, RLS flags, and service-role table privileges.
 - Status values are `PASS`, `MISSING_COVERED_BY_UPGRADE`, or `BLOCKER`.
 - No migration or application code changed.
+## 2026-12-15 — Existing-schema compatibility release slice
+
+- Preserved the review-only Marketplace v8 SQL package; no migration or remote operation was executed.
+- Confirmed existing-table reads remain available for customer profile, addresses, categories, active services, approved professionals, booking history/details, payment status, notification history/read state, and wallet history.
+- Wallet balance now derives from all existing `WalletTransaction` rows in bounded pages instead of requiring the missing `bookamigo_wallet_summary` RPC; professional payout totals use existing `Payout` rows instead of the missing summary RPC.
+- Missing production objects are isolated with explicit `FEATURE_DEPENDENCY_MISSING` (503) responses rather than generic NOT_FOUND/500 or fabricated success: transactional booking/lifecycle, schedule breaks/copy, saved professionals, notification preferences, support tickets, live location, review submission, default address, account deletion.
+- Chat messages remain durable when the optional chat notification RPC is absent; the response reports `notificationDispatched: false`.
+- Focused Deno execution was not available in this Windows session (`deno` is not on PATH); no test result is claimed. Owner should run the existing cached Deno marketplace tests before deployment.
+
