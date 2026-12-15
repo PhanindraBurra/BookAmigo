@@ -117,3 +117,8 @@
 - **Contract trace**: local mobile paths match Marketplace routes: `GET /customer/bookings`, `GET /notifications`, `GET/PATCH /notifications/preferences`, and `/customer/profile` via the existing client. Local handlers enforce JWT claims and customer ownership filters.
 - **Hosted status**: read-only marketplace health could not be reached from this managed environment (`No such host is known`); therefore deployed build identity, authenticated empty-list behavior, notification persistence, and data-isolation acceptance remain unverified. No remote deployment or SQL was attempted.
 - **Owner action**: from authenticated PowerShell, run the existing `scripts/deploy-marketplace-verified.ps1 -VerifyOnly` after setting `SUPABASE_ACCESS_TOKEN`; then exercise the authenticated customer smoke tests for bookings, notifications, preferences, profile, and cross-account isolation.
+
+## Marketplace v8 owner upgrade package
+- Prepared `scripts/owner-marketplace-v8-upgrade.sql` with prerequisite abort checks, additive LiveLocation/NotificationPreference/SupportTicket objects, the confirmed missing RPC definitions, restrictive grants, and no migration-history writes.
+- Prepared `scripts/verify-marketplace-v8-upgrade.sql` for table, function signature, RLS, trigger, and routine-privilege verification.
+- Remote SQL and deployment were not executed by Codex. Owner must run the migration, then verification, then the existing authenticated Marketplace deployment script.
