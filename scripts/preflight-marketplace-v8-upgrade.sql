@@ -26,11 +26,12 @@ where table_schema='public' and table_name in
    'BookingRequestIdempotency','Favorite','Notification','NotificationPreference','SupportTicket','LiveLocation')
 order by table_name, ordinal_position;
 
-select schemaname, tablename, rowsecurity, forcerowsecurity
-from pg_tables t
-join pg_class c on c.relname=t.tablename
-join pg_namespace n on n.oid=c.relnamespace and n.nspname=t.schemaname
-where schemaname='public' and tablename in
+select n.nspname as schemaname, c.relname as tablename,
+       c.relrowsecurity as rowsecurity,
+       c.relforcerowsecurity as forcerowsecurity
+from pg_catalog.pg_class c
+join pg_catalog.pg_namespace n on n.oid=c.relnamespace
+where n.nspname='public' and c.relname in
   ('AgentProfile','AgentService','AgentWeeklyHour','AgentBreak','AgentTimeOff','Address',
    'BookingRequestIdempotency','Favorite','Notification','NotificationPreference','SupportTicket','LiveLocation')
 order by tablename;

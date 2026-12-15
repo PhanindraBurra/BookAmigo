@@ -33,7 +33,7 @@ select jsonb_build_object(
       (table_name='SupportTicket' and column_name in ('id','userId','bookingId','subject','message','status'))
     )
   ),
-  'rls', (select jsonb_object_agg(relname, relrowsecurity) from pg_class where relnamespace='public'::regnamespace and relname in ('LiveLocation','NotificationPreference','SupportTicket')),
+  'rls', (select jsonb_object_agg(c.relname, jsonb_build_object('rowsecurity', c.relrowsecurity, 'forcerowsecurity', c.relforcerowsecurity)) from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname in ('AgentBreak','Favorite','BookingRequestIdempotency','LiveLocation','NotificationPreference','SupportTicket')),
   'triggers', (select jsonb_agg(jsonb_build_object('table', event_object_table, 'trigger', trigger_name) order by event_object_table, trigger_name) from information_schema.triggers where trigger_schema='public' and (event_object_table in ('Booking','AgentWeeklyHour','AgentBreak','AgentTimeOff') or trigger_name like 'bookamigo%')),
   'grants', (select jsonb_agg(jsonb_build_object('routine', routine_name, 'grantee', grantee, 'privilege', privilege_type) order by routine_name, grantee) from information_schema.routine_privileges where routine_schema='public' and routine_name like 'bookamigo%')
 ) as marketplace_v8_verification;

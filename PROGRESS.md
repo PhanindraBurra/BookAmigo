@@ -142,3 +142,9 @@
 - Added the existing favorite-toggle and review-submit RPC definitions to the upgrade and all preflight/postflight checks.
 - Added `scripts/preflight-marketplace-v8-upgrade.sql`, which returns readable rows for every required table/function, columns, RLS flags, and relevant triggers in one execution.
 - PostgreSQL execution remains unavailable locally; no SQL compatibility or concurrency result is claimed until the owner runs the preflight and migration in a disposable/production-approved database.
+
+## Production catalog correction (delivery blocker)
+- Corrected all RLS catalog inspection to use `pg_catalog.pg_class.relrowsecurity` and `relforcerowsecurity` joined to `pg_catalog.pg_namespace`; no script reads `forcerowsecurity` from `pg_tables`.
+- Confirmed production inventory is reflected: six missing tables are handled additively (`AgentBreak`, `Favorite`, `BookingRequestIdempotency`, `LiveLocation`, `NotificationPreference`, `SupportTicket`).
+- Preflight and postflight report RLS for all six tables plus readable dependency rows for functions, columns, and triggers.
+- No PostgreSQL runtime is available here; Node tests do not constitute SQL acceptance.
