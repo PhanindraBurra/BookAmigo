@@ -5,6 +5,25 @@
 
 begin;
 
+alter table public."Booking" add column if not exists "idempotencyKey" text;
+create unique index if not exists "Booking_customerId_idempotencyKey_key"
+  on public."Booking" ("customerId", "idempotencyKey") where "idempotencyKey" is not null;
+
+create table if not exists public."AgentBreak" (
+  id text primary key default gen_random_uuid()::text,
+  "agentId" text not null references public."AgentProfile"(id) on delete cascade,
+  "dayOfWeek" integer not null check ("dayOfWeek" between 0 and 6),
+  "startTime" time not null,
+  "endTime" time not null,
+  "createdAt" timestamptz not null default now(),
+  "updatedAt" timestamptz not null default now(),
+  check ("endTime" > "startTime")
+);
+create index if not exists "AgentBreak_agentId_dayOfWeek_idx" on public."AgentBreak" ("agentId", "dayOfWeek");
+alter table public."AgentBreak" enable row level security;
+revoke all on table public."AgentBreak" from public, anon, authenticated;
+grant select, insert, update, delete on table public."AgentBreak" to service_role;
+
 create table if not exists public."BookingRequestIdempotency" (
   "key" text primary key,
   "customerId" text not null,
@@ -35,12 +54,13 @@ declare
   v_booking record;
   v_existing record;
   v_total integer;
-  v_hash text := md5(concat_ws('|', p_service_id, p_agent_id, p_address_id, p_scheduled_at::text, p_duration_mins::text, coalesce(p_notes, '')));
+  v_rate integer;
+  v_hash text := md5(concat_ws('|', p_service_id, coalesce(p_agent_id, '<auto>'), p_address_id, to_char(p_scheduled_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD"T"HH24:MI:SSOF'), p_duration_mins::text, coalesce(p_notes, '')));
   v_day integer;
   v_start time;
   v_end time;
 begin
-  if p_scheduled_at <= now() then raise exception 'BOOKING_IN_PAST'; end if;
+  if p_scheduled_at <= now() and not exists (select 1 from public."BookingRequestIdempotency" where "customerId" = p_customer_id and "key" = p_idempotency_key) then raise exception 'BOOKING_IN_PAST'; end if;
   if p_duration_mins < 30 or p_duration_mins > 480 then raise exception 'INVALID_DURATION'; end if;
   if p_idempotency_key is null or length(trim(p_idempotency_key)) < 16 then raise exception 'INVALID_IDEMPOTENCY_KEY'; end if;
 
@@ -51,14 +71,15 @@ begin
     perform pg_advisory_xact_lock(hashtext('bookamigo:agent:' || p_agent_id));
   end if;
 
-  select i.*, b.* into v_existing
+  select b.*, i."payloadHash" into v_existing
   from public."BookingRequestIdempotency" i
   join public."Booking" b on b.id = i."bookingId"
   where i."customerId" = p_customer_id and i."key" = p_idempotency_key
   for update;
   if found then
-    if v_existing."payloadHash" <> v_hash then raise exception 'IDEMPOTENCY_PAYLOAD_CONFLICT'; end if;
-    return to_jsonb(v_existing);
+    if v_existing."payloadHash" is distinct from v_hash then raise exception 'IDEMPOTENCY_PAYLOAD_CONFLICT'; end if;
+    -- Return only the booking row; never expose the internal fingerprint.
+    return to_jsonb(v_existing) - 'payloadHash';
   end if;
 
   select s.* into v_service from public."Service" s
@@ -86,9 +107,16 @@ begin
         and t."startAt" < p_scheduled_at + make_interval(mins => p_duration_mins)
         and t."endAt" > p_scheduled_at
     ) then raise exception 'TIME_OFF_CONFLICT'; end if;
+    if v_end <= v_start then raise exception 'SCHEDULE_CROSSES_MIDNIGHT'; end if;
+    if exists (
+      select 1 from public."AgentBreak" br
+      where br."agentId" = p_agent_id and br."dayOfWeek" = v_day
+        and br."startTime" < v_end and br."endTime" > v_start
+    ) then raise exception 'BREAK_CONFLICT'; end if;
   end if;
 
-  v_total := round(v_service."basePrice" * p_duration_mins / 60.0);
+  select coalesce((select x.price from public."AgentService" x where x."agentId" = p_agent_id and x."serviceId" = p_service_id and x."isActive" = true limit 1), v_service."basePrice") into v_rate;
+  v_total := round(v_rate * p_duration_mins / 60.0);
   if p_agent_id is not null and exists (
     select 1 from public."Booking" b where b."agentId" = p_agent_id
       and b.status in ('PENDING_PAYMENT','AWAITING_AGENT','ACCEPTED','CONFIRMED','ASSIGNED','IN_PROGRESS')
@@ -97,9 +125,9 @@ begin
   ) then raise exception 'SLOT_UNAVAILABLE'; end if;
 
   insert into public."Booking" (id,"customerId","agentId","serviceId","addressId","scheduledAt","durationMins",status,"totalAmount","hourlyRate",notes,"idempotencyKey","createdAt","updatedAt")
-  values (gen_random_uuid()::text,p_customer_id,p_agent_id,p_service_id,p_address_id,p_scheduled_at,p_duration_mins,'PENDING_PAYMENT',v_total,v_service."basePrice",p_notes,p_idempotency_key,now(),now())
+  values (gen_random_uuid()::text,p_customer_id,p_agent_id,p_service_id,p_address_id,p_scheduled_at,p_duration_mins,'PENDING_PAYMENT',v_total,v_rate,p_notes,p_idempotency_key,now(),now())
   returning * into v_booking;
-  insert into public."BookingRequestIdempotency" ("key","customerId","bookingId","payloadHash") values (p_idempotency_key,p_customer_id,v_booking.id,v_hash);
+  insert into public."BookingRequestIdempotency" ("key","customerId","bookingId","payloadHash") values (p_idempotency_key,p_customer_id,v_booking.id,v_hash) on conflict ("key") do nothing;
   return to_jsonb(v_booking);
 end; $$;
 

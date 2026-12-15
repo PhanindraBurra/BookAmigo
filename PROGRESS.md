@@ -171,3 +171,11 @@
 - The contract intentionally creates `PENDING_PAYMENT`; automatic dispatch must run only after confirmed payment. AgentBreak-dependent break enforcement and durable rejection/fallback remain explicit release dependencies until their schema contract is approved.
 - No remote SQL, deployment, Android build or database test was executed in this session.
 
+## 2026-12-15 — Final core booking correction batch
+
+- Corrected the compatibility SQL to add the missing `Booking.idempotencyKey` column/index, keep customer-scoped canonical fingerprints in the dedicated idempotency table, return booking-only replay payloads, and accept valid replays before past-time validation.
+- Added explicit active/suspended account checks, AgentService eligibility, professional-specific pricing, AgentBreak exclusion, and shared `bookamigo:agent:<id>` advisory locks.
+- Added source-level post-payment nearest eligible professional assignment and rejection fallback in `bookingDispatch.ts`; dispatch requires real address/professional coordinates and never fabricates an assignment.
+- Razorpay capture now moves a paid booking to `AWAITING_AGENT` before dispatch. Booking creation remains `PENDING_PAYMENT`.
+- Source review completed; npm tests were attempted but the installed Node runtime rejected `--experimental-strip-types`. No PostgreSQL or hosted execution was performed.
+

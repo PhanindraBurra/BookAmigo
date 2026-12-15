@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { db } from '@/lib/db';
 import { apiError, apiOk, requireApiAuth } from '@/lib/api/v1';
+import { assignNearestEligibleAgent } from '@/lib/bookingDispatch';
 
 export async function POST(
   req: NextRequest,
@@ -24,5 +25,8 @@ export async function POST(
     where: { id },
     data: { status: 'REJECTED' },
   });
-  return apiOk({ job: updated });
+  await db.booking.update({ where: { id }, data: { agentId: null, status: 'AWAITING_AGENT' } });
+  await assignNearestEligibleAgent(id);
+  const reassigned = await db.booking.findUnique({ where: { id } });
+  return apiOk({ job: reassigned ?? updated });
 }

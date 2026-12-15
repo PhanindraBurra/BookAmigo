@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { apiError, apiOk } from '@/lib/api/v1';
 import { db } from '@/lib/db';
 import { verifyRazorpayWebhookSignature } from '@/lib/razorpay';
+import { assignNearestEligibleAgent } from '@/lib/bookingDispatch';
 
 export async function POST(req: NextRequest) {
   const signature = req.headers.get('x-razorpay-signature');
@@ -71,6 +72,8 @@ export async function POST(req: NextRequest) {
         providerPaymentId: paymentId,
       },
     });
+    await db.booking.updateMany({ where: { id: existing.bookingId, status: 'PENDING_PAYMENT' }, data: { status: 'AWAITING_AGENT' } });
+    await assignNearestEligibleAgent(existing.bookingId);
   } else if (event.event === 'payment.failed') {
     await db.payment.update({
       where: { id: existing.id },
