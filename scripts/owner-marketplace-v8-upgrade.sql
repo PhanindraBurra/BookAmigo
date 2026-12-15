@@ -5,11 +5,48 @@
 -- migration history.
 begin;
 
+-- Older production databases may predate the schedule-supporting Prisma
+-- models. These are the repository's additive definitions.
+create table if not exists public."AgentWeeklyHour" (
+  "id" text primary key,
+  "agentId" text not null references public."AgentProfile"("id") on delete cascade,
+  "dayOfWeek" integer not null check ("dayOfWeek" between 0 and 6),
+  "startTime" text not null,
+  "endTime" text not null,
+  "isClosed" boolean not null default false,
+  constraint "AgentWeeklyHour_agent_day_key" unique ("agentId", "dayOfWeek")
+);
+create table if not exists public."AgentTimeOff" (
+  "id" text primary key,
+  "agentId" text not null references public."AgentProfile"("id") on delete cascade,
+  "startAt" timestamptz not null,
+  "endAt" timestamptz not null,
+  "reason" text
+);
+create table if not exists public."AgentBreak" (
+  "id" text primary key,
+  "agentId" text not null references public."AgentProfile"("id") on delete cascade,
+  "dayOfWeek" integer not null check ("dayOfWeek" between 0 and 6),
+  "startTime" text not null check ("startTime" ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
+  "endTime" text not null check ("endTime" ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
+  "createdAt" timestamptz not null default now(),
+  "updatedAt" timestamptz not null default now(),
+  constraint "AgentBreak_time_order" check ("endTime" > "startTime")
+);
+create index if not exists "AgentBreak_agent_day_idx" on public."AgentBreak" ("agentId", "dayOfWeek");
+create table if not exists public."BookingRequestIdempotency" (
+  "key" text primary key,
+  "customerId" text not null,
+  "bookingId" text not null,
+  "createdAt" timestamptz not null default now()
+);
+
 do $$
 declare required text[] := array[
   'public."Booking"','public."User"','public."AgentProfile"',
   'public."CustomerProfile"','public."DeviceToken"','public."Notification"',
   'public."AgentWeeklyHour"','public."AgentBreak"','public."AgentTimeOff"',
+  'public."AgentService"',
   'public."WalletTransaction"','public."Payout"','public."Favorite"',
   'public."BookingRequestIdempotency"'
 ]; item text;
@@ -115,5 +152,54 @@ revoke all on table public."LiveLocation", public."NotificationPreference", publ
 grant select, insert, update, delete on table public."LiveLocation", public."NotificationPreference", public."SupportTicket" to service_role;
 revoke all on function public.bookamigo_publish_live_location(text,text,double precision,double precision,timestamptz), public.bookamigo_delete_account(text), public.bookamigo_wallet_summary(text), public.bookamigo_payout_summary(text), public.bookamigo_emit_chat_notification(text,text) from public, anon, authenticated;
 grant execute on function public.bookamigo_publish_live_location(text,text,double precision,double precision,timestamptz), public.bookamigo_delete_account(text), public.bookamigo_wallet_summary(text), public.bookamigo_payout_summary(text), public.bookamigo_emit_chat_notification(text,text) to service_role;
+
+-- Shared professional lock boundary for every Booking and schedule writer.
+create or replace function public.bookamigo_schedule_writer_lock()
+returns trigger language plpgsql security definer set search_path=public as $$
+begin
+  perform pg_advisory_xact_lock(hashtext('agent:' || coalesce(new."agentId", old."agentId")));
+  return coalesce(new, old);
+end; $$;
+drop trigger if exists bookamigo_weekly_writer_lock on public."AgentWeeklyHour";
+create trigger bookamigo_weekly_writer_lock before insert or update or delete on public."AgentWeeklyHour" for each row execute function public.bookamigo_schedule_writer_lock();
+drop trigger if exists bookamigo_break_writer_lock on public."AgentBreak";
+create trigger bookamigo_break_writer_lock before insert or update or delete on public."AgentBreak" for each row execute function public.bookamigo_schedule_writer_lock();
+drop trigger if exists bookamigo_timeoff_writer_lock on public."AgentTimeOff";
+create trigger bookamigo_timeoff_writer_lock before insert or update or delete on public."AgentTimeOff" for each row execute function public.bookamigo_schedule_writer_lock();
+revoke all on function public.bookamigo_schedule_writer_lock() from public, anon, authenticated;
+grant execute on function public.bookamigo_schedule_writer_lock() to service_role;
+
+create or replace function public.bookamigo_booking_writer_guard()
+returns trigger language plpgsql security definer set search_path=public as $$
+declare v_agent_status text; v_deleted boolean; v_suspended boolean; v_conflict boolean; v_day integer; v_start text; v_end text; v_closed boolean;
+begin
+  perform pg_advisory_xact_lock(hashtext('customer:' || new."customerId"));
+  if new."agentId" is not null and (tg_op='INSERT' or new."customerId" is distinct from old."customerId" or new."agentId" is distinct from old."agentId" or new."serviceId" is distinct from old."serviceId" or new."scheduledAt" is distinct from old."scheduledAt" or new."durationMins" is distinct from old."durationMins") then
+    perform pg_advisory_xact_lock(hashtext('agent:' || new."agentId"));
+  end if;
+  select "isDeleted", "isSuspended" into v_deleted, v_suspended from public."User" where id=new."customerId" for share;
+  if coalesce(v_deleted,false) or coalesce(v_suspended,false) then raise exception 'CUSTOMER_INACTIVE'; end if;
+  if tg_op='INSERT' or new."scheduledAt" is distinct from old."scheduledAt" then
+    if new."scheduledAt" <= now() then raise exception 'BOOKING_IN_PAST'; end if;
+  end if;
+  if coalesce(new."durationMins",60) < 30 or coalesce(new."durationMins",60) > 480 then raise exception 'INVALID_DURATION'; end if;
+  if new."agentId" is not null then
+    select status into v_agent_status from public."AgentProfile" where id=new."agentId" and status='APPROVED' and "verificationStatus"='APPROVED';
+    if v_agent_status is null then raise exception 'AGENT_NOT_APPROVED'; end if;
+    if not exists (select 1 from public."AgentService" where "agentId"=new."agentId" and "serviceId"=new."serviceId" and "isActive"=true) then raise exception 'SERVICE_NOT_ELIGIBLE'; end if;
+    v_day := extract(dow from new."scheduledAt" at time zone 'Asia/Kolkata')::integer;
+    select "startTime", "endTime", "isClosed" into v_start, v_end, v_closed from public."AgentWeeklyHour" where "agentId"=new."agentId" and "dayOfWeek"=v_day;
+    if v_closed is true or v_start is null or to_char(new."scheduledAt" at time zone 'Asia/Kolkata','HH24:MI') < v_start or to_char((new."scheduledAt" + make_interval(mins=>coalesce(new."durationMins",60))) at time zone 'Asia/Kolkata','HH24:MI') > v_end then raise exception 'OUTSIDE_WORKING_HOURS'; end if;
+    if exists (select 1 from public."AgentBreak" br where br."agentId"=new."agentId" and br."dayOfWeek"=v_day and to_char(new."scheduledAt" at time zone 'Asia/Kolkata','HH24:MI') < br."endTime" and to_char((new."scheduledAt" + make_interval(mins=>coalesce(new."durationMins",60))) at time zone 'Asia/Kolkata','HH24:MI') > br."startTime") then raise exception 'BREAK_CONFLICT'; end if;
+    if exists (select 1 from public."AgentTimeOff" off where off."agentId"=new."agentId" and off."startAt" < new."scheduledAt" + make_interval(mins=>coalesce(new."durationMins",60)) and off."endAt" > new."scheduledAt") then raise exception 'TIME_OFF_CONFLICT'; end if;
+    select exists (select 1 from public."Booking" b where b."agentId"=new."agentId" and b.id<>new.id and b.status in ('PENDING_PAYMENT','AWAITING_AGENT','ACCEPTED','CONFIRMED','ASSIGNED','IN_PROGRESS') and b."scheduledAt" < new."scheduledAt" + make_interval(mins=>coalesce(new."durationMins",60)) and b."scheduledAt" + make_interval(mins=>coalesce(b."durationMins",60)) > new."scheduledAt") into v_conflict;
+    if v_conflict then raise exception 'SLOT_UNAVAILABLE'; end if;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists bookamigo_booking_writer_guard on public."Booking";
+create trigger bookamigo_booking_writer_guard before insert or update of "customerId","agentId","scheduledAt","durationMins","status" on public."Booking" for each row execute function public.bookamigo_booking_writer_guard();
+revoke all on function public.bookamigo_booking_writer_guard() from public, anon, authenticated;
+grant execute on function public.bookamigo_booking_writer_guard() to service_role;
 
 commit;

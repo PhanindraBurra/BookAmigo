@@ -122,3 +122,10 @@
 - Prepared `scripts/owner-marketplace-v8-upgrade.sql` with prerequisite abort checks, additive LiveLocation/NotificationPreference/SupportTicket objects, the confirmed missing RPC definitions, restrictive grants, and no migration-history writes.
 - Prepared `scripts/verify-marketplace-v8-upgrade.sql` for table, function signature, RLS, trigger, and routine-privilege verification.
 - Remote SQL and deployment were not executed by Codex. Owner must run the migration, then verification, then the existing authenticated Marketplace deployment script.
+
+## Marketplace v8 prerequisite correction
+- **Confirmed defect**: the first upgrade stopped at missing `AgentBreak`; the production schema was older than the current local schedule model.
+- **Correction**: the upgrade now creates the authoritative additive `AgentWeeklyHour`, `AgentTimeOff`, `AgentBreak`, and `BookingRequestIdempotency` definitions before prerequisite validation, then installs the shared schedule writer lock and booking writer guard.
+- **Verification expansion**: the verification SQL now checks those tables, required columns, RPC signatures, RLS/triggers, and routine privileges.
+- **Safety**: transaction wrapper, fail-fast dependency checks, `IF NOT EXISTS`, no resets, no migration-history writes, and no remote execution.
+- **Focused evidence**: Node regression 9/9 and `git diff --check` passed. SQL execution remains owner-controlled and unexecuted here.
