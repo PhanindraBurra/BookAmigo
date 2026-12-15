@@ -104,3 +104,10 @@
 - **Asset verification**: each is 1280×720, WebP, sRGB, and below 180KB (`61,648`, `70,526`, and `80,256` bytes respectively).
 - **Integration**: `CustomerServicesScreen` now selects these assets by stable category slug; square `service_category_*` thumbnails remain unchanged for Home cards.
 - **Acceptance status**: focused Node regressions 9/9 and `git diff --check` passed. Owner Android Studio visual approval remains pending.
+
+## Customer Profile, Alerts and Bookings milestone
+- **Profile**: account dashboard identity copy now uses the actual name/email and avoids the unsupported “Phone verified via OTP” claim; existing edit, address, logout, deletion, shortcut navigation, and secure API actions are preserved.
+- **Bookings**: added horizontally scrollable All/Upcoming/In progress/Completed/Cancelled filters, truthful empty-state copy, and a functional “Book a Service” return to Home. Existing payment/status/timeline rendering remains server-backed.
+- **Alerts**: notification history now separates loading, API error, successful empty, unread-only filtering, read updates, and preference controls. The “all caught up” state is not rendered on request failure.
+- **API status**: local Marketplace routes for `customer/bookings`, `notifications`, and `notifications/preferences` exist and enforce authenticated claims; hosted runtime acceptance was not performed in this scope and remains owner deployment/verification work.
+- **Verification**: focused Node regression 9/9 and `git diff --check` passed. Android Studio runtime/visual acceptance remains pending.

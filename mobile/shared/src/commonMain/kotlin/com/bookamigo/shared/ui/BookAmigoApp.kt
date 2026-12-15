@@ -287,6 +287,7 @@ fun BookAmigoApp(
                     Screen.CustomerBookings -> CustomerBookingsScreen(
                         apiClient = apiClient,
                         onTrackBooking = { id -> navigateTo(Screen.CustomerTracking(id)) },
+                        onBookService = { replaceRoot(Screen.CustomerHome) },
                     )
 
                     is Screen.CustomerTracking -> CustomerTrackingScreen(
@@ -335,17 +336,14 @@ fun BookAmigoApp(
                         var profileStatus by remember { mutableStateOf<String?>(null) }
                         var confirmDeleteAccount by remember { mutableStateOf(false) }
                         BookAmigoCard {
-                            Text(currentUser?.email ?: "", fontWeight = FontWeight.Bold)
-                            Text("Active Role: ${currentUser?.role ?: UserRole.CUSTOMER}")
+                            Text(currentUser?.name ?: "Your account", fontWeight = FontWeight.Bold)
+                            Text("Customer account", color = BookAmigoColors.NightNavySecondary, style = MaterialTheme.typography.bodySmall)
                             com.bookamigo.shared.ui.components.BookAmigoTextField(
                                 value = editName,
                                 onValueChange = { editName = it },
                                 label = "Full Name",
                             )
-                            Text(
-                                "Phone: Verified via OTP (read-only)",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+                            Text("Email: ${currentUser?.email.orEmpty()}", style = MaterialTheme.typography.bodySmall)
                             BookAmigoPrimaryButton(
                                 text = "Save Profile",
                                 onClick = {

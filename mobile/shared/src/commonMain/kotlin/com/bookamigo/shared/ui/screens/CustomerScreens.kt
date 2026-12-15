@@ -717,11 +717,13 @@ fun CustomerBookScreen(
 fun CustomerBookingsScreen(
     apiClient: BookAmigoApiClient,
     onTrackBooking: (String) -> Unit = {},
+    onBookService: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var bookings by remember { mutableStateOf<List<BookingSummaryDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var selectedFilter by remember { mutableStateOf("ALL") }
 
     fun refresh() {
         scope.launch {
@@ -737,8 +739,25 @@ fun CustomerBookingsScreen(
 
     LaunchedEffect(Unit) { refresh() }
 
+    val filteredBookings = bookings.filter { booking ->
+        when (selectedFilter) {
+            "UPCOMING" -> booking.status in setOf("AWAITING_AGENT", "ASSIGNED", "ACCEPTED")
+            "IN_PROGRESS" -> booking.status in setOf("ON_THE_WAY", "ARRIVED", "IN_PROGRESS")
+            "COMPLETED" -> booking.status == "COMPLETED"
+            "CANCELLED" -> booking.status in setOf("CANCELLED", "REJECTED")
+            else -> true
+        }
+    }
+
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { BookAmigoSectionHeader("Your bookings", "Track every appointment from request to completion", actionLabel = "Refresh", onAction = { refresh() }) }
+        item { BookAmigoSectionHeader("Your bookings", "Manage and track your service appointments.", actionLabel = "Refresh", onAction = { refresh() }) }
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(listOf("ALL" to "All", "UPCOMING" to "Upcoming", "IN_PROGRESS" to "In progress", "COMPLETED" to "Completed", "CANCELLED" to "Cancelled")) { (value, label) ->
+                    FilterChip(selected = selectedFilter == value, onClick = { selectedFilter = value }, label = { Text(label) })
+                }
+            }
+        }
         if (loading) {
             item { BookAmigoSkeletonCard() }
         } else if (error != null) {
@@ -746,10 +765,16 @@ fun CustomerBookingsScreen(
                 BookAmigoErrorBanner(error!!)
                 BookAmigoSecondaryButton(text = "Try again", onClick = { refresh() })
             }
-        } else if (bookings.isEmpty()) {
-            item { BookAmigoEmptyState("No Bookings Yet", "Your upcoming and past bookings will appear here.") }
+        } else if (filteredBookings.isEmpty()) {
+            item {
+                BookAmigoEmptyState(
+                    if (bookings.isEmpty()) "No bookings yet" else "No ${selectedFilter.lowercase().replace('_', ' ')} bookings",
+                    if (bookings.isEmpty()) "Choose a service and book your first appointment." else "Try another filter to see your appointments.",
+                )
+                if (bookings.isEmpty()) BookAmigoPrimaryButton(text = "Book a Service", onClick = onBookService)
+            }
         } else {
-            items(bookings) { b ->
+            items(filteredBookings) { b ->
                 BookAmigoCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

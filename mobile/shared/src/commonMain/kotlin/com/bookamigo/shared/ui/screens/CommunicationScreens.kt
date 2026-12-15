@@ -32,6 +32,7 @@ fun NotificationsScreen(apiClient: BookAmigoApiClient) {
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var preferences by remember { mutableStateOf(com.bookamigo.shared.model.NotificationPreferencesDto()) }
+    var unreadOnly by remember { mutableStateOf(false) }
 
     fun refresh() {
         scope.launch {
@@ -55,8 +56,7 @@ fun NotificationsScreen(apiClient: BookAmigoApiClient) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             BookAmigoSectionHeader("Notifications", "Booking, chat and account updates in one place", actionLabel = "Refresh", onAction = { refresh() })
-            val unread = items.count { !it.isRead }
-            Text(if (unread == 0) "You're all caught up" else "$unread unread update${if (unread == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall)
+            FilterChip(selected = unreadOnly, onClick = { unreadOnly = !unreadOnly }, label = { Text("Unread only") })
         }
         item {
             BookAmigoCard {
@@ -94,10 +94,15 @@ fun NotificationsScreen(apiClient: BookAmigoApiClient) {
                     refresh()
                 })
             }
-        } else if (items.isEmpty()) {
-            item { BookAmigoEmptyState("No Notifications", "You're all caught up.") }
         } else {
-            items(items) { n ->
+            val visibleItems = if (unreadOnly) items.filter { !it.isRead } else items
+            item {
+                val unread = items.count { !it.isRead }
+                Text(if (unread == 0) "You're all caught up" else "$unread unread update${if (unread == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall)
+            }
+            if (visibleItems.isEmpty()) {
+                item { BookAmigoEmptyState("You're all caught up", "Your booking and account updates will appear here.") }
+            } else items(visibleItems) { n ->
                 BookAmigoCard(modifier = Modifier.clickable(enabled = !n.isRead) {
                     scope.launch {
                         when (apiClient.markNotificationRead(n.id)) {
