@@ -222,3 +222,4 @@
 - Root cause: Windows PowerShell merged native stderr with stdout via `2>&1`; `$ErrorActionPreference = Stop` treated Supabase's informational CLI update notice as a terminating error before exit-code validation.
 - `Invoke-NativeChecked` now captures stdout/stderr through `System.Diagnostics.Process`, uses the native exit code as the success signal, logs only sanitized stderr metadata, and still fails closed on nonzero exit codes.
 - Local mock harness executed: informational stderr, CLI failure, Deno failure, Node failure, and Preflight no-deploy behavior passed.
+- The mock harness now snapshots value/existence for all modified process variables, uses only a synthetic token, restores PATH and variables in `finally`, and verifies the parent environment is unchanged after the failure path.
