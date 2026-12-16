@@ -37,6 +37,12 @@ const NAV_ITEMS = [
   { href: "/admin/audit-log", label: "Audit log", icon: History },
 ];
 
+const NAV_GROUPS = [
+  { label: "Overview", hrefs: ["/admin/dashboard", "/admin/activity"] },
+  { label: "Marketplace", hrefs: ["/admin/customers", "/admin/agents", "/admin/services", "/admin/bookings"] },
+  { label: "Finance & care", hrefs: ["/admin/coupons", "/admin/disputes", "/admin/payouts", "/admin/content", "/admin/audit-log"] },
+];
+
 // Reviewers only approve professionals, so they get just that page.
 const REVIEWER_NAV = NAV_ITEMS.filter((i) => i.href === "/admin/agents");
 
@@ -68,20 +74,24 @@ export function AdminChrome({
           </button>
         </div>
         <nav className="flex flex-1 flex-col gap-0.5 px-2">
-          {navItems.map(({ href, label, icon: Icon }) => {
+          {navItems.map(({ href, label, icon: Icon }, index) => {
             const active = pathname === href || pathname.startsWith(href + "/");
+            const group = NAV_GROUPS.find((candidate) => candidate.hrefs.includes(href));
+            const previous = index > 0 ? navItems[index - 1] : undefined;
             return (
-              <Link
-                key={href}
-                href={href}
-                title={collapsed ? label : undefined}
-                className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium ${collapsed ? "justify-center" : ""} ${
-                  active ? "bg-[#F4B624] text-[#0B1739]" : "text-[#FAF6EE]/80 hover:bg-[#132352]"
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                {!collapsed && label}
-              </Link>
+              <div key={href}>
+                {!collapsed && group && (!previous || !group.hrefs.includes(previous.href)) && <p className="px-3 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#EDE4D3]/45">{group.label}</p>}
+                <Link
+                  href={href}
+                  title={collapsed ? label : undefined}
+                  className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition ${collapsed ? "justify-center" : ""} ${
+                    active ? "bg-[#F4B624] text-[#0B1739] shadow-[0_6px_18px_rgba(244,182,36,0.18)]" : "text-[#FAF6EE]/80 hover:bg-[#132352]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  {!collapsed && label}
+                </Link>
+              </div>
             );
           })}
         </nav>
@@ -131,6 +141,16 @@ export function AdminChrome({
             })}
           </nav>
         )}
+        <header className="hidden items-center justify-between border-b border-[#EDE4D3] bg-[#FAF6EE] px-6 py-3 sm:flex">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#9B6A00]">BookAmigo operations</p>
+            <p className="mt-1 text-sm font-semibold text-[#0B1739]">{NAV_ITEMS.find((item) => pathname === item.href || pathname.startsWith(item.href + "/"))?.label ?? "Workspace"}</p>
+          </div>
+          <div className="flex items-center gap-3 text-right">
+            <div><p className="text-xs font-semibold text-[#0B1739]">{reviewer ? "Reviewer" : "Administrator"}</p><p className="text-[11px] text-slate-500">{email}</p></div>
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0B1739] text-sm font-semibold text-[#FFD25A]">{(email[0] ?? "A").toUpperCase()}</div>
+          </div>
+        </header>
         <main className="flex-1 p-4 sm:p-6">{children}</main>
       </div>
     </div>
