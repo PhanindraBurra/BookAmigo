@@ -8,6 +8,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.material3.Switch
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -55,8 +60,11 @@ fun NotificationsScreen(apiClient: BookAmigoApiClient) {
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            BookAmigoSectionHeader("Notifications", "Booking, chat and account updates in one place", actionLabel = "Refresh", onAction = { refresh() })
-            FilterChip(selected = unreadOnly, onClick = { unreadOnly = !unreadOnly }, label = { Text("Unread only") })
+            BookAmigoSectionHeader("Alerts", "Booking, chat and account updates in one place", actionLabel = "Refresh", onAction = { refresh() })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !unreadOnly, onClick = { unreadOnly = false }, label = { Text("All") })
+                FilterChip(selected = unreadOnly, onClick = { unreadOnly = true }, label = { Text("Unread") })
+            }
         }
         item {
             BookAmigoCard {
@@ -111,8 +119,13 @@ fun NotificationsScreen(apiClient: BookAmigoApiClient) {
                         }
                     }
                 }) {
-                    Text(n.title, fontWeight = FontWeight.SemiBold)
-                    Text(n.body)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = androidx.compose.ui.Alignment.Top) {
+                        Icon(if (n.title.contains("chat", true) || n.body.contains("message", true)) Icons.Default.ChatBubbleOutline else if (n.title.contains("book", true)) Icons.Default.CalendarMonth else Icons.Default.NotificationsNone, contentDescription = null, tint = com.bookamigo.shared.theme.BookAmigoColors.GoldenYellowAccent)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                            Text(n.title, fontWeight = FontWeight.SemiBold)
+                            Text(n.body)
+                        }
+                    }
                     if (!n.isRead) BookAmigoStatusBadge(label = "Unread", isPositive = true)
                 }
             }

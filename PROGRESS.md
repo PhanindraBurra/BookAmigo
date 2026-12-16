@@ -187,3 +187,10 @@
 - Razorpay capture invokes the database dispatch function; payment remains authoritative if dispatch is temporarily unavailable and expiry processing can retry later.
 - Source wiring is complete, but hosted acceptance requires manual execution of the dispatch SQL and a Supabase scheduled invocation of `select public.bookamigo_expire_dispatch_offers();` every minute.
 
+## 2026-12-16 — Customer dashboard active-route correction
+
+- Root cause: the customer bottom navigation in `BookAmigoApp.kt` did reach `CustomerBookingsScreen` and `NotificationsScreen`, but Profile was an inline legacy form in the shell. The premium profile work was not an active composable route; it was effectively unused/duplicated. Alerts and Bookings were active but still used generic section/card presentation.
+- Corrected the active shared KMP routes only: Profile now renders `CustomerProfileScreen`; Alerts now has compact All/Unread filters and notification-type icons; Bookings now has a compact premium heading while retaining API loading/error/empty/retry and booking actions.
+- Preserved bottom navigation, authentication/logout behavior, Customer Home, service screens and backend changes.
+- Runtime visual acceptance remains pending owner Android Studio screenshots; no Android build, emulator or ADB task was run.
+

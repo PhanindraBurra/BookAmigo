@@ -49,6 +49,7 @@ sealed class Screen {
     data object Favorites : Screen()
     data class BookingChat(val bookingId: String) : Screen()
     data object Profile : Screen()
+    data object LegacyProfile : Screen()
     data object Support : Screen()
     data object PayoutMethods : Screen()
 }
@@ -317,7 +318,17 @@ fun BookAmigoApp(
                         apiClient = apiClient,
                     )
 
-                    Screen.Profile -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Screen.Profile -> CustomerProfileScreen(
+                        user = currentUser,
+                        apiClient = apiClient,
+                        onOpenBookings = { navigateTo(Screen.CustomerBookings) },
+                        onOpenAlerts = { navigateTo(Screen.Notifications) },
+                        onOpenWallet = { navigateTo(Screen.Wallet) },
+                        onOpenSupport = { navigateTo(Screen.Support) },
+                        onLogout = { currentUser = null; replaceRoot(Screen.Login) },
+                    )
+
+                    Screen.LegacyProfile -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         BookAmigoSectionHeader(
                             title = "Your account",
                             subtitle = "Manage your details, bookings and support in one place",

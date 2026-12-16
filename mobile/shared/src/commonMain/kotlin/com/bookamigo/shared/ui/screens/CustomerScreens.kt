@@ -19,6 +19,11 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.Logout
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -46,6 +51,94 @@ import bookamigo.shared.generated.resources.service_banner_cleaning
 import bookamigo.shared.generated.resources.service_banner_electrical
 import bookamigo.shared.generated.resources.service_banner_plumbing
 import org.jetbrains.compose.resources.painterResource
+
+@Composable
+fun CustomerProfileScreen(
+    user: AuthUser?,
+    apiClient: BookAmigoApiClient,
+    onOpenBookings: () -> Unit,
+    onOpenAlerts: () -> Unit,
+    onOpenWallet: () -> Unit,
+    onOpenSupport: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var confirmLogout by remember { mutableStateOf(false) }
+    var loggingOut by remember { mutableStateOf(false) }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item {
+            Text("Profile", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+            Text("Your BookAmigo account", color = BookAmigoColors.NightNavySecondary)
+        }
+        item {
+            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = BookAmigoColors.NightNavyPrimary)) {
+                Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Icon(Icons.Default.AccountCircle, contentDescription = "Profile avatar", tint = BookAmigoColors.GoldenYellowAccent, modifier = Modifier.size(54.dp))
+                    Column {
+                        Text(user?.name?.ifBlank { "BookAmigo customer" } ?: "BookAmigo customer", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BookAmigoColors.OnDark)
+                        Text(user?.email.orEmpty(), style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.OnDark.copy(alpha = .82f))
+                    }
+                }
+                }
+            }
+        }
+        item {
+            Text("Your account", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BookAmigoAccountShortcut("▣", "Bookings", onOpenBookings, Modifier.weight(1f))
+                BookAmigoAccountShortcut("◉", "Alerts", onOpenAlerts, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BookAmigoAccountShortcut("₹", "Wallet", onOpenWallet, Modifier.weight(1f))
+                BookAmigoAccountShortcut("?", "Support", onOpenSupport, Modifier.weight(1f))
+            }
+        }
+        item {
+            BookAmigoCard {
+                Text("Account settings", fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                Text("Manage your personal information, saved addresses and notification preferences from the account shortcuts.", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+            }
+        }
+        item {
+            OutlinedButton(
+                onClick = { if (!loggingOut) confirmLogout = true },
+                enabled = !loggingOut,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                shape = RoundedCornerShape(12.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, BookAmigoColors.ErrorRed),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = BookAmigoColors.ErrorRed),
+            ) {
+                Icon(Icons.Default.Logout, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (loggingOut) "Logging out…" else "Log out")
+            }
+        }
+    }
+    if (confirmLogout) AlertDialog(
+        onDismissRequest = { if (!loggingOut) confirmLogout = false },
+        title = { Text("Log out of BookAmigo?") },
+        text = { Text("You will need to sign in again to access your account and bookings.") },
+        dismissButton = { TextButton(onClick = { confirmLogout = false }, enabled = !loggingOut) { Text("Cancel") } },
+        confirmButton = {
+            TextButton(onClick = {
+                if (!loggingOut) {
+                    loggingOut = true
+                    scope.launch {
+                        apiClient.logout()
+                        confirmLogout = false
+                        onLogout()
+                    }
+                }
+            }, enabled = !loggingOut) { Text("Log out", color = BookAmigoColors.ErrorRed) }
+        },
+    )
+}
 
 @Composable
 fun FavoritesScreen(apiClient: BookAmigoApiClient) {
@@ -750,7 +843,15 @@ fun CustomerBookingsScreen(
     }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { BookAmigoSectionHeader("Your bookings", "Manage and track your service appointments.", actionLabel = "Refresh", onAction = { refresh() }) }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Bookings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                    Text("Manage and track your appointments", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+                }
+                TextButton(onClick = { refresh() }) { Text("Refresh", color = BookAmigoColors.NightNavyPrimary) }
+            }
+        }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(listOf("ALL" to "All", "UPCOMING" to "Upcoming", "IN_PROGRESS" to "In progress", "COMPLETED" to "Completed", "CANCELLED" to "Cancelled")) { (value, label) ->
