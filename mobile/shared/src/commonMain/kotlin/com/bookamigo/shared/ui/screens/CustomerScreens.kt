@@ -20,6 +20,8 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -859,13 +861,23 @@ fun CustomerBookingsScreen(
                     Text("Bookings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
                     Text("Manage and track your appointments", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
                 }
-                TextButton(onClick = { refresh() }) { Text("Refresh", color = BookAmigoColors.NightNavyPrimary) }
+                IconButton(onClick = { refresh() }) { Icon(Icons.Default.Refresh, contentDescription = "Refresh bookings", tint = BookAmigoColors.NightNavyPrimary) }
             }
         }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(listOf("ALL" to "All", "UPCOMING" to "Upcoming", "IN_PROGRESS" to "In progress", "COMPLETED" to "Completed", "CANCELLED" to "Cancelled")) { (value, label) ->
-                    FilterChip(selected = selectedFilter == value, onClick = { selectedFilter = value }, label = { Text(label) })
+                    FilterChip(
+                        selected = selectedFilter == value,
+                        onClick = { selectedFilter = value },
+                        label = { Text(label, maxLines = 1) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BookAmigoColors.NightNavyPrimary,
+                            selectedLabelColor = BookAmigoColors.GoldenYellowAccent,
+                            containerColor = BookAmigoColors.WarmBeigeSurface,
+                            labelColor = BookAmigoColors.NightNavyPrimary,
+                        ),
+                    )
                 }
             }
         }
@@ -878,11 +890,19 @@ fun CustomerBookingsScreen(
             }
         } else if (filteredBookings.isEmpty()) {
             item {
-                BookAmigoEmptyState(
-                    if (bookings.isEmpty()) "No bookings yet" else "No ${selectedFilter.lowercase().replace('_', ' ')} bookings",
-                    if (bookings.isEmpty()) "Choose a service and book your first appointment." else "Try another filter to see your appointments.",
-                )
-                if (bookings.isEmpty()) BookAmigoPrimaryButton(text = "Book a Service", onClick = onBookService)
+                BookAmigoCard {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.EventAvailable, contentDescription = null, tint = BookAmigoColors.GoldenYellowAccent, modifier = Modifier.size(48.dp))
+                        Text(if (bookings.isEmpty()) "No bookings yet" else "No ${selectedFilter.lowercase().replace('_', ' ')} bookings", fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                        Text(if (bookings.isEmpty()) "Choose a service and book your first appointment." else "Try another filter to see your appointments.", textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (bookings.isEmpty()) Button(
+                    onClick = onBookService,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = BookAmigoColors.GoldenYellowAccent, contentColor = BookAmigoColors.NightNavyPrimary),
+                ) { Text("Book a Service", fontWeight = FontWeight.Bold) }
             }
         } else {
             items(filteredBookings) { b ->

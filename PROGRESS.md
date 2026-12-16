@@ -203,3 +203,10 @@
 - Added the requested visual corrections to active Alerts and Bookings presentation without changing API behavior.
 - No Android build/emulator/ADB run; runtime visual acceptance remains pending owner Android Studio screenshots at 320/360/393/412dp and enlarged font scale.
 
+## 2026-12-16 — Bookings screen integration correction
+
+- Active KMP path verified: `GET https://bndavxvdlrmfumiywbcs.supabase.co/functions/v1/marketplace/customer/bookings` with the stored Bearer token. Local `supabase/functions/marketplace/index.ts` owns this route, filters by `claims.userId`, and returns `{ ok, data: { bookings, pagination }, buildId }`, including an empty 200 list.
+- Root cause of hosted `NOT_FOUND`: the deployed Marketplace build remains `marketplace-read-v1-a2dbff2`, while the local route is in `marketplace-security-v8-d14d4fa`. This is a deployment mismatch, not a missing-bookings empty state.
+- Bookings UI now has one compact heading, icon refresh, navy/gold filter chips, branded empty calendar state, golden Book a Service action, and preserved loading/error/retry/filter/card behavior.
+- No unrelated screen, database or migration changes were made. Runtime acceptance remains pending owner deployment and Android Studio verification.
+
