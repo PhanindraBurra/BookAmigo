@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
 import { adminLogin } from "./actions";
 
 const INPUT =
@@ -10,29 +11,26 @@ const BUTTON =
 
 export function SuperAdminForm() {
   const [state, action, pending] = useActionState(adminLogin, null);
+  const [showPassword, setShowPassword] = useState(false);
 
   return (
     <form action={action} className="flex flex-col gap-4">
       <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#0B1739]">
         Email
-        <input
-          type="email"
-          name="email"
-          required
-          autoFocus
-          autoComplete="username"
-          className={INPUT}
-        />
+        <div className="relative">
+          <Mail aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#132352]/60" />
+          <input type="email" name="email" required autoFocus autoComplete="username" className={`${INPUT} w-full pl-10`} />
+        </div>
       </label>
       <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#0B1739]">
         Password
-        <input
-          type="password"
-          name="password"
-          required
-          autoComplete="current-password"
-          className={INPUT}
-        />
+        <div className="relative">
+          <LockKeyhole aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#132352]/60" />
+          <input type={showPassword ? "text" : "password"} name="password" required autoComplete="current-password" className={`${INPUT} w-full pl-10 pr-11`} />
+          <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((value) => !value)} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#132352]/70 hover:bg-[#EDE4D3] hover:text-[#0B1739]">
+            {showPassword ? <EyeOff aria-hidden="true" className="h-4 w-4" /> : <Eye aria-hidden="true" className="h-4 w-4" />}
+          </button>
+        </div>
       </label>
       {state?.error && <p className="text-sm text-rose-600">{state.error}</p>}
       <button type="submit" disabled={pending} className={BUTTON}>
