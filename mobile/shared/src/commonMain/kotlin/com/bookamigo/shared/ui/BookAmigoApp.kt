@@ -288,6 +288,7 @@ fun BookAmigoApp(
                         apiClient = apiClient,
                         onTrackBooking = { id -> navigateTo(Screen.CustomerTracking(id)) },
                         onBookService = { replaceRoot(Screen.CustomerHome) },
+                        onSessionExpired = { currentUser = null; replaceRoot(Screen.Login) },
                     )
 
                     is Screen.CustomerTracking -> CustomerTrackingScreen(

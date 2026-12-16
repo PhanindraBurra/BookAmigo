@@ -830,6 +830,7 @@ fun CustomerBookingsScreen(
     apiClient: BookAmigoApiClient,
     onTrackBooking: (String) -> Unit = {},
     onBookService: () -> Unit = {},
+    onSessionExpired: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var bookings by remember { mutableStateOf<List<BookingSummaryDto>>(emptyList()) }
@@ -893,7 +894,10 @@ fun CustomerBookingsScreen(
         } else if (error != null) {
             item {
                 BookAmigoErrorBanner(error!!)
-                BookAmigoSecondaryButton(text = "Try again", onClick = { refresh() })
+                BookAmigoSecondaryButton(
+                    text = if (error == "Your session has expired. Please sign in again.") "Sign in again" else "Try again",
+                    onClick = if (error == "Your session has expired. Please sign in again.") onSessionExpired else ({ refresh() }),
+                )
             }
         } else if (filteredBookings.isEmpty()) {
             item {
