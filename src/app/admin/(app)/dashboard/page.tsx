@@ -73,7 +73,7 @@ export default async function AdminDashboardPage() {
           <MetricCard key={c.label} label={c.label} value={c.value} icon={c.icon} tone={c.tone === "cream" ? "surface" : c.tone} />
         ))}
       </div>
-      <div className="grid gap-5 lg:grid-cols-[1.35fr_0.65fr]">
+      <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(260px,0.65fr)]">
         <section className="rounded-2xl border border-[#EDE4D3] bg-white shadow-[0_8px_30px_rgba(11,23,57,0.05)]">
           <div className="flex items-center justify-between border-b border-[#EDE4D3] px-5 py-4">
             <div><h2 className="font-semibold text-[#0B1739]">Latest bookings</h2><p className="text-xs text-slate-500">Most recent customer activity</p></div>

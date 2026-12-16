@@ -338,3 +338,9 @@
 - Added reusable `MetricCard` and applied it to the operational dashboard; the sidebar now uses the full approved BookAmigo logo asset when expanded and the icon mark when collapsed/mobile.
 - Completed the shared premium component rollout across the existing Admin shell, dashboard, agents, customers, services, bookings, payouts, coupons, content, disputes, support, activity and audit-log routes without replacing their server actions.
 - Production build passed and enumerated all Admin routes. Browser screenshot and interaction acceptance remain an explicit owner-side gate because no authenticated local server session was available here.
+
+## 2026-12-16 — Admin shell overflow correction
+
+- Loaded Impeccable, Taste, Hallmark, Anatomy, Superpowers and Ponytail guidance. Applied the relevant Operate-surface principles: constrained flex children, intentional table overflow only, real logo asset, responsive hierarchy and preserved data truth.
+- Corrected the shell’s structural overflow with `min-w-0`, `overflow-x-clip`, and bounded dashboard grid tracks. This prevents clipped administrator identity, KPI cards and page actions while retaining table-level scrolling.
+- Production build passed after the correction. Screenshot-level responsive acceptance still requires an actual browser session.

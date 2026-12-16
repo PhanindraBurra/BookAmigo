@@ -98,7 +98,7 @@ export function AdminChrome({
           </form>
         </div>
       </aside>
-      <div className="flex flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-[#132352] bg-[#0B1739] px-4 py-3 text-[#FAF6EE] sm:hidden">
           <div className="flex items-center gap-2">
             <button
@@ -146,7 +146,7 @@ export function AdminChrome({
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0B1739] text-sm font-semibold text-[#FFD25A]">{(email[0] ?? "A").toUpperCase()}</div>
           </div>
         </header>
-        <main className="flex-1 p-4 sm:p-6">{children}</main>
+        <main className="min-w-0 flex-1 overflow-x-clip p-4 sm:p-6">{children}</main>
       </div>
     </div>
   );

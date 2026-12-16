@@ -5,6 +5,11 @@
   --foreground: #0B1739;
 }
 
+html,
+body {
+  overflow-x: clip;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
