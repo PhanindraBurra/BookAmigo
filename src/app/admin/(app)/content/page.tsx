@@ -1,4 +1,6 @@
 import { db } from "@/lib/db";
+import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
+import { AdminPanel } from "@/components/admin/AdminPanel";
 import {
   createBanner,
   toggleBanner,
@@ -20,9 +22,9 @@ export default async function AdminContentPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-xl font-bold text-slate-900">Content</h1>
+      <AdminPageHeader eyebrow="Brand & merchandising" title="Content" description="Manage customer-facing banners, testimonials and frequently asked questions." />
 
-      <section className="rounded-xl border border-slate-200 bg-white p-4">
+      <AdminPanel className="p-5">
         <h2 className="mb-3 font-semibold text-slate-900">Hero banners</h2>
         <div className="flex flex-col gap-2">
           {banners.map((b) => (
@@ -53,9 +55,9 @@ export default async function AdminContentPage() {
           <input name="linkUrl" placeholder="Link (optional)" className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           <button className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white">Add banner</button>
         </form>
-      </section>
+      </AdminPanel>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-4">
+      <AdminPanel className="p-5">
         <h2 className="mb-3 font-semibold text-slate-900">Testimonials</h2>
         <div className="flex flex-col gap-2">
           {testimonials.map((t) => (
@@ -89,9 +91,9 @@ export default async function AdminContentPage() {
           <input name="rating" type="number" min={1} max={5} defaultValue={5} className="w-20 rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           <button className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white">Add</button>
         </form>
-      </section>
+      </AdminPanel>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-4">
+      <AdminPanel className="p-5">
         <h2 className="mb-3 font-semibold text-slate-900">FAQs</h2>
         <div className="flex flex-col gap-2">
           {faqs.map((f) => (
@@ -122,7 +124,7 @@ export default async function AdminContentPage() {
           <input name="answer" placeholder="Answer" required className="flex-[2] rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           <button className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white">Add</button>
         </form>
-      </section>
+      </AdminPanel>
     </div>
   );
 }

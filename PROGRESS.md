@@ -326,3 +326,9 @@
 - Added reusable `AdminPageHeader` and `AdminPanel` components and applied them to Disputes, Audit Log and Activity, which previously retained legacy flat headings/panels.
 - Preserved all existing data queries, filters, forms and resolution actions. The shared palette and spacing now match the already-revamped Admin routes.
 - TypeScript and diff validation passed; browser screenshots remain an owner-side acceptance dependency.
+
+## 2026-12-16 — Admin screen completion pass
+
+- Applied shared premium header/panel treatment to Content and Coupons and removed remaining literal null-style professional labels (`Unnamed professional`, `Contact unavailable`, `Experience not provided`).
+- Preserved all existing content forms, coupon actions, status filters, permissions and database contracts.
+- TypeScript passed; ESLint reports no errors and only existing warnings. Full browser screenshot acceptance remains pending.

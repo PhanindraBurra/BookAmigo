@@ -102,8 +102,8 @@ export default async function AdminAgentsPage({
             {agents.map((a) => (
               <tr key={a.id} className="border-t border-[#F1EBDD] align-top transition hover:bg-[#FFFCF5]">
                 <td className="px-4 py-2.5">
-                  {a.name}
-                  <p className="text-xs text-slate-400">{a.user.phone}</p>
+                  {a.name ?? a.user.name ?? "Unnamed professional"}
+                  <p className="text-xs text-slate-400">{a.user.phone ?? a.user.email ?? "Contact unavailable"}</p>
                   <p className="text-xs text-slate-400">Joined {format(a.user.createdAt, "d MMM yyyy")}</p>
                   {!reviewer && (
                     <a href={`/admin/activity?user=${a.userId}&days=90`} className="text-xs text-teal-600 hover:underline">
@@ -114,7 +114,7 @@ export default async function AdminAgentsPage({
                 <td className="max-w-sm px-4 py-2.5 text-slate-600">
                   {a.services.map((s) => `${s.service.name} (${formatRsShort(s.service.basePrice)}/hr)`).join(", ") || "—"}
                   <p className="mt-1 text-xs text-slate-500">
-                    {`${a.experienceYears} ${a.experienceYears === 1 ? "year" : "years"} experience`}
+                    {a.experienceYears == null ? "Experience not provided" : `${a.experienceYears} ${a.experienceYears === 1 ? "year" : "years"} experience`}
                   </p>
                   {a.bio && <p className="mt-1 text-xs italic text-slate-500">“{a.bio}”</p>}
                   {a.availability.length === 0 && (

@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 import { db } from "@/lib/db";
+import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { couponBenefit, couponTerms } from "@/lib/coupons";
 import { toggleCouponActive } from "./actions";
 import { CouponForm } from "./CouponForm";
@@ -16,7 +17,7 @@ export default async function AdminCouponsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#B8860B]">Growth controls</p><h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#0B1739]">Coupons & offers</h1><p className="mt-1 text-sm text-slate-500">Manage transparent incentives without changing checkout rules.</p></div>
+      <AdminPageHeader eyebrow="Growth controls" title="Coupons & offers" description="Manage transparent incentives without changing checkout rules." />
       <p className="text-sm text-slate-500">
         Active, in-date coupons appear under Coupons and offers at checkout, with the benefit and terms shown here.
       </p>
