@@ -332,3 +332,9 @@
 - Applied shared premium header/panel treatment to Content and Coupons and removed remaining literal null-style professional labels (`Unnamed professional`, `Contact unavailable`, `Experience not provided`).
 - Preserved all existing content forms, coupon actions, status filters, permissions and database contracts.
 - TypeScript passed; ESLint reports no errors and only existing warnings. Full browser screenshot acceptance remains pending.
+
+## 2026-12-16 — Consolidated Admin visual package
+
+- Added reusable `MetricCard` and applied it to the operational dashboard; the sidebar now uses the full approved BookAmigo logo asset when expanded and the icon mark when collapsed/mobile.
+- Completed the shared premium component rollout across the existing Admin shell, dashboard, agents, customers, services, bookings, payouts, coupons, content, disputes, support, activity and audit-log routes without replacing their server actions.
+- Production build passed and enumerated all Admin routes. Browser screenshot and interaction acceptance remain an explicit owner-side gate because no authenticated local server session was available here.

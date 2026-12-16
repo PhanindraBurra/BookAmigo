@@ -3,6 +3,7 @@ import { formatRs } from "@/lib/money";
 import { format } from "date-fns";
 import { Activity, ArrowUpRight, Banknote, CalendarCheck, CircleAlert, ShieldCheck, Users } from "lucide-react";
 import Link from "next/link";
+import { MetricCard } from "@/components/admin/MetricCard";
 
 export default async function AdminDashboardPage() {
   const [
@@ -53,7 +54,7 @@ export default async function AdminDashboardPage() {
     { label: "Active bookings", value: activeBookings, icon: Activity, tone: "cream" },
     { label: "Completed bookings", value: completedBookings, icon: ShieldCheck, tone: "cream" },
     { label: "Pending payouts", value: formatRs(pendingPayouts._sum.amount ?? 0), icon: Banknote, tone: "gold" },
-  ];
+  ] as const;
 
   return (
     <div className="flex flex-col gap-6">
@@ -69,13 +70,7 @@ export default async function AdminDashboardPage() {
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((c) => (
-          <div key={c.label} className="rounded-2xl border border-[#EDE4D3] bg-white p-5 shadow-[0_8px_30px_rgba(11,23,57,0.05)]">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-slate-500">{c.label}</p>
-              <span className={`rounded-xl p-2 ${c.tone === "navy" ? "bg-[#0B1739] text-[#FFD25A]" : c.tone === "gold" ? "bg-[#FFF2C7] text-[#A56D00]" : "bg-[#FAF6EE] text-[#0B1739]"}`}><c.icon className="h-4 w-4" /></span>
-            </div>
-            <p className="mt-4 text-3xl font-semibold tracking-tight text-[#0B1739]">{c.value}</p>
-          </div>
+          <MetricCard key={c.label} label={c.label} value={c.value} icon={c.icon} tone={c.tone === "cream" ? "surface" : c.tone} />
         ))}
       </div>
       <div className="grid gap-5 lg:grid-cols-[1.35fr_0.65fr]">

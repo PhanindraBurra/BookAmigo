@@ -20,7 +20,6 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { Wordmark } from "@/components/Wordmark";
 import { adminLogout } from "./actions";
 
 const NAV_ITEMS = [
@@ -65,10 +64,7 @@ export function AdminChrome({
       <aside className={`hidden shrink-0 flex-col border-r border-[#EDE4D3] bg-[#0B1739] text-[#FAF6EE] transition-[width] duration-200 sm:flex ${collapsed ? "w-[76px]" : "w-60"}`}>
         <div className="flex items-center gap-2 px-4 py-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo-icon.png" alt="BookAmigo" className="h-8 w-8 object-contain" />
-          {!collapsed && <span className="font-semibold text-[#FAF6EE]">
-            <Wordmark suffix={reviewer ? "Admin" : "Super Admin"} />
-          </span>}
+          <img src={collapsed ? "/logo-icon.png" : "/logo-full.png"} alt="BookAmigo" className={collapsed ? "h-8 w-8 object-contain" : "h-9 w-auto max-w-[150px] object-contain object-left"} />
           <button type="button" aria-label={collapsed ? "Expand admin sidebar" : "Collapse admin sidebar"} onClick={() => setCollapsed((value) => !value)} className="ml-auto rounded-lg p-2 text-[#FFD25A] hover:bg-[#132352]">
             {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
           </button>
@@ -113,9 +109,8 @@ export function AdminChrome({
             >
               {mobileNavOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
-            <span className="font-semibold text-[#FAF6EE]">
-              <Wordmark suffix={reviewer ? "Admin" : "Super Admin"} />
-            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo-full.png" alt="BookAmigo" className="h-8 w-auto max-w-[145px] object-contain object-left" />
           </div>
         <form action={adminLogout}>
             <button className="text-xs font-medium text-[#FFD25A] hover:underline">Sign out</button>
