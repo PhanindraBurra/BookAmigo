@@ -14,19 +14,36 @@ const STATUS_STYLE: Record<string, string> = {
 export default async function AdminAgentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; q?: string }>;
 }) {
-  const { status } = await searchParams;
+  const { status, q } = await searchParams;
   // Reviewers only approve or reject: no CSV, suspension or activity links,
   // and our internal test professional is hidden from them.
   const reviewer = (await getSession())?.role === "REVIEWER";
 
   const agents = (
     await db.agentProfile.findMany({
-      where: status ? { verificationStatus: status as "PENDING" | "APPROVED" | "REJECTED" } : {},
-      include: {
-        user: true,
-        services: { include: { service: true } },
+      where: {
+        ...(status ? { verificationStatus: status as "PENDING" | "APPROVED" | "REJECTED" } : {}),
+        ...(q ? { OR: [
+          { name: { contains: q, mode: "insensitive" } },
+          { user: { OR: [
+            { name: { contains: q, mode: "insensitive" } },
+            { email: { contains: q, mode: "insensitive" } },
+            { phone: { contains: q, mode: "insensitive" } },
+          ] } },
+          { services: { some: { service: { name: { contains: q, mode: "insensitive" } } } } },
+        ] } : {}),
+      },
+      select: {
+        id: true,
+        userId: true,
+        name: true,
+        bio: true,
+        experienceYears: true,
+        verificationStatus: true,
+        user: { select: { phone: true, email: true, name: true, createdAt: true, isSuspended: true } },
+        services: { select: { service: { select: { name: true, basePrice: true } } } },
         availability: { where: { active: true }, select: { id: true } },
       },
       orderBy: { id: "desc" },
@@ -48,11 +65,17 @@ export default async function AdminAgentsPage({
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2 rounded-2xl border border-[#EDE4D3] bg-white p-3 shadow-[0_8px_30px_rgba(11,23,57,0.04)] text-sm">
+      <div className="flex flex-col gap-3 rounded-2xl border border-[#EDE4D3] bg-white p-3 shadow-[0_8px_30px_rgba(11,23,57,0.04)] text-sm sm:flex-row sm:items-center sm:justify-between">
+        <form method="get" className="flex min-w-0 flex-1 gap-2">
+          {status && <input type="hidden" name="status" value={status} />}
+          <input name="q" defaultValue={q} placeholder="Search name, email, phone or service" className="min-w-0 flex-1 rounded-xl border border-[#EDE4D3] bg-[#FAF6EE] px-3 py-2 text-sm text-[#0B1739] outline-none placeholder:text-slate-400 focus:border-[#F4B624] focus:ring-2 focus:ring-[#FFD25A]/40" />
+          <button className="rounded-xl bg-[#0B1739] px-4 py-2 text-sm font-semibold text-white hover:bg-[#132352]">Search</button>
+        </form>
+        <div className="flex flex-wrap gap-2">
         {["", "PENDING", "APPROVED", "REJECTED"].map((s) => (
           <a
             key={s}
-            href={s ? `/admin/agents?status=${s}` : "/admin/agents"}
+            href={s ? `/admin/agents?status=${s}${q ? `&q=${encodeURIComponent(q)}` : ""}` : q ? `/admin/agents?q=${encodeURIComponent(q)}` : "/admin/agents"}
             className={`rounded-full px-3 py-1.5 font-medium ${
               (status ?? "") === s ? "bg-[#0B1739] text-white" : "border border-[#EDE4D3] bg-[#FAF6EE] text-slate-600 hover:border-[#F4B624]"
             }`}
@@ -60,6 +83,7 @@ export default async function AdminAgentsPage({
             {s || "All"}
           </a>
         ))}
+        </div>
       </div>
 
       <div className="overflow-x-auto rounded-2xl border border-[#EDE4D3] bg-white shadow-[0_8px_30px_rgba(11,23,57,0.05)]">

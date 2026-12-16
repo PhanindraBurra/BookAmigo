@@ -8,7 +8,7 @@ export async function setAgentVerification(agentId: string, status: 'APPROVED' |
   await requireAdmin();
   await db.agentProfile.update({
     where: { id: agentId },
-    data: { status },
+    data: { status, verificationStatus: status },
   });
   revalidatePath('/admin/agents');
 }
