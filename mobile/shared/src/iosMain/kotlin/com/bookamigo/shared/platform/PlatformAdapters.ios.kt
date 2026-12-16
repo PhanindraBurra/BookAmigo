@@ -43,8 +43,8 @@ private class IosKeychainSessionStorage : SecureTokenStorage {
         kSecReturnData as Any? to if (returnData) kCFBooleanTrue else false,
     )
 
-    override suspend fun saveSession(token: String, user: com.bookamigo.shared.model.AuthUser) {
-        val bytes = json.encodeToString(StoredAuthSession(token, user)).encodeToByteArray()
+    override suspend fun saveSession(token: String, user: com.bookamigo.shared.model.AuthUser, refreshToken: String?) {
+        val bytes = json.encodeToString(StoredAuthSession(token, user, refreshToken)).encodeToByteArray()
         val data = bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
         SecItemDelete(query().toMap())
         val item = query().apply { put(kSecValueData as Any?, data) }

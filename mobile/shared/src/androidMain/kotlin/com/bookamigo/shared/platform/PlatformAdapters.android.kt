@@ -46,9 +46,9 @@ private class AndroidKeystoreSessionStorage(private val context: Context) : Secu
         return (store.getEntry(alias, null) as KeyStore.SecretKeyEntry).secretKey
     }
 
-    override suspend fun saveSession(token: String, user: com.bookamigo.shared.model.AuthUser) {
+    override suspend fun saveSession(token: String, user: com.bookamigo.shared.model.AuthUser, refreshToken: String?) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
-        val payload = json.encodeToString(StoredAuthSession(token, user)).toByteArray(Charsets.UTF_8)
+        val payload = json.encodeToString(StoredAuthSession(token, user, refreshToken)).toByteArray(Charsets.UTF_8)
         val value = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(cipher.doFinal(payload), Base64.NO_WRAP)
         check(prefs.edit().putString("session", value).commit()) { "Unable to persist secure session." }
     }

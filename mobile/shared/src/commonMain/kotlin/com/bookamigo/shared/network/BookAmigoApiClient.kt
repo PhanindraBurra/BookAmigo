@@ -65,9 +65,9 @@ class BookAmigoApiClient(
 
     suspend fun restoreSession(): ApiResult<AuthResponse> = refreshMutex.withLock {
         val stored = tokenStorage.getSession() ?: return@withLock ApiResult.Error("NO_SESSION", "No saved session.")
-        when (val result = postAuth<Map<String, String>, AuthResponse>("/refresh", emptyMap())) {
+        when (val result = postAuthWithToken<Map<String, String>, AuthResponse>("/refresh", emptyMap(), stored.refreshToken ?: stored.token)) {
             is ApiResult.Success -> {
-                tokenStorage.saveSession(result.data.token, result.data.user)
+                tokenStorage.saveSession(result.data.token, result.data.user, result.data.refreshToken)
                 result
             }
             is ApiResult.Error -> if (result.code in setOf("HTTP_401", "UNAUTHORIZED", "SESSION_REVOKED")) {
@@ -75,7 +75,7 @@ class BookAmigoApiClient(
                 result
             } else {
                 // Keep the encrypted session for temporary offline/network failures.
-                ApiResult.Success(AuthResponse(stored.token, stored.user))
+                ApiResult.Success(AuthResponse(stored.token, stored.user, stored.refreshToken))
             }
         }
     }
@@ -83,7 +83,7 @@ class BookAmigoApiClient(
     suspend fun refreshSession(): ApiResult<AuthResponse> = restoreSession()
 
     suspend fun persistAuth(response: AuthResponse) {
-        tokenStorage.saveSession(response.token, response.user)
+        tokenStorage.saveSession(response.token, response.user, response.refreshToken)
     }
 
     suspend fun deleteAccount(): ApiResult<Map<String, Boolean>> =
@@ -390,6 +390,12 @@ class BookAmigoApiClient(
         body: Req,
     ): ApiResult<Res> = postTo(config.apiBaseUrl, path, body)
 
+    private suspend inline fun <reified Req, reified Res> postAuthWithToken(
+        path: String,
+        body: Req,
+        token: String,
+    ): ApiResult<Res> = postTo(config.apiBaseUrl, path, body, token)
+
     private suspend inline fun <reified Res> delete(path: String): ApiResult<Res> {
         return try {
             val token = tokenStorage.getToken()
@@ -425,9 +431,10 @@ class BookAmigoApiClient(
         baseUrl: String,
         path: String,
         body: Req,
+        overrideToken: String? = null,
     ): ApiResult<Res> {
         return try {
-            val token = tokenStorage.getToken()
+            val token = overrideToken ?: tokenStorage.getToken()
             val response = client.post("$baseUrl$path") {
                 contentType(ContentType.Application.Json)
                 if (!token.isNullOrBlank()) {

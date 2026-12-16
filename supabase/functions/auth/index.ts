@@ -29,8 +29,8 @@ async function authRateLimit(account: string, request: Request) {
 const sessionKey = () => new TextEncoder().encode(env("JWT_SECRET"));
 const firebaseProjectId = () => env("FIREBASE_PROJECT_ID");
 const firebaseKeys = () => createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
-const publicUser = (user: User, token: string) => ({ token, user: { id: user.id, email: user.email, phone: user.phone, name: user.name, role: user.role } });
-async function sign(user: User) { return new SignJWT({ role: user.role, isSuspended: user.isSuspended }).setProtectedHeader({ alg: "HS256" }).setSubject(user.id).setIssuedAt().setExpirationTime("7d").sign(sessionKey()); }
+const publicUser = (user: User, token: string, refreshToken: string) => ({ token, refreshToken, user: { id: user.id, email: user.email, phone: user.phone, name: user.name, role: user.role } });
+async function sign(user: User, expiration: string, kind: "access" | "refresh") { return new SignJWT({ role: user.role, isSuspended: user.isSuspended, kind }).setProtectedHeader({ alg: "HS256" }).setSubject(user.id).setIssuedAt().setExpirationTime(expiration).sign(sessionKey()); }
 async function verify(token: string) { const result = await jwtVerify(token, sessionKey(), { algorithms: ["HS256"] }); if (typeof result.payload.sub !== "string" || !result.payload.role) throw new Error("Invalid session payload."); return { userId: result.payload.sub, role: result.payload.role as Role, isSuspended: Boolean(result.payload.isSuspended) }; }
 async function userById(id: string) { const { data, error } = await client().from("User").select("id,email,phone,firebaseUid,passwordHash,name,role,isSuspended,isDeleted,AgentProfile(status)").eq("id", id).maybeSingle(); if (error) throw error; return data as (User & { AgentProfile?: { status: string } | null }) | null; }
 async function emailLogin(body: { email?: string; password?: string }, request: Request) {
@@ -41,9 +41,9 @@ async function emailLogin(body: { email?: string; password?: string }, request: 
   const user = data as (User & { AgentProfile?: { status: string } | null }) | null;
   if (!user || user.isDeleted || !user.passwordHash || user.isSuspended || !(await bcrypt.compare(body.password, user.passwordHash))) return json({ ok: false, error: { code: "UNAUTHORIZED", message: "Invalid email or password." } }, 401);
   if (user.role === "AGENT" && user.AgentProfile?.status !== "APPROVED") return json({ ok: false, error: { code: "FORBIDDEN", message: "Professional account is not approved." } }, 403);
-  return json({ ok: true, data: publicUser(user, await sign(user)) });
+  return json({ ok: true, data: publicUser(user, await sign(user, "15m", "access"), await sign(user, "30d", "refresh")) });
 }
-async function session(token: string | null) { if (!token) return json({ ok: false, error: { code: "UNAUTHORIZED", message: "Authentication token is required." } }, 401); try { const claims = await verify(token); const user = await userById(claims.userId); if (!user || user.isDeleted || user.isSuspended || (user.role === "AGENT" && user.AgentProfile?.status !== "APPROVED")) return json({ ok: false, error: { code: "UNAUTHORIZED", message: "Account is inactive or suspended." } }, 401); return json({ ok: true, data: publicUser(user, await sign(user)) }); } catch { return json({ ok: false, error: { code: "UNAUTHORIZED", message: "Invalid or expired session token." } }, 401); } }
+async function session(token: string | null) { if (!token) return json({ ok: false, error: { code: "UNAUTHORIZED", message: "Authentication token is required." } }, 401); try { const claims = await verify(token); const user = await userById(claims.userId); if (!user || user.isDeleted || user.isSuspended || (user.role === "AGENT" && user.AgentProfile?.status !== "APPROVED")) return json({ ok: false, error: { code: "UNAUTHORIZED", message: "Account is inactive or suspended." } }, 401); return json({ ok: true, data: publicUser(user, await sign(user, "15m", "access"), await sign(user, "30d", "refresh")) }); } catch { return json({ ok: false, error: { code: "UNAUTHORIZED", message: "Invalid or expired session token." } }, 401); } }
 async function verifyFirebaseIdToken(idToken: string) {
   const projectId = firebaseProjectId();
   const { payload } = await jwtVerify(idToken, firebaseKeys(), {
@@ -76,13 +76,13 @@ async function otpExchange(body: Record<string, unknown>, request: Request) {
     if (body.role === "AGENT") return json({ ok: false, error: { code: "FORBIDDEN", message: "Professional accounts must be approved before OTP sign-in." } }, 403);
     const created = await client().from("User").insert({ phone: verified.phone, firebaseUid: verified.uid, role: "CUSTOMER" }).select("id,email,phone,firebaseUid,passwordHash,name,role,isSuspended,isDeleted,AgentProfile(status)").single();
     if (created.error) throw created.error;
-    user = created.data as (User & { AgentProfile?: { status: string } | null });
+    user = created.data as unknown as (User & { AgentProfile?: { status: string } | null });
   } else if (!user.firebaseUid) {
     const linked = await client().from("User").update({ firebaseUid: verified.uid }).eq("id", user.id).is("firebaseUid", null).select("id,email,phone,firebaseUid,passwordHash,name,role,isSuspended,isDeleted,AgentProfile(status)").single();
     if (linked.error || !linked.data) return json({ ok: false, error: { code: "CONFLICT", message: "Account linking could not be completed safely." } }, 409);
-    user = linked.data as (User & { AgentProfile?: { status: string } | null });
+    user = linked.data as unknown as (User & { AgentProfile?: { status: string } | null });
   }
-  return json({ ok: true, data: publicUser(user, await sign(user)) });
+  return json({ ok: true, data: publicUser(user, await sign(user, "15m", "access"), await sign(user, "30d", "refresh")) });
 }
 export function routePath(url: string) {
   const segments = new URL(url).pathname.split("/").filter(Boolean);

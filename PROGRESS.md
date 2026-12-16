@@ -230,3 +230,11 @@
 - Added one-shot refresh/retry through a non-recursive transport wrapper, with `SESSION_EXPIRED` after refresh failure and distinct 401/403/network/server customer messages.
 - Removed the parent scaffold title for primary customer destinations so Bookings has one authoritative heading from `CustomerBookingsScreen`.
 - Android debug build succeeded with Java 21.0.1 and Gradle 8.9. Runtime visual/hosted acceptance remains pending owner testing and external connectivity.
+
+## 2026-12-16 — Authentication refresh-token correction
+
+- Confirmed root cause: the custom auth contract persisted only one seven-day access JWT; no refresh token existed in `AuthResponse`, secure storage, or refresh requests. Expired access tokens therefore could not recover.
+- Added separate short-lived access and long-lived refresh JWTs to the auth response, persisted refresh tokens in Android Keystore/iOS Keychain payloads, and made refresh use the stored refresh token with atomic rotated-pair replacement.
+- Existing `token` field remains the access-token contract. No service-role key, password, OTP or token logging was introduced.
+- Deno auth tests: 2/2 passed. Node regression: 55/55 passed. Android debug build succeeded with Java 21.0.1 and Gradle 8.9.
+- Hosted acceptance remains pending deployment of the updated auth function and authenticated owner verification.

@@ -48,6 +48,7 @@ data class RegisterRequest(
 data class AuthResponse(
     val token: String,
     val user: AuthUser,
+    val refreshToken: String? = null,
 )
 
 @Serializable

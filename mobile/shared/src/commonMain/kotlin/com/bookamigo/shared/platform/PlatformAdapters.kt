@@ -5,27 +5,28 @@ import com.bookamigo.shared.model.AuthUser
 import kotlinx.serialization.Serializable
 
 interface SecureTokenStorage {
-    suspend fun saveSession(token: String, user: AuthUser)
+    suspend fun saveSession(token: String, user: AuthUser, refreshToken: String? = null)
     suspend fun getSession(): StoredAuthSession?
     suspend fun clearSession()
 
     suspend fun saveToken(token: String) {
         val existing = getSession()
-        if (existing != null) saveSession(token, existing.user)
+        if (existing != null) saveSession(token, existing.user, existing.refreshToken)
     }
     suspend fun getToken(): String? = getSession()?.token
+    suspend fun getRefreshToken(): String? = getSession()?.refreshToken
     suspend fun clearToken() = clearSession()
 }
 
 class InMemoryTokenStorage : SecureTokenStorage {
     private var session: StoredAuthSession? = null
-    override suspend fun saveSession(token: String, user: AuthUser) { session = StoredAuthSession(token, user) }
+    override suspend fun saveSession(token: String, user: AuthUser, refreshToken: String?) { session = StoredAuthSession(token, user, refreshToken) }
     override suspend fun getSession(): StoredAuthSession? = session
     override suspend fun clearSession() { session = null }
 }
 
 @Serializable
-data class StoredAuthSession(val token: String, val user: AuthUser)
+data class StoredAuthSession(val token: String, val user: AuthUser, val refreshToken: String? = null)
 
 data class AppConfig(
     val apiBaseUrl: String,
