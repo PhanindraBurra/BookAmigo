@@ -259,3 +259,10 @@
 - Auth login, OTP exchange, refresh and logout now call those RPCs; replay rejection commits family revocation while returning a safe rejection.
 - Shared KMP logout sends the refresh credential before clearing Keystore/Keychain state; rotated pairs continue to replace secure storage atomically.
 - Deno auth/Marketplace checks and Android compilation were executed locally; PostgreSQL RPC execution and hosted authenticated acceptance remain pending owner-approved migration/deployment.
+
+## 2026-12-16 — Admin dashboard demo readiness
+
+- Audited the existing Next.js Admin Web routes and confirmed protected role-aware pages for dashboard, customers, professionals, services, bookings, payouts, disputes, support, content and audit logs.
+- Corrected the shared web stylesheet to use the fixed BookAmigo beige/navy/gold palette without system dark-mode switching.
+- Added real dashboard metrics for active bookings, completed bookings and pending/processing payout totals using existing Prisma records.
+- Next.js Webpack production build passed. Browser visual/runtime acceptance and real-data hosted acceptance remain pending owner review.

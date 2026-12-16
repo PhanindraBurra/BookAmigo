@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { formatRs } from "@/lib/money";
 import { format } from "date-fns";
-import { ArrowUpRight, CalendarCheck, CircleAlert, ShieldCheck, Users } from "lucide-react";
+import { Activity, ArrowUpRight, Banknote, CalendarCheck, CircleAlert, ShieldCheck, Users } from "lucide-react";
 import Link from "next/link";
 
 export default async function AdminDashboardPage() {
@@ -10,8 +10,11 @@ export default async function AdminDashboardPage() {
     activeAgents,
     pendingAgents,
     totalBookings,
+    activeBookings,
+    completedBookings,
     cancelledBookings,
     openDisputes,
+    pendingPayouts,
     gbvAgg,
     recentBookings,
   ] = await Promise.all([
@@ -19,8 +22,11 @@ export default async function AdminDashboardPage() {
     db.agentProfile.count({ where: { verificationStatus: "APPROVED" } }),
     db.agentProfile.count({ where: { verificationStatus: "PENDING" } }),
     db.booking.count(),
+    db.booking.count({ where: { status: { in: ["PENDING", "PENDING_PAYMENT", "AWAITING_AGENT", "ACCEPTED", "CONFIRMED", "ASSIGNED", "IN_PROGRESS", "DISPUTED"] } } }),
+    db.booking.count({ where: { status: "COMPLETED" } }),
     db.booking.count({ where: { status: { in: ["CANCELLED", "REJECTED"] } } }),
     db.dispute.count({ where: { status: "OPEN" } }),
+    db.payout.aggregate({ _sum: { amount: true }, where: { status: { in: ["PENDING", "PROCESSING"] } } }),
     db.booking.aggregate({
       _sum: { totalAmount: true },
       where: { status: { notIn: ["PENDING_PAYMENT", "REJECTED", "CANCELLED"] } },
@@ -37,6 +43,9 @@ export default async function AdminDashboardPage() {
     { label: "Approved professionals", value: activeAgents, icon: ShieldCheck, tone: "gold" },
     { label: "Bookings", value: totalBookings, icon: CalendarCheck, tone: "cream" },
     { label: "Gross booking value", value: formatRs(gbvAgg._sum.totalAmount ?? 0), icon: ArrowUpRight, tone: "gold" },
+    { label: "Active bookings", value: activeBookings, icon: Activity, tone: "cream" },
+    { label: "Completed bookings", value: completedBookings, icon: ShieldCheck, tone: "cream" },
+    { label: "Pending payouts", value: formatRs(pendingPayouts._sum.amount ?? 0), icon: Banknote, tone: "gold" },
   ];
 
   return (
