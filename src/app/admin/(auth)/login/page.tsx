@@ -6,15 +6,19 @@ export default async function AdminLoginPage() {
 
   return (
     <div className="flex min-h-full flex-1 bg-[#FAF6EE]">
-      <section className="hidden min-h-full flex-1 flex-col justify-between bg-[#0B1739] p-10 text-[#FAF6EE] lg:flex">
-        <div>
+      <section className="relative hidden min-h-full flex-1 flex-col justify-between overflow-hidden bg-[#0B1739] p-10 text-[#FAF6EE] lg:flex">
+        {/* Approved Rajahmundry bridge artwork reused from the mobile authentication design. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/rajahmundry_bridge_hero.jpg" alt="Rajahmundry bridge at sunset" className="absolute inset-0 h-full w-full object-cover" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0B1739]/95 via-[#0B1739]/55 to-[#0B1739]/20" />
+        <div className="relative z-10">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo-full.png" alt="BookAmigo" className="h-12 w-auto object-contain object-left" />
           <p className="mt-16 max-w-md text-sm font-semibold uppercase tracking-[0.22em] text-[#FFD25A]">Operations workspace</p>
           <h2 className="mt-4 max-w-xl text-5xl font-semibold leading-[1.08] tracking-tight">Keep every home service moving beautifully.</h2>
           <p className="mt-6 max-w-lg text-base leading-7 text-[#EDE4D3]/75">A focused view of customers, professionals, bookings and service quality across Rajahmundry.</p>
         </div>
-        <p className="text-sm text-[#EDE4D3]/55">Secure administrator access · BookAmigo</p>
+        <p className="relative z-10 text-sm text-[#EDE4D3]/75">Secure administrator access · Rajahmundry · BookAmigo</p>
       </section>
       <section className="flex w-full items-center justify-center px-6 py-12 lg:w-[520px] lg:px-14">
         <div className="w-full max-w-sm">
