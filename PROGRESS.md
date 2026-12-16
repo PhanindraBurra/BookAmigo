@@ -245,3 +245,10 @@
 - Auth refresh now accepts only `kind=refresh`; access tokens cannot be used as refresh credentials.
 - Deno auth and Marketplace type checks passed; Node regression remained 55/55; Android debug build remained successful.
 - Server-side refresh replay revocation is not yet claimable: a durable refresh-session/revocation store and logout invalidation contract require owner-approved database migration and hosted auth deployment.
+
+## 2026-12-16 — Durable refresh-session migration prepared
+
+- No existing session/revocation table was present in the Prisma or Supabase migration sources.
+- Prepared `supabase/migrations/20261220_refresh_sessions.sql` with hashed token identifiers, session families, rotation/revocation metadata, expiry indexes, User foreign-key integrity, forced RLS and service-role-only privileges.
+- Prepared `supabase/migrations/rollback/20261220_refresh_sessions.sql` separately from forward migration discovery.
+- Migration is not applied. Durable refresh rotation, replay detection and logout revocation remain hosted acceptance blockers until owner approval and auth-function deployment.
