@@ -223,3 +223,10 @@
 - `Invoke-NativeChecked` now captures stdout/stderr through `System.Diagnostics.Process`, uses the native exit code as the success signal, logs only sanitized stderr metadata, and still fails closed on nonzero exit codes.
 - Local mock harness executed: informational stderr, CLI failure, Deno failure, Node failure, and Preflight no-deploy behavior passed.
 - The mock harness now snapshots value/existence for all modified process variables, uses only a synthetic token, restores PATH and variables in `finally`, and verifies the parent environment is unchanged after the failure path.
+
+## 2026-12-16 — Customer Bookings authorization correction
+
+- Runtime defect traced to the shared authenticated GET path: expired Marketplace access responses were returned directly as `UNAUTHORIZED` without one coordinated session refresh/retry. The mobile request already used the stored access token and Bearer header; no authentication bypass or backend ownership change was made.
+- Added one-shot refresh/retry through a non-recursive transport wrapper, with `SESSION_EXPIRED` after refresh failure and distinct 401/403/network/server customer messages.
+- Removed the parent scaffold title for primary customer destinations so Bookings has one authoritative heading from `CustomerBookingsScreen`.
+- Android debug build succeeded with Java 21.0.1 and Gradle 8.9. Runtime visual/hosted acceptance remains pending owner testing and external connectivity.

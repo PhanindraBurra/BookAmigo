@@ -130,8 +130,8 @@ fun BookAmigoApp(
         } else Scaffold(
             containerColor = BookAmigoColors.WarmBeigeBackground,
             topBar = {
-                if (isAuthenticated && screen != Screen.CustomerHome) {
-                    val customerPrimary = screen == Screen.CustomerBookings || screen == Screen.Notifications || screen == Screen.Profile
+                if (isAuthenticated && screen != Screen.CustomerHome && screen != Screen.CustomerBookings && screen != Screen.Notifications && screen != Screen.Profile) {
+                    val customerPrimary = false
                     val title = when (screen) {
                         Screen.CustomerBookings -> "Bookings"
                         Screen.Notifications -> "Alerts"

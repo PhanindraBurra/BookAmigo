@@ -174,6 +174,13 @@ private fun customerError(message: String): String = when {
     else -> "Something went wrong. Please try again."
 }
 
+private fun bookingsError(code: String, message: String): String = when (code) {
+    "SESSION_EXPIRED", "HTTP_401", "UNAUTHORIZED", "SESSION_REVOKED" -> "Your session has expired. Please sign in again."
+    "HTTP_403", "FORBIDDEN" -> "You don't have access to these bookings."
+    "NETWORK_ERROR" -> "We couldn't connect. Check your internet connection and try again."
+    else -> "We couldn't load your bookings right now. Please try again."
+}
+
 @Composable
 fun BookAmigoAccountShortcut(
     icon: String,
@@ -836,7 +843,7 @@ fun CustomerBookingsScreen(
             error = null
             when (val res = apiClient.getCustomerBookings()) {
                 is ApiResult.Success -> bookings = res.data.bookings
-                is ApiResult.Error -> error = "Bookings unavailable (${res.code}). ${customerError(res.message)}"
+                is ApiResult.Error -> error = bookingsError(res.code, res.message)
             }
             loading = false
         }

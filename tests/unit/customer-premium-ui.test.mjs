@@ -21,7 +21,7 @@ test('customer marketplace screens expose premium states and real retry actions'
   assert.match(activation, /BookAmigoLaunchCategoryActivationBackup/);
   assert.match(screens, /onOpenNotifications/);
   assert.match(screens, /Saved professionals unavailable \(\$\{result\.code\}\)/);
-  assert.match(screens, /Bookings unavailable \(\$\{res\.code\}\)/);
+  assert.match(screens, /bookingsError\(res\.code, res\.message\)/);
   assert.match(support, /Support history is temporarily unavailable \(\$\{result\.code\}\)/);
   assert.match(support, /Try again/);
   assert.match(support, /loading = submitting/);

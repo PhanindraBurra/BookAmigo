@@ -347,7 +347,16 @@ class BookAmigoApiClient(
         return getFrom(config.marketplaceBaseUrl ?: config.apiBaseUrl, path)
     }
 
-    private suspend inline fun <reified Res> getFrom(baseUrl: String, path: String): ApiResult<Res> {
+    private suspend inline fun <reified Res> getFrom(baseUrl: String, path: String, allowAuthRecovery: Boolean = true): ApiResult<Res> {
+        val result = getFromOnce<Res>(baseUrl, path)
+        if (!allowAuthRecovery || result !is ApiResult.Error || result.code !in setOf("HTTP_401", "UNAUTHORIZED", "SESSION_REVOKED")) return result
+        return when (refreshSession()) {
+            is ApiResult.Success -> getFromOnce(baseUrl, path)
+            is ApiResult.Error -> ApiResult.Error("SESSION_EXPIRED", "Your session has expired. Please sign in again.")
+        }
+    }
+
+    private suspend inline fun <reified Res> getFromOnce(baseUrl: String, path: String): ApiResult<Res> {
         return try {
             val token = tokenStorage.getToken()
             val response = client.get("$baseUrl$path") {
@@ -359,11 +368,11 @@ class BookAmigoApiClient(
             if (envelope.ok && envelope.data != null) {
                 ApiResult.Success(envelope.data)
             } else {
-                ApiResult.Error(
-                    envelope.error?.code ?: "HTTP_${response.status.value}",
-                    envelope.error?.message ?: "Request failed.",
-                )
+                val code = envelope.error?.code ?: "HTTP_${response.status.value}"
+                ApiResult.Error(code, envelope.error?.message ?: "Request failed.")
             }
+        } catch (e: io.ktor.client.plugins.ResponseException) {
+            ApiResult.Error("HTTP_${e.response.status.value}", "BookAmigo returned HTTP ${e.response.status.value}.")
         } catch (e: Exception) {
             ApiResult.Error("NETWORK_ERROR", e.message ?: "Network error.")
         }
