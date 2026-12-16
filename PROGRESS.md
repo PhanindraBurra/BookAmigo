@@ -291,3 +291,8 @@
 - Corrected `create-admin.mjs`, `reset-admin-password.mjs` and `diagnose-admin-login.mjs` to avoid importing Next.js-oriented extensionless TypeScript modules under Node 24; they now use existing `pg`, `bcryptjs` and `.env.local` loading with the same project target.
 - Synthetic smoke execution passed Node 24 initialization, environment loading and bcrypt self-test. It reached the database boundary but was blocked by execution-environment DNS resolution for the Supabase pooler; no account data was changed.
 - The diagnostic now reports `DATABASE_CONNECTION: FAIL` and exits safely without stack traces or sensitive output. Owner-side execution is required for account comparison and browser acceptance.
+
+## 2026-12-16 — Self-verifying administrator reset
+
+- Upgraded the existing reset command to verify project target, database connectivity, exact ADMIN account state, password confirmation, generated bcrypt comparison, one-row update, committed transaction and fresh persisted-hash comparison.
+- The command reports real stage results and only prints `ADMIN_PASSWORD_RESET: SUCCESS` after the persisted comparison passes. Synthetic smoke execution reached the database boundary but remained blocked here by Supabase pooler DNS; no password or database row was changed.

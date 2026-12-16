@@ -23,11 +23,13 @@ if ($a -cne $b) { throw 'Passwords do not match.' }
 
 $previous = @{
   BOOKAMIGO_ADMIN_PASSWORD = [Environment]::GetEnvironmentVariable('BOOKAMIGO_ADMIN_PASSWORD', 'Process')
+  BOOKAMIGO_ADMIN_PASSWORD_CONFIRM = [Environment]::GetEnvironmentVariable('BOOKAMIGO_ADMIN_PASSWORD_CONFIRM', 'Process')
   BOOKAMIGO_ADMIN_EMAIL = [Environment]::GetEnvironmentVariable('BOOKAMIGO_ADMIN_EMAIL', 'Process')
   BOOKAMIGO_PROJECT_REF = [Environment]::GetEnvironmentVariable('BOOKAMIGO_PROJECT_REF', 'Process')
 }
 try {
   $env:BOOKAMIGO_ADMIN_PASSWORD = $a
+  $env:BOOKAMIGO_ADMIN_PASSWORD_CONFIRM = $b
   $env:BOOKAMIGO_ADMIN_EMAIL = $adminEmail
   $env:BOOKAMIGO_PROJECT_REF = $projectRef
   & $Node '--experimental-strip-types' (Join-Path $PSScriptRoot 'reset-admin-password.mjs')
