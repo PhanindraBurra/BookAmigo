@@ -266,3 +266,10 @@
 - Corrected the shared web stylesheet to use the fixed BookAmigo beige/navy/gold palette without system dark-mode switching.
 - Added real dashboard metrics for active bookings, completed bookings and pending/processing payout totals using existing Prisma records.
 - Next.js Webpack production build passed. Browser visual/runtime acceptance and real-data hosted acceptance remain pending owner review.
+
+## 2026-12-16 — Consolidated production schema repair prepared
+
+- Prepared `scripts/owner-bookamigo-schema-repair.sql` from the authoritative AgentBreak, LiveLocation, NotificationPreference, SupportTicket, Favorite, BookingRequestIdempotency and security-concurrency migrations.
+- The repair adds only the confirmed missing `User.isDeleted` column and six missing tables; it preserves existing rows and fails closed on incompatible pre-existing shapes.
+- New tables are RLS-enabled with no anon/authenticated privileges and service-role-only access. No refresh-session migration or production execution was performed.
+- Owner must execute the supplied migration only after reviewing the read-only preflight, then run the post-execution verification. RPC/function migrations remain a separate ordered step if the existing Marketplace preflight reports them missing.
