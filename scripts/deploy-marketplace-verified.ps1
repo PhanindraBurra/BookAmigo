@@ -31,10 +31,29 @@ function Resolve-Node24 {
 }
 
 function Invoke-NativeChecked([string]$FilePath, [string[]]$Arguments, [string]$Label) {
-  $output = & $FilePath @Arguments 2>&1
-  $exitCode = $LASTEXITCODE
+  # Windows PowerShell can promote native stderr records to terminating errors.
+  # Capture stdout/stderr through Process instead; exit code remains authoritative.
+  $start = New-Object System.Diagnostics.ProcessStartInfo
+  $start.FileName = $FilePath
+  $start.UseShellExecute = $false
+  $start.CreateNoWindow = $true
+  $start.RedirectStandardOutput = $true
+  $start.RedirectStandardError = $true
+  $start.Arguments = (($Arguments | ForEach-Object { '"' + ([string]$_).Replace('"', '\"') + '"' }) -join ' ')
+  $process = New-Object System.Diagnostics.Process
+  $process.StartInfo = $start
+  try {
+    [void]$process.Start()
+    $stdout = $process.StandardOutput.ReadToEnd()
+    $stderr = $process.StandardError.ReadToEnd()
+    $process.WaitForExit()
+    $exitCode = $process.ExitCode
+  } finally {
+    $process.Dispose()
+  }
+  if ($stderr) { Write-Verbose "$Label stderr received ($($stderr.Trim().Length) chars); exitCode=$exitCode" }
   if ($exitCode -ne 0) { throw "$Label failed with exit code $exitCode." }
-  return $output
+  return ($stdout -split "`r?`n" | Where-Object { $_ -ne '' })
 }
 
 function Invoke-Supabase([string[]]$Arguments) { return Invoke-NativeChecked $script:NpxCmd $Arguments 'Supabase CLI' }
@@ -51,8 +70,9 @@ function Assert-Health {
     foreach ($route in @('/functions/v1/marketplace/health','/functions/v1/marketplace')) {
       try {
         $response = Invoke-WebRequest -Uri ($HealthOrigin.TrimEnd('/') + $route) -Method Get -TimeoutSec 20 -UseBasicParsing
-        $body = $response.Content | ConvertFrom-Json
-        $actual = if ($body.buildId) { [string]$body.buildId } elseif ($response.Headers['x-bookamigo-build']) { [string]$response.Headers['x-bookamigo-build'] } else { '<missing>' }
+        $body = $null
+        try { $body = $response.Content | ConvertFrom-Json } catch { }
+        $actual = if ($body -and $body.buildId) { [string]$body.buildId } elseif ($response.Headers['x-bookamigo-build']) { [string]$response.Headers['x-bookamigo-build'] } else { '<missing>' }
         $item = [pscustomobject]@{ Route=$route; Status=[int]$response.StatusCode; BuildId=$actual }
         $responses += $item
         if ($response.StatusCode -eq 200 -and $actual -ne $buildId) {

@@ -216,3 +216,9 @@
 - `scripts/deploy-marketplace-verified.ps1` now pins an existing Node 24 executable, validates pinned Supabase CLI syntax, checks every native exit code immediately, stops before deploy on failed tests, verifies project/function presence, checks both health route shapes, parses the response build ID, rejects mismatches, and exits nonzero with sanitized diagnostics.
 - Node 24 regression suite was executed directly: 54 passed, 1 pre-existing failure in `customer-premium-ui.test.mjs` expecting the older Home copy. No production deployment was run.
 - Read-only hosted inspection was blocked by managed DNS: `No such host is known` for both marketplace health route shapes.
+
+## 2026-12-16 — Deployment CLI stderr handling
+
+- Root cause: Windows PowerShell merged native stderr with stdout via `2>&1`; `$ErrorActionPreference = Stop` treated Supabase's informational CLI update notice as a terminating error before exit-code validation.
+- `Invoke-NativeChecked` now captures stdout/stderr through `System.Diagnostics.Process`, uses the native exit code as the success signal, logs only sanitized stderr metadata, and still fails closed on nonzero exit codes.
+- Local mock harness executed: informational stderr, CLI failure, Deno failure, Node failure, and Preflight no-deploy behavior passed.

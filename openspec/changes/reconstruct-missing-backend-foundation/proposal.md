@@ -19,3 +19,4 @@ The original `bookamigocode-main` archive is the only available source and omits
 6. Marketplace deployment resolves an existing Node 24 runtime explicitly, fails closed after every Deno/Node/CLI gate, verifies the intended Supabase project, and accepts hosted health only when HTTP 200 and the source-derived build ID match.
 7. Deployment diagnostics include only project, route, status, expected build ID, actual build ID, and sanitized failure reason; access tokens are never printed or persisted.
 8. The verified deployment script resolves Node 24 explicitly, validates the pinned CLI help before deployment, fails closed after every native command, retries only transient hosted health failures within a bounded window, and rejects persistent build-ID mismatches.
+9. Native informational stderr from successful CLI/Deno/Node commands does not abort deployment; nonzero native exit codes and independent project, response, health, and build-ID checks remain fatal.
