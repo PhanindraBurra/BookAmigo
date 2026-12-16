@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -187,7 +189,15 @@ fun BookAmigoAccountShortcut(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Text(icon, color = BookAmigoColors.NightNavyPrimary, style = MaterialTheme.typography.titleLarge)
+            val shortcutIcon = when (label) {
+                "Bookings" -> Icons.Default.CalendarMonth
+                "Alerts", "Notifications" -> Icons.Default.NotificationsNone
+                "Wallet" -> Icons.Default.AccountBalanceWallet
+                "Support" -> Icons.Default.HelpOutline
+                "Saved", "Saved Professionals" -> Icons.Default.FavoriteBorder
+                else -> Icons.Default.AccountCircle
+            }
+            Icon(shortcutIcon, contentDescription = label, tint = BookAmigoColors.NightNavyPrimary, modifier = Modifier.size(24.dp))
             Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
         }
     }

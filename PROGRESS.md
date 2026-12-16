@@ -194,3 +194,12 @@
 - Preserved bottom navigation, authentication/logout behavior, Customer Home, service screens and backend changes.
 - Runtime visual acceptance remains pending owner Android Studio screenshots; no Android build, emulator or ADB task was run.
 
+## 2026-12-16 — Customer common scaffold correction
+
+- Root cause confirmed in `BookAmigoApp.kt`: the authenticated parent `Scaffold` injected the legacy navy `BookAmigoTopBar` plus a full-width `BookAmigoSecondaryButton` Back control for non-Home screens. This affected the active Profile, Alerts and Bookings routes regardless of their internal composables.
+- Replaced the parent header with `BookAmigoCompactTopBar`: warm cream for primary customer destinations, compact arrow only for nested routes, and preserved stack/back behavior.
+- Removed the extra uniform content padding that compounded Scaffold insets; content now respects the actual top/bottom safe areas and retains horizontal margins.
+- Replaced Profile shortcut placeholder glyphs with shared vector icons and retained secure logout, profile actions and navigation.
+- Added the requested visual corrections to active Alerts and Bookings presentation without changing API behavior.
+- No Android build/emulator/ADB run; runtime visual acceptance remains pending owner Android Studio screenshots at 320/360/393/412dp and enlarged font scale.
+

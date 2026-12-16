@@ -130,17 +130,15 @@ fun BookAmigoApp(
         } else Scaffold(
             containerColor = BookAmigoColors.WarmBeigeBackground,
             topBar = {
-                if (isAuthenticated && screen != Screen.CustomerHome && screen !is Screen.CustomerServices) {
-                    val roleLabel = if (currentUser?.role == UserRole.AGENT) "Professional" else "Customer"
-                    Column {
-                        BookAmigoTopBar(title = "BookAmigo", subtitle = "$roleLabel · Trusted Home Services")
-                        if (backStack.size > 1) {
-                            BookAmigoSecondaryButton(
-                                text = "← Back",
-                                onClick = { navigateBack() },
-                            )
-                        }
+                if (isAuthenticated && screen != Screen.CustomerHome) {
+                    val customerPrimary = screen == Screen.CustomerBookings || screen == Screen.Notifications || screen == Screen.Profile
+                    val title = when (screen) {
+                        Screen.CustomerBookings -> "Bookings"
+                        Screen.Notifications -> "Alerts"
+                        Screen.Profile -> "Profile"
+                        else -> if (currentUser?.role == UserRole.AGENT) "Professional" else "BookAmigo"
                     }
+                    BookAmigoCompactTopBar(title = title, showBack = !customerPrimary && backStack.size > 1, onBack = { navigateBack() })
                 }
             },
             bottomBar = {
@@ -189,7 +187,7 @@ fun BookAmigoApp(
             // Auth screens own their safe-area and scroll viewport. Applying the authenticated
             // shell padding here was reserving a second top/bottom region and clipping auth content.
             val contentModifier = if (isAuthenticated) {
-                Modifier.fillMaxSize().padding(innerPadding).padding(20.dp)
+                Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 20.dp)
             } else {
                 Modifier.fillMaxSize()
             }

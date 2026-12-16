@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.ElectricalServices
 import androidx.compose.material.icons.filled.HomeWork
 import androidx.compose.material.icons.filled.Plumbing
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +52,24 @@ fun BookAmigoTopBar(
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = BookAmigoColors.NightNavyPrimary,
         ),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BookAmigoCompactTopBar(
+    title: String,
+    showBack: Boolean,
+    onBack: () -> Unit,
+) {
+    TopAppBar(
+        title = { Text(title, color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.Bold) },
+        navigationIcon = {
+            if (showBack) IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = BookAmigoColors.NightNavyPrimary)
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = BookAmigoColors.WarmBeigeBackground),
     )
 }
 
