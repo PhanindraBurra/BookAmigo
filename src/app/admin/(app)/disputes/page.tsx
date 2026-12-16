@@ -14,14 +14,23 @@ export default async function AdminDisputesPage() {
     db.dispute.findMany({
       include: {
         booking: {
-          include: { service: true, agent: true, customer: { include: { customerProfile: true } } },
+          select: {
+            id: true,
+            service: { select: { name: true } },
+            agent: { select: { name: true } },
+            customer: { select: { customerProfile: { select: { name: true } } } },
+          },
         },
       },
       orderBy: { createdAt: "desc" },
     }),
     db.booking.findMany({
       where: { status: { in: ["COMPLETED", "DISPUTED"] }, dispute: null },
-      include: { service: true, customer: { include: { customerProfile: true } } },
+      select: {
+        id: true,
+        service: { select: { name: true } },
+        customer: { select: { customerProfile: { select: { name: true } } } },
+      },
       orderBy: { createdAt: "desc" },
       take: 50,
     }),

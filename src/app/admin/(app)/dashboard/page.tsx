@@ -34,7 +34,14 @@ export default async function AdminDashboardPage() {
     db.booking.findMany({
       orderBy: { createdAt: "desc" },
       take: 6,
-      include: { service: true, customer: { include: { customerProfile: true } } },
+      select: {
+        id: true,
+        createdAt: true,
+        status: true,
+        totalAmount: true,
+        service: { select: { name: true } },
+        customer: { select: { customerProfile: { select: { name: true } } } },
+      },
     }),
   ]);
 

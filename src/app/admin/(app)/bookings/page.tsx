@@ -17,10 +17,15 @@ export default async function AdminBookingsPage({
   const [bookings, total] = await Promise.all([
     db.booking.findMany({
     where,
-    include: {
-      service: true,
-      agent: true,
-      customer: { include: { customerProfile: true } },
+    select: {
+      id: true,
+      scheduledAt: true,
+      createdAt: true,
+      status: true,
+      totalAmount: true,
+      service: { select: { name: true } },
+      agent: { select: { name: true } },
+      customer: { select: { customerProfile: { select: { name: true } } } },
     },
     orderBy: { createdAt: "desc" },
     skip: (page - 1) * pageSize,

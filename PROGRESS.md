@@ -296,3 +296,9 @@
 
 - Upgraded the existing reset command to verify project target, database connectivity, exact ADMIN account state, password confirmation, generated bcrypt comparison, one-row update, committed transaction and fresh persisted-hash comparison.
 - The command reports real stage results and only prints `ADMIN_PASSWORD_RESET: SUCCESS` after the persisted comparison passes. Synthetic smoke execution reached the database boundary but remained blocked here by Supabase pooler DNS; no password or database row was changed.
+
+## 2026-12-16 — Admin dashboard brownfield compatibility correction
+
+- Confirmed dashboard crash cause: Prisma `booking.findMany()` used an implicit scalar selection, causing the runtime to request missing production column `Booking.idempotencyKey`.
+- Replaced implicit booking selections in Dashboard, Bookings and Disputes with explicit fields required by each view. Booking idempotency protections and schema definitions were not removed.
+- TypeScript and `git diff --check` passed. Browser/database runtime acceptance remains pending owner-side connectivity and authenticated navigation.
