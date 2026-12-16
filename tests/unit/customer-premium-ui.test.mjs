@@ -9,7 +9,7 @@ test('customer marketplace screens expose premium states and real retry actions'
   const components = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/ui/components/BookAmigoComponents.kt', 'utf8');
   const client = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/network/BookAmigoApiClient.kt', 'utf8');
   assert.match(screens, /Good day, \$\{userName \?: "there"\}/);
-  assert.match(screens, /What service do you need today\?/);
+  assert.match(screens, /Search for a service/);
   assert.match(screens, /Available/);
   assert.match(screens, /service_category_electrical/);
   assert.match(screens, /service_category_plumbing/);
@@ -46,7 +46,7 @@ test('customer marketplace screens expose premium states and real retry actions'
   const payout = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/ui/screens/AgentPayoutScreen.kt', 'utf8');
   assert.match(payout, /Secure UPI or bank destination/);
   const comms = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/ui/screens/CommunicationScreens.kt', 'utf8');
-  assert.match(screens, /Your bookings/);
+  assert.match(screens, /Text\("Bookings"/);
   assert.match(comms, /Available balance/);
   assert.match(comms, /Booking, chat and account updates/);
   assert.match(screens, /Availability and pricing are confirmed by the server/);

@@ -210,3 +210,9 @@
 - Bookings UI now has one compact heading, icon refresh, navy/gold filter chips, branded empty calendar state, golden Book a Service action, and preserved loading/error/retry/filter/card behavior.
 - No unrelated screen, database or migration changes were made. Runtime acceptance remains pending owner deployment and Android Studio verification.
 
+## 2026-12-16 — Marketplace deployment gate correction
+
+- Root cause: the shell resolved Node 20.19.6 from an fnm multishell before the installed Node 24.14.0, so `npm test` failed on `--experimental-strip-types`; the deployment script did not check Deno/Node exit codes before continuing.
+- `scripts/deploy-marketplace-verified.ps1` now pins an existing Node 24 executable, validates pinned Supabase CLI syntax, checks every native exit code immediately, stops before deploy on failed tests, verifies project/function presence, checks both health route shapes, parses the response build ID, rejects mismatches, and exits nonzero with sanitized diagnostics.
+- Node 24 regression suite was executed directly: 54 passed, 1 pre-existing failure in `customer-premium-ui.test.mjs` expecting the older Home copy. No production deployment was run.
+- Read-only hosted inspection was blocked by managed DNS: `No such host is known` for both marketplace health route shapes.
