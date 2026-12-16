@@ -4,7 +4,14 @@ import { toggleServiceActive, createService } from "./actions";
 export default async function AdminServicesPage() {
   const services = await db.serviceCategory.findMany({
     orderBy: [{ group: "asc" }, { sortOrder: "asc" }],
-    include: { _count: { select: { services: true } } },
+    select: {
+      id: true,
+      name: true,
+      group: true,
+      isActive: true,
+      sortOrder: true,
+      _count: { select: { services: true } },
+    },
   });
 
   return (

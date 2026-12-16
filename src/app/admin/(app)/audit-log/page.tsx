@@ -10,6 +10,7 @@ export default async function AdminAuditLogPage({
 
   const logs = await db.auditLog.findMany({
     where: targetType ? { targetType } : {},
+    select: { id: true, actorId: true, action: true, entity: true, entityId: true, targetType: true, targetId: true, reason: true, createdAt: true },
     orderBy: { createdAt: "desc" },
     take: 200,
   });

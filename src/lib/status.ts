@@ -38,14 +38,14 @@ export function statusColor(status: string | null | undefined): string {
   const tone = getStatusMeta(status).tone;
   switch (tone) {
     case 'success':
-      return 'bg-emerald-100 text-emerald-800';
+      return 'bg-[#E7F4EC] text-[#17633A]';
     case 'warning':
-      return 'bg-amber-100 text-amber-800';
+      return 'bg-[#FFF2C7] text-[#8A5A00]';
     case 'danger':
-      return 'bg-red-100 text-red-800';
+      return 'bg-[#FCE8E8] text-[#9B3030]';
     case 'info':
-      return 'bg-blue-100 text-blue-800';
+      return 'bg-[#E7ECF8] text-[#132352]';
     default:
-      return 'bg-stone-100 text-stone-800';
+      return 'bg-[#EDE4D3] text-[#4D4638]';
   }
 }

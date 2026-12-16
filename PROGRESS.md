@@ -314,3 +314,9 @@
 - No local Next.js server was listening on port 3000 in this execution, so browser response timing was not fabricated.
 - Added read-only `scripts/diagnose-admin-performance.ps1` and Node helper. It measures approved-project connection latency, representative dashboard aggregates, recent-booking retrieval and warm repeats without returning records or credentials.
 - Existing Prisma uses a process singleton and bounded pool (`max: 10` in the app). No pool-size or caching change was made without measured hosted evidence.
+
+## 2026-12-16 — Admin design-system consistency pass
+
+- Updated shared status chips to the approved cream/navy/gold-compatible semantic palette.
+- Replaced implicit scalar loading with explicit selections in Customers, Services and Audit Log to reduce payloads and avoid schema-drift failures.
+- TypeScript passed; browser visual acceptance and hosted performance timings remain pending owner-side runtime access.

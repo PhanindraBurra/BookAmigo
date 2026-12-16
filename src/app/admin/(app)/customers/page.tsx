@@ -25,7 +25,16 @@ export default async function AdminCustomersPage({
   const [customers, total] = await Promise.all([
     db.user.findMany({
     where,
-    include: { customerProfile: true, _count: { select: { bookingsAsCustomer: true } } },
+    select: {
+      id: true,
+      email: true,
+      phone: true,
+      name: true,
+      isSuspended: true,
+      createdAt: true,
+      customerProfile: { select: { name: true } },
+      _count: { select: { bookingsAsCustomer: true } },
+    },
     orderBy: { createdAt: "desc" },
     skip: (page - 1) * pageSize,
     take: pageSize,
