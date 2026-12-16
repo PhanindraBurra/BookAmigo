@@ -4,16 +4,16 @@ import { useActionState } from "react";
 import { adminLogin } from "./actions";
 
 const INPUT =
-  "rounded-lg border border-slate-300 px-3 py-2.5 text-base outline-none focus:border-slate-500";
+  "rounded-xl border border-[#EDE4D3] bg-[#FAF6EE] px-3.5 py-3 text-base text-[#0B1739] outline-none transition placeholder:text-slate-400 focus:border-[#F4B624] focus:ring-2 focus:ring-[#FFD25A]/40";
 const BUTTON =
-  "rounded-lg bg-slate-900 px-4 py-2.5 font-medium text-white transition hover:bg-slate-800 disabled:opacity-60";
+  "rounded-xl bg-[#0B1739] px-4 py-3 font-semibold text-[#FAF6EE] transition hover:bg-[#132352] disabled:opacity-60";
 
 export function SuperAdminForm() {
   const [state, action, pending] = useActionState(adminLogin, null);
 
   return (
     <form action={action} className="flex flex-col gap-4">
-      <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+      <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#0B1739]">
         Email
         <input
           type="email"
@@ -24,7 +24,7 @@ export function SuperAdminForm() {
           className={INPUT}
         />
       </label>
-      <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+      <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#0B1739]">
         Password
         <input
           type="password"
