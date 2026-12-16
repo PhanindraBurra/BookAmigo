@@ -14,7 +14,12 @@ export async function adminLogin(
   if (!email || !password) {
     return { error: 'Email and password are required.' };
   }
-  const user = await db.user.findUnique({ where: { email } });
+  let user;
+  try {
+    user = await db.user.findUnique({ where: { email } });
+  } catch {
+    return { error: 'Administrator sign-in is temporarily unavailable. Please try again shortly.' };
+  }
   if (!user || user.role !== 'ADMIN' || !user.passwordHash || user.isSuspended) {
     return { error: 'Invalid administrator credentials.' };
   }
