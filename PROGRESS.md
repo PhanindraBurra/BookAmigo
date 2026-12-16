@@ -252,3 +252,10 @@
 - Prepared `supabase/migrations/20261220_refresh_sessions.sql` with hashed token identifiers, session families, rotation/revocation metadata, expiry indexes, User foreign-key integrity, forced RLS and service-role-only privileges.
 - Prepared `supabase/migrations/rollback/20261220_refresh_sessions.sql` separately from forward migration discovery.
 - Migration is not applied. Durable refresh rotation, replay detection and logout revocation remain hosted acceptance blockers until owner approval and auth-function deployment.
+
+## 2026-12-16 — Transactional refresh-session integration
+
+- Added service-role-only SECURITY DEFINER RPCs for refresh-session creation, atomic rotation, replay-family revocation and logout revocation; all use a fixed `public` search path and row locking.
+- Auth login, OTP exchange, refresh and logout now call those RPCs; replay rejection commits family revocation while returning a safe rejection.
+- Shared KMP logout sends the refresh credential before clearing Keystore/Keychain state; rotated pairs continue to replace secure storage atomically.
+- Deno auth/Marketplace checks and Android compilation were executed locally; PostgreSQL RPC execution and hosted authenticated acceptance remain pending owner-approved migration/deployment.

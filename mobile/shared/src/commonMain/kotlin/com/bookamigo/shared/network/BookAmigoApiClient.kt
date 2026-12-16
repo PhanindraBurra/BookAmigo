@@ -58,7 +58,7 @@ class BookAmigoApiClient(
         post("/api/v1/auth/switch-role", RoleSwitchRequest(role))
 
     suspend fun logout(): ApiResult<Unit> {
-        runCatching { postAuth<Map<String, String>, Map<String, Boolean>>("/logout", emptyMap()) }
+        runCatching { postAuthWithToken<Map<String, String>, Map<String, Boolean>>("/logout", emptyMap(), tokenStorage.getRefreshToken() ?: tokenStorage.getToken().orEmpty()) }
         tokenStorage.clearSession()
         return ApiResult.Success(Unit)
     }
