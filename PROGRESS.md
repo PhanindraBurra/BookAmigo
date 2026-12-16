@@ -285,3 +285,9 @@
 - Added `scripts/diagnose-admin-login.ps1` and its Node helper. It loads the same `.env.local` configuration used by Next.js, validates the approved project and confirmed administrator metadata, and reports only sanitized authentication stages.
 - The diagnostic performs the actual bcrypt comparison without changing data or printing hashes/passwords. It is the required next step to distinguish a wrong password from database-target or runtime-process mismatch.
 - `requireAuthenticatedUser` now rejects deleted accounts as well as suspended accounts. Browser login and dashboard access remain unverified until the owner runs the diagnostic with the password and tests the live server.
+
+## 2026-12-16 — Standalone admin runtime correction
+
+- Corrected `create-admin.mjs`, `reset-admin-password.mjs` and `diagnose-admin-login.mjs` to avoid importing Next.js-oriented extensionless TypeScript modules under Node 24; they now use existing `pg`, `bcryptjs` and `.env.local` loading with the same project target.
+- Synthetic smoke execution passed Node 24 initialization, environment loading and bcrypt self-test. It reached the database boundary but was blocked by execution-environment DNS resolution for the Supabase pooler; no account data was changed.
+- The diagnostic now reports `DATABASE_CONNECTION: FAIL` and exits safely without stack traces or sensitive output. Owner-side execution is required for account comparison and browser acceptance.
