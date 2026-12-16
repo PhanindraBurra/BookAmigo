@@ -238,3 +238,10 @@
 - Existing `token` field remains the access-token contract. No service-role key, password, OTP or token logging was introduced.
 - Deno auth tests: 2/2 passed. Node regression: 55/55 passed. Android debug build succeeded with Java 21.0.1 and Gradle 8.9.
 - Hosted acceptance remains pending deployment of the updated auth function and authenticated owner verification.
+
+## 2026-12-16 — Authentication token-purpose hardening
+
+- Marketplace JWT verification now accepts only `kind=access`; refresh tokens cannot authorize protected APIs.
+- Auth refresh now accepts only `kind=refresh`; access tokens cannot be used as refresh credentials.
+- Deno auth and Marketplace type checks passed; Node regression remained 55/55; Android debug build remained successful.
+- Server-side refresh replay revocation is not yet claimable: a durable refresh-session/revocation store and logout invalidation contract require owner-approved database migration and hosted auth deployment.

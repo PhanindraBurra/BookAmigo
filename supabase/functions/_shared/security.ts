@@ -1,4 +1,4 @@
-export type Claims = { userId: string; role: "CUSTOMER" | "AGENT"; isSuspended: boolean };
+export type Claims = { userId: string; role: "CUSTOMER" | "AGENT"; isSuspended: boolean; kind: "access" };
 function decode(value: string): string { const normalized = value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "="); return new TextDecoder().decode(Uint8Array.from(atob(normalized), (c) => c.charCodeAt(0))); }
 function bytes(value: string): ArrayBuffer { const normalized = value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "="); return Uint8Array.from(atob(normalized), (c) => c.charCodeAt(0)).buffer as ArrayBuffer; }
 export async function verifyBookAmigoJwt(request: Request): Promise<Claims> {
@@ -10,7 +10,7 @@ export async function verifyBookAmigoJwt(request: Request): Promise<Claims> {
   const payload = JSON.parse(decode(parts[1])) as Record<string, unknown>;
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
   const valid = await crypto.subtle.verify("HMAC", key, bytes(parts[2]), new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
-  if (!valid || (typeof payload.exp === "number" && payload.exp <= Math.floor(Date.now() / 1000))) throw new Error("UNAUTHORIZED");
+  if (!valid || (typeof payload.exp === "number" && payload.exp <= Math.floor(Date.now() / 1000)) || payload.kind !== "access") throw new Error("UNAUTHORIZED");
   if (typeof payload.sub !== "string") throw new Error("UNAUTHORIZED");
   const role = payload.role;
   if (role !== "CUSTOMER" && role !== "AGENT") throw new Error("UNAUTHORIZED");
@@ -33,5 +33,5 @@ export async function verifyBookAmigoJwt(request: Request): Promise<Claims> {
     const profiles = approval.ok ? await approval.json() as Array<{ status: string }> : [];
     if (profiles[0]?.status !== "APPROVED") throw new Error("UNAUTHORIZED");
   }
-  return { userId: user.id, role, isSuspended: false };
+  return { userId: user.id, role, isSuspended: false, kind: "access" as const };
 }
