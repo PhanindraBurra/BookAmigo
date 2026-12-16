@@ -308,3 +308,9 @@
 - Compared current Admin route inventory with `backup/original-baseline`: original modules remain present; Support is an additive route, not a replacement. Booking scalar reads are explicit in Dashboard, Bookings and Disputes.
 - Added an Admin app route error boundary that preserves the authenticated shell and exposes only a safe retry state when a page data query fails.
 - No database changes, mobile changes or production writes performed.
+
+## 2026-12-16 — Admin performance baseline prepared
+
+- No local Next.js server was listening on port 3000 in this execution, so browser response timing was not fabricated.
+- Added read-only `scripts/diagnose-admin-performance.ps1` and Node helper. It measures approved-project connection latency, representative dashboard aggregates, recent-booking retrieval and warm repeats without returning records or credentials.
+- Existing Prisma uses a process singleton and bounded pool (`max: 10` in the app). No pool-size or caching change was made without measured hosted evidence.
