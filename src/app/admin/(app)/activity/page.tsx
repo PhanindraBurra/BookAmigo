@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { format } from "date-fns";
 import { db } from "@/lib/db";
+import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { formatRs } from "@/lib/money";
 import { statusLabel } from "@/lib/status";
 import type { Prisma } from "@/generated/prisma/client";
@@ -337,7 +338,7 @@ export default async function AdminActivityPage({
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Activity</h1>
+        <AdminPageHeader eyebrow="Operations timeline" title="Activity" description="Follow recent account, booking and service events across the marketplace." />
         <p className="text-sm text-slate-500">
           Everything customers, professionals and admins did, newest first. Times are Indian time.
         </p>

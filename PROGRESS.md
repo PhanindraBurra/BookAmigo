@@ -320,3 +320,9 @@
 - Updated shared status chips to the approved cream/navy/gold-compatible semantic palette.
 - Replaced implicit scalar loading with explicit selections in Customers, Services and Audit Log to reduce payloads and avoid schema-drift failures.
 - TypeScript passed; browser visual acceptance and hosted performance timings remain pending owner-side runtime access.
+
+## 2026-12-16 — Shared Admin premium components
+
+- Added reusable `AdminPageHeader` and `AdminPanel` components and applied them to Disputes, Audit Log and Activity, which previously retained legacy flat headings/panels.
+- Preserved all existing data queries, filters, forms and resolution actions. The shared palette and spacing now match the already-revamped Admin routes.
+- TypeScript and diff validation passed; browser screenshots remain an owner-side acceptance dependency.

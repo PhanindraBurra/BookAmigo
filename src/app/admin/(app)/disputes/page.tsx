@@ -1,6 +1,8 @@
 import { format } from "date-fns";
 import { db } from "@/lib/db";
 import { openDispute, advanceDispute, resolveDispute } from "./actions";
+import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
+import { AdminPanel } from "@/components/admin/AdminPanel";
 
 const DISPUTE_COLOR: Record<string, string> = {
   OPEN: "bg-rose-100 text-rose-800",
@@ -38,9 +40,9 @@ export default async function AdminDisputesPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-bold text-slate-900">Disputes</h1>
+      <AdminPageHeader eyebrow="Service quality" title="Disputes" description="Resolve customer and professional issues with a clear audit trail." />
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <AdminPanel className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500">
             <tr>
@@ -111,9 +113,9 @@ export default async function AdminDisputesPage() {
             )}
           </tbody>
         </table>
-      </div>
+      </AdminPanel>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-4">
+      <AdminPanel className="p-5">
         <h2 className="mb-3 font-semibold text-slate-900">Open a dispute</h2>
         <form action={openDispute} className="grid gap-2 sm:grid-cols-4">
           <select name="bookingId" required className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2">
@@ -144,7 +146,7 @@ export default async function AdminDisputesPage() {
             No completed bookings are currently eligible for a new dispute.
           </p>
         )}
-      </section>
+      </AdminPanel>
     </div>
   );
 }

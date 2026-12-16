@@ -1,5 +1,7 @@
 import { format } from "date-fns";
 import { db } from "@/lib/db";
+import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
+import { AdminPanel } from "@/components/admin/AdminPanel";
 
 export default async function AdminAuditLogPage({
   searchParams,
@@ -26,7 +28,7 @@ export default async function AdminAuditLogPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-bold text-slate-900">Audit log</h1>
+      <AdminPageHeader eyebrow="Governance" title="Audit log" description="Review administrative actions and account-scoped changes." />
 
       <div className="flex flex-wrap gap-2 text-sm">
         <a
@@ -46,7 +48,7 @@ export default async function AdminAuditLogPage({
         ))}
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <AdminPanel className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500">
             <tr>
@@ -80,7 +82,7 @@ export default async function AdminAuditLogPage({
             )}
           </tbody>
         </table>
-      </div>
+      </AdminPanel>
     </div>
   );
 }
