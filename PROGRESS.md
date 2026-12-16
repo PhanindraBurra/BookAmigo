@@ -302,3 +302,9 @@
 - Confirmed dashboard crash cause: Prisma `booking.findMany()` used an implicit scalar selection, causing the runtime to request missing production column `Booking.idempotencyKey`.
 - Replaced implicit booking selections in Dashboard, Bookings and Disputes with explicit fields required by each view. Booking idempotency protections and schema definitions were not removed.
 - TypeScript and `git diff --check` passed. Browser/database runtime acceptance remains pending owner-side connectivity and authenticated navigation.
+
+## 2026-12-16 — Admin route resilience pass
+
+- Compared current Admin route inventory with `backup/original-baseline`: original modules remain present; Support is an additive route, not a replacement. Booking scalar reads are explicit in Dashboard, Bookings and Disputes.
+- Added an Admin app route error boundary that preserves the authenticated shell and exposes only a safe retry state when a page data query fails.
+- No database changes, mobile changes or production writes performed.
