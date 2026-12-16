@@ -112,7 +112,7 @@ export async function requireAuthenticatedUser(): Promise<SessionPayload> {
     where: { id: session.sub },
     include: { agentProfile: true },
   });
-  if (!user || user.isSuspended) {
+  if (!user || user.isSuspended || user.isDeleted) {
     throw new Error('Unauthorized: account is inactive or suspended.');
   }
   return {

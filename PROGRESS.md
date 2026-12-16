@@ -279,3 +279,9 @@
 - Admin login continues to use normalized email lookup, `bcryptjs.compare` against `User.passwordHash`, ADMIN role validation and suspended-account rejection; it now also rejects deleted accounts.
 - Added owner-approved `scripts/reset-admin-password.ps1` and its Node helper. The reset is restricted to `admin@bookamigo.dev` and account ID `cmxd44pxj0000sotbtbr64i0c`, requires `-Approve`, verifies the BOOKAMIGO project reference, prompts twice via masked input, writes only a bcrypt hash, and records `ADMIN_PASSWORD_RESET` in `AuditLog`.
 - No credentials were used or production changes executed. Runtime login and dashboard acceptance remain pending the owner running the reset command and testing `/admin/login`.
+
+## 2026-12-16 — Administrator runtime diagnostic prepared
+
+- Added `scripts/diagnose-admin-login.ps1` and its Node helper. It loads the same `.env.local` configuration used by Next.js, validates the approved project and confirmed administrator metadata, and reports only sanitized authentication stages.
+- The diagnostic performs the actual bcrypt comparison without changing data or printing hashes/passwords. It is the required next step to distinguish a wrong password from database-target or runtime-process mismatch.
+- `requireAuthenticatedUser` now rejects deleted accounts as well as suspended accounts. Browser login and dashboard access remain unverified until the owner runs the diagnostic with the password and tests the live server.
