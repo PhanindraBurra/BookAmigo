@@ -273,3 +273,9 @@
 - The repair adds only the confirmed missing `User.isDeleted` column and six missing tables; it preserves existing rows and fails closed on incompatible pre-existing shapes.
 - New tables are RLS-enabled with no anon/authenticated privileges and service-role-only access. No refresh-session migration or production execution was performed.
 - Owner must execute the supplied migration only after reviewing the read-only preflight, then run the post-execution verification. RPC/function migrations remain a separate ordered step if the existing Marketplace preflight reports them missing.
+
+## 2026-12-16 — Administrator credential correction prepared
+
+- Admin login continues to use normalized email lookup, `bcryptjs.compare` against `User.passwordHash`, ADMIN role validation and suspended-account rejection; it now also rejects deleted accounts.
+- Added owner-approved `scripts/reset-admin-password.ps1` and its Node helper. The reset is restricted to `admin@bookamigo.dev` and account ID `cmxd44pxj0000sotbtbr64i0c`, requires `-Approve`, verifies the BOOKAMIGO project reference, prompts twice via masked input, writes only a bcrypt hash, and records `ADMIN_PASSWORD_RESET` in `AuditLog`.
+- No credentials were used or production changes executed. Runtime login and dashboard acceptance remain pending the owner running the reset command and testing `/admin/login`.

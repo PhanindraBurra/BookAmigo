@@ -20,7 +20,7 @@ export async function adminLogin(
   } catch {
     return { error: 'Administrator sign-in is temporarily unavailable. Please try again shortly.' };
   }
-  if (!user || user.role !== 'ADMIN' || !user.passwordHash || user.isSuspended) {
+  if (!user || user.role !== 'ADMIN' || !user.passwordHash || user.isSuspended || user.isDeleted) {
     return { error: 'Invalid administrator credentials.' };
   }
   const valid = await verifyPassword(password, user.passwordHash);
