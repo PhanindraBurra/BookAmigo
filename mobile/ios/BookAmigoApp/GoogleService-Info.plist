@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>API_KEY</key>
-	<string>AIzaSyAMkfwX-kyh5FqkroL8LQ18VTFlf6t0XUA</string>
+	<string>REPLACE_WITH_IOS_FIREBASE_API_KEY</string>
 	<key>GCM_SENDER_ID</key>
 	<string>578255395156</string>
 	<key>PLIST_VERSION</key>
