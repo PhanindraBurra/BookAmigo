@@ -1,10 +1,12 @@
 package com.bookamigo.shared.platform
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.Marker
@@ -87,6 +89,8 @@ object AndroidLocationBridge { var provider: LocationProvider? = null }
 private class DefaultAndroidLocationProvider : LocationProvider {
     override fun isConfigured() = AndroidLocationBridge.provider?.isConfigured() ?: false
     override suspend fun requestPermission() = AndroidLocationBridge.provider?.requestPermission() ?: false
+    override suspend fun getCurrentLocation() = AndroidLocationBridge.provider?.getCurrentLocation()
+    override suspend fun reverseGeocode(latitude: Double, longitude: Double) = AndroidLocationBridge.provider?.reverseGeocode(latitude, longitude)
     override fun startUpdates(intervalMillis: Long, onUpdate: (LocationSample) -> Unit) = AndroidLocationBridge.provider?.startUpdates(intervalMillis, onUpdate) ?: Unit
     override fun stopUpdates() { AndroidLocationBridge.provider?.stopUpdates() }
 }
@@ -96,7 +100,12 @@ actual fun createLocationProvider(): LocationProvider = DefaultAndroidLocationPr
 @Composable
 actual fun AuthorizedMap(latitude: Double, longitude: Double, label: String) {
     val point = LatLng(latitude, longitude)
-    val camera = rememberCameraPositionState()
+    val camera = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(point, 15f)
+    }
+    LaunchedEffect(latitude, longitude) {
+        camera.position = CameraPosition.fromLatLngZoom(point, 15f)
+    }
     GoogleMap(modifier = Modifier.fillMaxWidth().height(240.dp), cameraPositionState = camera) {
         Marker(state = MarkerState(point), title = label)
     }
@@ -125,6 +134,12 @@ private class DefaultAndroidFirebaseAuthAdapter : FirebaseAuthAdapter {
             ?: FirebasePhoneAuthResult.Unavailable(
                 "Android FirebaseAuth bridge is not initialized."
             )
+
+    override fun setAutoVerifiedListener(
+        listener: ((verificationId: String, result: FirebasePhoneAuthResult) -> Unit)?,
+    ) {
+        AndroidFirebaseBridge.authAdapter?.setAutoVerifiedListener(listener)
+    }
 }
 
 private class DefaultAndroidPushNotificationAdapter : PushNotificationAdapter {
@@ -160,6 +175,33 @@ object AndroidBackBridge {
 
 actual fun registerBackHandler(onBack: (() -> Boolean)?) {
     AndroidBackBridge.onBack = onBack
+}
+
+object AndroidRazorpayBridge {
+    var adapter: RazorpayCheckoutAdapter? = null
+}
+
+actual fun createRazorpayCheckoutAdapter(): RazorpayCheckoutAdapter = object : RazorpayCheckoutAdapter {
+    override fun isConfigured(): Boolean = AndroidRazorpayBridge.adapter?.isConfigured() ?: false
+    override suspend fun openCheckout(
+        keyId: String,
+        orderId: String,
+        amountPaise: Int,
+        currency: String,
+        description: String,
+        customerName: String?,
+        customerEmail: String?,
+        customerPhone: String?,
+    ): RazorpayCheckoutResult = AndroidRazorpayBridge.adapter?.openCheckout(
+        keyId = keyId,
+        orderId = orderId,
+        amountPaise = amountPaise,
+        currency = currency,
+        description = description,
+        customerName = customerName,
+        customerEmail = customerEmail,
+        customerPhone = customerPhone,
+    ) ?: RazorpayCheckoutResult.Error(-1, "Razorpay checkout bridge is not initialized.")
 }
 
 actual fun createFilePickerAdapter(): FilePickerAdapter = object : FilePickerAdapter {

@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { apiError, apiOk, requireApiAuth } from '@/lib/api/v1';
 import { assertCanViewBookingLocation } from '@/lib/locationTracking';
 
-const activeStatuses = new Set(['ASSIGNED', 'IN_PROGRESS']);
+const activeStatuses = new Set(['ASSIGNED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS']);
 
 export async function GET(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   const auth = await requireApiAuth(req, ['CUSTOMER']);

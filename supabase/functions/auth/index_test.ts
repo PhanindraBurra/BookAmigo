@@ -20,3 +20,40 @@ Deno.test("auth handler exposes only GET health and rejects ambiguous methods/ro
   assertEquals(unknown.status, 404);
   assertEquals((await unknown.json()).buildId, AUTH_BUILD_ID);
 });
+
+Deno.test("register rejects invalid input and missing terms acceptance before DB access", async () => {
+  const noTerms = await handleRequest(new Request("https://x.supabase.co/functions/v1/auth/register", {
+    method: "POST",
+    body: JSON.stringify({ email: "customer@example.com", password: "password123", name: "Test Customer", role: "CUSTOMER", termsAccepted: false }),
+  }));
+  assertEquals(noTerms.status, 400);
+  assertEquals((await noTerms.json()).error.code, "TERMS_REQUIRED");
+
+  const shortPass = await handleRequest(new Request("https://x.supabase.co/functions/v1/auth/register", {
+    method: "POST",
+    body: JSON.stringify({ email: "customer@example.com", password: "short", name: "Test Customer", termsAccepted: true }),
+  }));
+  assertEquals(shortPass.status, 400);
+  assertEquals((await shortPass.json()).error.code, "VALIDATION_ERROR");
+});
+
+Deno.test("me route requires valid bearer access token", async () => {
+  const missing = await handleRequest(new Request("https://x.supabase.co/functions/v1/auth/me", { method: "GET" }));
+  assertEquals(missing.status, 401);
+});
+
+Deno.test("register/check and login validate phone/email identifier formats before DB access", async () => {
+  const badPhoneCheck = await handleRequest(new Request("https://x.supabase.co/functions/v1/auth/register/check", {
+    method: "POST",
+    body: JSON.stringify({ name: "Alex", email: "alex@example.com", phone: "123", password: "password123", termsAccepted: true }),
+  }));
+  assertEquals(badPhoneCheck.status, 400);
+  assertEquals((await badPhoneCheck.json()).error.code, "VALIDATION_ERROR");
+
+  const badLoginId = await handleRequest(new Request("https://x.supabase.co/functions/v1/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ identifier: "not-email-or-phone", password: "password123" }),
+  }));
+  assertEquals(badLoginId.status, 400);
+  assertEquals((await badLoginId.json()).error.code, "VALIDATION_ERROR");
+});

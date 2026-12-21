@@ -6,5 +6,9 @@
 	<string>BookAmigo uses your location only while an active service is in progress to share your arrival with the customer.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>BookAmigo uses location only for an authorized active service and stops when the service ends.</string>
+	<key>BOOKAMIGO_API_BASE_URL</key>
+	<string>https://bndavxvdlrmfumiywbcs.supabase.co/functions/v1/auth</string>
+	<key>BOOKAMIGO_MARKETPLACE_BASE_URL</key>
+	<string>https://bndavxvdlrmfumiywbcs.supabase.co/functions/v1/marketplace</string>
 </dict>
 </plist>

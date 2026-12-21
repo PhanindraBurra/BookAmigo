@@ -25,6 +25,7 @@ data class ApiEnvelope<T>(
 data class AuthUser(
     val id: String,
     val email: String? = null,
+    val phone: String? = null,
     val name: String? = null,
     val role: UserRole,
     val agentStatus: String? = null,
@@ -33,7 +34,9 @@ data class AuthUser(
 @Serializable
 data class LoginRequest(
     val email: String,
+    val identifier: String? = null,
     val password: String,
+    val role: UserRole? = null,
 )
 
 @Serializable
@@ -41,14 +44,39 @@ data class RegisterRequest(
     val email: String,
     val password: String,
     val name: String,
+    val phone: String? = null,
+    val firebaseIdToken: String? = null,
     val role: UserRole = UserRole.CUSTOMER,
+    val termsAccepted: Boolean = true,
+    val termsVersion: String = "2026-12-02",
+    val marketingConsent: Boolean = false,
+)
+
+@Serializable
+data class RegisterCheckResponse(
+    val available: Boolean = false,
+    val normalizedPhone: String? = null,
 )
 
 @Serializable
 data class AuthResponse(
-    val token: String,
-    val user: AuthUser,
+    val token: String = "",
+    val user: AuthUser? = null,
     val refreshToken: String? = null,
+    val requiresTermsConsent: Boolean = false,
+    val pendingApproval: Boolean = false,
+    val phone: String? = null,
+    val message: String? = null,
+)
+
+@Serializable
+data class UserMeResponse(
+    val user: AuthUser,
+)
+
+@Serializable
+data class UpdateProfileResponse(
+    val updated: Boolean = false,
 )
 
 @Serializable
@@ -80,8 +108,10 @@ data class CategoriesResponse(
 data class ServiceDto(
     val id: String,
     val name: String,
-    val slug: String,
+    val slug: String = "",
     val basePrice: Int,
+    val description: String? = null,
+    val categoryId: String? = null,
 )
 
 @Serializable
@@ -127,6 +157,79 @@ data class BookingSummaryDto(
     val scheduledAt: String,
     val agentId: String? = null,
     val serviceId: String? = null,
+    val addressId: String? = null,
+    val durationMins: Int? = null,
+    val notes: String? = null,
+    val createdAt: String? = null,
+    val service: ServiceDto? = null,
+    val agent: BookingAgentSummaryDto? = null,
+    val address: AddressDto? = null,
+    val payments: List<PaymentStatusDto> = emptyList(),
+    val review: ReviewDto? = null,
+)
+
+@Serializable
+data class BookingAgentSummaryDto(
+    val id: String,
+    val name: String? = null,
+    val bio: String? = null,
+    val experienceYears: Int? = null,
+)
+
+@Serializable
+data class BookingStatusEventDto(
+    val id: String,
+    val status: String,
+    val note: String? = null,
+    val createdAt: String? = null,
+    val actorId: String? = null,
+)
+
+@Serializable
+data class ReviewDto(
+    val id: String? = null,
+    val bookingId: String? = null,
+    val userId: String? = null,
+    val agentId: String? = null,
+    val rating: Int = 0,
+    val comment: String? = null,
+    val createdAt: String? = null,
+)
+
+@Serializable
+data class ReviewResponse(
+    val review: ReviewDto? = null,
+)
+
+@Serializable
+data class ProviderDto(
+    val id: String,
+    val userId: String? = null,
+    val name: String? = null,
+    val bio: String? = null,
+    val experienceYears: Int? = null,
+    val verificationStatus: String? = null,
+    val rating: Double? = null,
+    val reviewCount: Int = 0,
+)
+
+@Serializable
+data class ProvidersResponse(
+    val providers: List<ProviderDto> = emptyList(),
+)
+
+@Serializable
+data class CouponValidationResponse(
+    val valid: Boolean = false,
+    val code: String? = null,
+    val discountPaise: Int = 0,
+    val finalAmountPaise: Int = 0,
+)
+
+@Serializable
+data class FavoriteToggleResponse(
+    val saved: Boolean = false,
+    val favorite: Boolean = false,
 )
 
 @Serializable
@@ -139,6 +242,10 @@ data class PaymentStatusDto(
     val id: String? = null,
     val status: String? = null,
     val amount: Int = 0,
+    val currency: String = "INR",
+    val provider: String? = null,
+    val providerOrderId: String? = null,
+    val providerPaymentId: String? = null,
     val createdAt: String? = null,
 )
 
@@ -147,6 +254,40 @@ data class PaymentStatusResponse(
     val payment: PaymentStatusDto? = null,
     val retryable: Boolean = false,
     val providerConfigured: Boolean = false,
+)
+
+@Serializable
+data class BookingDetailResponse(
+    val booking: BookingSummaryDto,
+    val statusHistory: List<BookingStatusEventDto> = emptyList(),
+    val payment: PaymentStatusDto? = null,
+    val review: ReviewDto? = null,
+    val location: BookingLocationDto? = null,
+)
+
+@Serializable
+data class RazorpayOrderResponse(
+    val alreadyPaid: Boolean = false,
+    val keyId: String = "",
+    val orderId: String = "",
+    val amount: Int = 0,
+    val currency: String = "INR",
+    val bookingId: String = "",
+    val payment: PaymentStatusDto? = null,
+)
+
+@Serializable
+data class VerifyRazorpayPaymentRequest(
+    val razorpay_order_id: String,
+    val razorpay_payment_id: String,
+    val razorpay_signature: String,
+)
+
+@Serializable
+data class VerifyRazorpayPaymentResponse(
+    val verified: Boolean = false,
+    val bookingStatus: String? = null,
+    val payment: PaymentStatusDto? = null,
 )
 
 @Serializable
@@ -253,6 +394,10 @@ data class AddressDto(
     val line1: String,
     val city: String,
     val pincode: String,
+    val landmark: String? = null,
+    val lat: Double? = null,
+    val lng: Double? = null,
+    val isDefault: Boolean = false,
 )
 
 @Serializable
@@ -266,6 +411,10 @@ data class CreateAddressRequest(
     val line1: String,
     val city: String,
     val pincode: String,
+    val landmark: String? = null,
+    val lat: Double? = null,
+    val lng: Double? = null,
+    val isDefault: Boolean = false,
 )
 
 @Serializable
@@ -279,6 +428,9 @@ data class CreateBookingRequest(
     val addressId: String,
     val scheduledAt: String,
     val durationMins: Int = 60,
+    val agentId: String? = null,
+    val notes: String? = null,
+    val couponCode: String? = null,
 )
 
 @Serializable

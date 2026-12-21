@@ -21,15 +21,27 @@ import com.bookamigo.shared.platform.AndroidFilePickerBridge
 import com.bookamigo.shared.platform.AndroidFirebaseBridge
 import com.bookamigo.shared.platform.AndroidLocationBridge
 import com.bookamigo.shared.platform.AndroidNavigationBridge
+import com.bookamigo.shared.platform.AndroidRazorpayBridge
 import com.bookamigo.shared.platform.AndroidAppContext
 import com.bookamigo.shared.platform.FilePickerAdapter
 import com.bookamigo.shared.platform.FirebaseAuthAdapter
 import com.bookamigo.shared.platform.FirebasePhoneAuthResult
 import com.bookamigo.shared.platform.PushNotificationAdapter
+import com.bookamigo.shared.platform.RazorpayCheckoutAdapter
+import com.bookamigo.shared.platform.RazorpayCheckoutResult
 import com.bookamigo.shared.platform.SelectedFile
 import com.bookamigo.shared.platform.LocationProvider
 import com.bookamigo.shared.platform.LocationSample
+import com.bookamigo.shared.platform.GeocodedAddress
 import com.bookamigo.shared.platform.platformName
+import android.location.Geocoder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.Locale
+import com.razorpay.Checkout
+import com.razorpay.PaymentData
+import com.razorpay.PaymentResultWithDataListener
+import org.json.JSONObject
 import com.bookamigo.shared.ui.BookAmigoApp
 import com.bookamigo.shared.ui.screens.PhoneOtpScreen
 import com.google.firebase.FirebaseApp
@@ -50,11 +62,13 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import java.time.Instant
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
     private var permissionDeferred: CompletableDeferred<Boolean>? = null
     private var filePickerDeferred: CompletableDeferred<SelectedFile?>? = null
     private var locationPermissionDeferred: CompletableDeferred<Boolean>? = null
     private var locationCallback: LocationCallback? = null
+    private var razorpayDeferred: CompletableDeferred<RazorpayCheckoutResult>? = null
+    private var pendingRazorpayOrderId: String? = null
 
     private val openDocumentLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -119,7 +133,9 @@ class MainActivity : ComponentActivity() {
             showPendingCrashReportIfAny()
         }
         runCatching { FirebaseApp.initializeApp(this) }
+        runCatching { Checkout.preload(applicationContext) }
         runCatching { wireFirebaseAdapters() }
+        wireRazorpayAdapter()
         wireLocationAdapter()
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -206,25 +222,52 @@ class MainActivity : ComponentActivity() {
         }
 
         AndroidFirebaseBridge.authAdapter = object : FirebaseAuthAdapter {
+            private var lastResendPhone: String? = null
+            private var lastResendToken: PhoneAuthProvider.ForceResendingToken? = null
+            private var lastVerificationId: String? = null
+            private var pendingAutoVerifiedVerificationId: String? = null
+            private var pendingAutoVerifiedSmsCode: String? = null
+            private var pendingAutoVerifiedResult: FirebasePhoneAuthResult.Verified? = null
+            private var autoVerifiedListener: ((String, FirebasePhoneAuthResult) -> Unit)? = null
+
             override fun isConfigured(): Boolean = auth != null
+
+            override fun setAutoVerifiedListener(
+                listener: ((verificationId: String, result: FirebasePhoneAuthResult) -> Unit)?,
+            ) {
+                autoVerifiedListener = listener
+            }
 
             override suspend fun sendOtp(phoneNumber: String): FirebasePhoneAuthResult {
                 val firebaseAuth = auth
                     ?: return FirebasePhoneAuthResult.Unavailable("FirebaseApp not initialized.")
+                pendingAutoVerifiedVerificationId = null
+                pendingAutoVerifiedSmsCode = null
+                pendingAutoVerifiedResult = null
                 return suspendCancellableCoroutine { cont ->
+                    var sessionVerificationId: String? = null
                     val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
                         override fun onVerificationCompleted(credential: PhoneAuthCredential) {
                             firebaseAuth.signInWithCredential(credential)
                                 .addOnSuccessListener { result ->
-                                    result.user?.getIdToken(false)
+                                    result.user?.getIdToken(true)
                                         ?.addOnSuccessListener { tokenRes ->
                                             val token = tokenRes.token
-                                            if (cont.isActive) {
-                                                if (token != null) {
-                                                    cont.resume(FirebasePhoneAuthResult.Verified(token))
+                                            if (token != null) {
+                                                val verified = FirebasePhoneAuthResult.Verified(token)
+                                                if (cont.isActive) {
+                                                    cont.resume(verified)
                                                 } else {
-                                                    cont.resume(FirebasePhoneAuthResult.Error("Missing ID token."))
+                                                    val activeVid = sessionVerificationId ?: lastVerificationId.orEmpty()
+                                                    pendingAutoVerifiedVerificationId = activeVid
+                                                    pendingAutoVerifiedSmsCode = credential.smsCode
+                                                    pendingAutoVerifiedResult = verified
+                                                    runOnUiThread {
+                                                        autoVerifiedListener?.invoke(activeVid, verified)
+                                                    }
                                                 }
+                                            } else if (cont.isActive) {
+                                                cont.resume(FirebasePhoneAuthResult.Error("Missing ID token."))
                                             }
                                         }
                                         ?.addOnFailureListener { e ->
@@ -250,19 +293,31 @@ class MainActivity : ComponentActivity() {
                             verificationId: String,
                             token: PhoneAuthProvider.ForceResendingToken,
                         ) {
+                            lastResendPhone = phoneNumber
+                            lastResendToken = token
+                            lastVerificationId = verificationId
+                            sessionVerificationId = verificationId
                             if (cont.isActive) {
                                 cont.resume(FirebasePhoneAuthResult.CodeSent(verificationId))
                             }
                         }
                     }
 
-                    val options = PhoneAuthOptions.newBuilder(firebaseAuth)
+                    val builder = PhoneAuthOptions.newBuilder(firebaseAuth)
                         .setPhoneNumber(phoneNumber)
                         .setTimeout(60L, TimeUnit.SECONDS)
                         .setActivity(this@MainActivity)
                         .setCallbacks(callbacks)
-                        .build()
-                    PhoneAuthProvider.verifyPhoneNumber(options)
+                    if (phoneNumber == lastResendPhone && lastResendToken != null) {
+                        builder.setForceResendingToken(lastResendToken!!)
+                    }
+                    val options = builder.build()
+                    runCatching { PhoneAuthProvider.verifyPhoneNumber(options) }
+                        .onFailure { e ->
+                            if (cont.isActive) {
+                                cont.resume(FirebasePhoneAuthResult.Error(e.message ?: "Unable to send OTP"))
+                            }
+                        }
                 }
             }
 
@@ -272,11 +327,22 @@ class MainActivity : ComponentActivity() {
             ): FirebasePhoneAuthResult {
                 val firebaseAuth = auth
                     ?: return FirebasePhoneAuthResult.Unavailable("FirebaseApp not initialized.")
-                val credential = PhoneAuthProvider.getCredential(verificationId, code)
+                val cached = pendingAutoVerifiedResult
+                if (
+                    cached != null &&
+                    verificationId == pendingAutoVerifiedVerificationId &&
+                    (pendingAutoVerifiedSmsCode == null || pendingAutoVerifiedSmsCode == code)
+                ) {
+                    return cached
+                }
+                val credential = runCatching { PhoneAuthProvider.getCredential(verificationId, code) }
+                    .getOrElse { e ->
+                        return FirebasePhoneAuthResult.Error(e.message ?: "Invalid OTP")
+                    }
                 return suspendCancellableCoroutine { cont ->
                     firebaseAuth.signInWithCredential(credential)
                         .addOnSuccessListener { result ->
-                            result.user?.getIdToken(false)
+                            result.user?.getIdToken(true)
                                 ?.addOnSuccessListener { tokenRes ->
                                     val token = tokenRes.token
                                     if (cont.isActive) {
@@ -344,6 +410,57 @@ class MainActivity : ComponentActivity() {
                 return deferred.await()
             }
 
+            override suspend fun getCurrentLocation(): LocationSample? {
+                val hasFine = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                val hasCoarse = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                if (!hasFine && !hasCoarse) return null
+                return suspendCancellableCoroutine { cont ->
+                    client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+                        .addOnSuccessListener { loc ->
+                            if (cont.isActive) {
+                                if (loc != null) {
+                                    cont.resume(LocationSample(loc.latitude, loc.longitude, Instant.ofEpochMilli(loc.time).toString()))
+                                } else {
+                                    client.lastLocation
+                                        .addOnSuccessListener { last ->
+                                            if (cont.isActive) {
+                                                cont.resume(last?.let { LocationSample(it.latitude, it.longitude, Instant.ofEpochMilli(it.time).toString()) })
+                                            }
+                                        }
+                                        .addOnFailureListener { if (cont.isActive) cont.resume(null) }
+                                }
+                            }
+                        }
+                        .addOnFailureListener { if (cont.isActive) cont.resume(null) }
+                }
+            }
+
+            @Suppress("DEPRECATION")
+            override suspend fun reverseGeocode(latitude: Double, longitude: Double): GeocodedAddress? =
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val geocoder = Geocoder(this@MainActivity, Locale("en", "IN"))
+                        val list = geocoder.getFromLocation(latitude, longitude, 1)
+                        val addr = list?.firstOrNull() ?: return@runCatching null
+                        val lineParts = listOfNotNull(
+                            addr.featureName?.takeIf { it.isNotBlank() && !it.equals(addr.postalCode, true) },
+                            addr.thoroughfare?.takeIf { it.isNotBlank() },
+                            addr.subLocality?.takeIf { it.isNotBlank() },
+                        ).distinct()
+                        val fullLine = lineParts.joinToString(", ").ifBlank {
+                            addr.getAddressLine(0).orEmpty().substringBefore(addr.locality.orEmpty()).trim(' ', ',')
+                        }.ifBlank { "Current GPS Location" }
+                        val city = addr.locality ?: addr.subAdminArea ?: addr.adminArea ?: "Rajahmundry"
+                        val pin = addr.postalCode?.filter(Char::isDigit)?.take(6).orEmpty()
+                        GeocodedAddress(
+                            line1 = fullLine.take(120),
+                            city = city.take(60),
+                            pincode = pin,
+                            landmark = addr.subLocality?.takeIf { it.isNotBlank() && !fullLine.contains(it, true) },
+                        )
+                    }.getOrNull()
+                }
+
             override fun startUpdates(intervalMillis: Long, onUpdate: (LocationSample) -> Unit) {
                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
                     ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
@@ -366,6 +483,77 @@ class MainActivity : ComponentActivity() {
                 locationCallback?.let(client::removeLocationUpdates)
                 locationCallback = null
             }
+        }
+    }
+
+    private fun wireRazorpayAdapter() {
+        AndroidRazorpayBridge.adapter = object : RazorpayCheckoutAdapter {
+            override fun isConfigured(): Boolean = true
+
+            override suspend fun openCheckout(
+                keyId: String,
+                orderId: String,
+                amountPaise: Int,
+                currency: String,
+                description: String,
+                customerName: String?,
+                customerEmail: String?,
+                customerPhone: String?,
+            ): RazorpayCheckoutResult {
+                if (keyId.isBlank() || orderId.isBlank()) {
+                    return RazorpayCheckoutResult.Error(-1, "Missing Razorpay order details.")
+                }
+                val deferred = CompletableDeferred<RazorpayCheckoutResult>()
+                razorpayDeferred = deferred
+                pendingRazorpayOrderId = orderId
+                runOnUiThread {
+                    runCatching {
+                        val checkout = Checkout()
+                        checkout.setKeyID(keyId)
+                        val options = JSONObject().apply {
+                            put("name", "BookAmigo")
+                            put("description", description)
+                            put("order_id", orderId)
+                            put("currency", currency)
+                            put("amount", amountPaise)
+                            put("theme", JSONObject().apply { put("color", "#0F213A") })
+                            val prefill = JSONObject()
+                            if (!customerName.isNullOrBlank()) prefill.put("name", customerName)
+                            if (!customerEmail.isNullOrBlank()) prefill.put("email", customerEmail)
+                            if (!customerPhone.isNullOrBlank()) prefill.put("contact", customerPhone)
+                            if (prefill.length() > 0) put("prefill", prefill)
+                        }
+                        checkout.open(this@MainActivity, options)
+                    }.onFailure { err ->
+                        razorpayDeferred?.complete(RazorpayCheckoutResult.Error(-1, err.message ?: "Unable to open Razorpay checkout."))
+                        razorpayDeferred = null
+                    }
+                }
+                return deferred.await()
+            }
+        }
+    }
+
+    override fun onPaymentSuccess(razorpayPaymentId: String?, paymentData: PaymentData?) {
+        val deferred = razorpayDeferred ?: return
+        razorpayDeferred = null
+        val orderId = paymentData?.orderId ?: pendingRazorpayOrderId.orEmpty()
+        val paymentId = razorpayPaymentId ?: paymentData?.paymentId.orEmpty()
+        val signature = paymentData?.signature.orEmpty()
+        deferred.complete(RazorpayCheckoutResult.Success(orderId = orderId, paymentId = paymentId, signature = signature))
+    }
+
+    override fun onPaymentError(code: Int, response: String?, paymentData: PaymentData?) {
+        val deferred = razorpayDeferred ?: return
+        razorpayDeferred = null
+        val parsedReason = runCatching {
+            val obj = JSONObject(response.orEmpty())
+            obj.optJSONObject("error")?.optString("description")?.takeIf { it.isNotBlank() }
+        }.getOrNull() ?: response?.takeIf { it.isNotBlank() } ?: "Payment did not complete."
+        if (code == Checkout.PAYMENT_CANCELED) {
+            deferred.complete(RazorpayCheckoutResult.Cancelled(parsedReason))
+        } else {
+            deferred.complete(RazorpayCheckoutResult.Error(code, parsedReason))
         }
     }
 }

@@ -8,8 +8,8 @@ test('customer marketplace screens expose premium states and real retry actions'
   const app = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/ui/BookAmigoApp.kt', 'utf8');
   const components = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/ui/components/BookAmigoComponents.kt', 'utf8');
   const client = fs.readFileSync('mobile/shared/src/commonMain/kotlin/com/bookamigo/shared/network/BookAmigoApiClient.kt', 'utf8');
-  assert.match(screens, /Good day, \$\{userName \?: "there"\}/);
-  assert.match(screens, /Search for a service/);
+  assert.match(screens, /Hello 👋/);
+  assert.match(screens, /Search for any service\.\.\./);
   assert.match(screens, /Available/);
   assert.match(screens, /service_category_electrical/);
   assert.match(screens, /service_category_plumbing/);

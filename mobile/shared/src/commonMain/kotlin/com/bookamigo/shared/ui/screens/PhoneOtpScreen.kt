@@ -16,17 +16,20 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -42,14 +45,21 @@ import com.bookamigo.shared.ui.components.AuthIcons
 import com.bookamigo.shared.ui.components.BookAmigoPrimaryButton
 import com.bookamigo.shared.ui.components.BookAmigoSecondaryButton
 import com.bookamigo.shared.ui.components.BookAmigoTextField
+import com.bookamigo.shared.ui.components.TermsConsentDialog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+class TermsConsentRequiredException(
+    val idToken: String,
+    val role: String,
+) : Exception("Please accept the Terms of Service & Privacy Policy to complete registration.")
 
 @Composable
 fun PhoneOtpScreen(
     role: String = "CUSTOMER",
     firebaseAuth: FirebaseAuthAdapter = remember { createFirebaseAuthAdapter() },
     onVerifiedIdToken: suspend (idToken: String, role: String) -> Result<Unit>,
+    onCompleteConsent: (suspend (idToken: String, role: String, marketingConsent: Boolean) -> Result<Unit>)? = null,
     onFallbackEmailLogin: () -> Unit,
     initialPhoneDigits: String = "",
     initialVerificationId: String? = null,
@@ -64,7 +74,113 @@ fun PhoneOtpScreen(
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     var cooldownSeconds by remember { mutableStateOf(initialCooldownSeconds) }
+    var pendingConsent by remember { mutableStateOf<TermsConsentRequiredException?>(null) }
+    var lastAutoSubmittedOtp by remember { mutableStateOf<String?>(null) }
     val otpFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    fun formatOtpError(raw: String): String = when {
+        raw.contains("BILLING_NOT_ENABLED", ignoreCase = true) ->
+            "SMS OTP is temporarily unavailable. Please sign in with Email & Password below."
+        raw.contains("blocked all requests", ignoreCase = true) || raw.contains("TOO_MANY_REQUESTS", ignoreCase = true) ->
+            "Too many OTP attempts from this device. Wait for Firebase's cooldown before trying again, or use Email & Password below."
+        else -> raw
+    }
+
+    suspend fun completeVerifiedLogin(idToken: String) {
+        onVerifiedIdToken(idToken, selectedRole)
+            .onFailure { err ->
+                if (err is TermsConsentRequiredException) {
+                    pendingConsent = err
+                } else {
+                    statusMessage = err.message ?: "Unable to complete sign-in."
+                }
+            }
+    }
+
+    suspend fun submitOtpVerification() {
+        val vid = verificationId ?: return
+        if (otpCode.length != 6 || isLoading) return
+        isLoading = true
+        statusMessage = null
+        when (val res = firebaseAuth.verifyOtp(vid, otpCode)) {
+            is FirebasePhoneAuthResult.Verified -> completeVerifiedLogin(res.idToken)
+            is FirebasePhoneAuthResult.Unavailable -> statusMessage = res.reason
+            is FirebasePhoneAuthResult.Error -> statusMessage = formatOtpError(res.message)
+            is FirebasePhoneAuthResult.CodeSent -> Unit
+        }
+        isLoading = false
+    }
+
+    suspend fun requestOtpCode() {
+        isLoading = true
+        statusMessage = null
+        lastAutoSubmittedOtp = null
+        when (val res = firebaseAuth.sendOtp(normalizedPhone)) {
+            is FirebasePhoneAuthResult.CodeSent -> {
+                verificationId = res.verificationId
+                otpCode = ""
+                cooldownSeconds = 60
+            }
+            is FirebasePhoneAuthResult.Verified -> completeVerifiedLogin(res.idToken)
+            is FirebasePhoneAuthResult.Unavailable -> statusMessage = res.reason
+            is FirebasePhoneAuthResult.Error -> statusMessage = formatOtpError(res.message)
+        }
+        isLoading = false
+    }
+
+    val currentVerificationId by rememberUpdatedState(verificationId)
+    val currentPendingConsent by rememberUpdatedState(pendingConsent)
+    val currentIsLoading by rememberUpdatedState(isLoading)
+    DisposableEffect(firebaseAuth) {
+        firebaseAuth.setAutoVerifiedListener { vid, result ->
+            if (result is FirebasePhoneAuthResult.Verified &&
+                (vid.isBlank() || vid == currentVerificationId) &&
+                currentPendingConsent == null &&
+                !currentIsLoading
+            ) {
+                isLoading = true
+                statusMessage = null
+                scope.launch {
+                    completeVerifiedLogin(result.idToken)
+                    isLoading = false
+                }
+            }
+        }
+        onDispose {
+            firebaseAuth.setAutoVerifiedListener(null)
+        }
+    }
+
+    LaunchedEffect(otpCode, verificationId) {
+        if (verificationId != null && otpCode.length == 6 && !isLoading && otpCode != lastAutoSubmittedOtp) {
+            lastAutoSubmittedOtp = otpCode
+            submitOtpVerification()
+        }
+    }
+
+    pendingConsent?.let { consentReq ->
+        TermsConsentDialog(
+            requireAcceptance = true,
+            showOptionalMarketing = true,
+            onboardingSubtitle = "Almost done! Review and accept the terms below to open your BookAmigo account.",
+            onAccept = { marketingConsent ->
+                pendingConsent = null
+                isLoading = true
+                statusMessage = null
+                scope.launch {
+                    val complete = onCompleteConsent?.invoke(consentReq.idToken, consentReq.role, marketingConsent)
+                        ?: onVerifiedIdToken(consentReq.idToken, consentReq.role)
+                    complete.onFailure { statusMessage = it.message ?: "Unable to complete sign-in." }
+                    isLoading = false
+                }
+            },
+            onDismiss = {
+                pendingConsent = null
+                statusMessage = "Terms & Privacy Policy acceptance is required to create your account."
+            },
+        )
+    }
 
     LaunchedEffect(cooldownSeconds) {
         if (cooldownSeconds > 0) {
@@ -74,7 +190,11 @@ fun PhoneOtpScreen(
     }
 
     LaunchedEffect(verificationId) {
-        if (verificationId != null) otpFocusRequester.requestFocus()
+        if (verificationId != null) {
+            delay(120L)
+            runCatching { otpFocusRequester.requestFocus() }
+            keyboardController?.show()
+        }
     }
 
     AuthAdaptiveScaffold {
@@ -124,51 +244,74 @@ fun PhoneOtpScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(1.dp)
-                        .alpha(0.01f)
-                        .focusRequester(otpFocusRequester)
-                        .semantics { contentDescription = "6-digit OTP input" },
+                        .clickable(enabled = !isLoading) {
+                            runCatching { otpFocusRequester.requestFocus() }
+                            keyboardController?.show()
+                        },
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        repeat(6) { index ->
+                            val digit = otpCode.getOrNull(index)?.toString().orEmpty()
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(56.dp)
+                                    .border(
+                                        width = if (index == otpCode.length && !isLoading) 2.dp else 1.5.dp,
+                                        color = if (index == otpCode.length && !isLoading) BookAmigoColors.GoldenYellowAccent else BookAmigoColors.NightNavySecondary,
+                                        shape = RoundedCornerShape(12.dp),
+                                    )
+                                    .background(Color.White, RoundedCornerShape(12.dp)),
+                                contentAlignment = androidx.compose.ui.Alignment.Center,
+                            ) {
+                                Text(digit, style = MaterialTheme.typography.headlineSmall, color = BookAmigoColors.NightNavyPrimary)
+                            }
+                        }
+                    }
                     BasicTextField(
                         value = otpCode,
-                        onValueChange = { input -> otpCode = input.filter { it.isDigit() }.take(6) },
+                        onValueChange = { input ->
+                            val filtered = input.filter { it.isDigit() }.take(6)
+                            if (filtered != otpCode) {
+                                otpCode = filtered
+                                statusMessage = null
+                                if (filtered.length < 6) {
+                                    lastAutoSubmittedOtp = null
+                                }
+                            }
+                        },
                         enabled = !isLoading,
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         textStyle = TextStyle(color = Color.Transparent),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.Transparent),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .matchParentSize()
+                            .alpha(0.01f)
+                            .focusRequester(otpFocusRequester)
+                            .semantics { contentDescription = "6-digit OTP input" },
                     )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !isLoading) { otpFocusRequester.requestFocus() },
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    repeat(6) { index ->
-                        val digit = otpCode.getOrNull(index)?.toString().orEmpty()
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(56.dp)
-                                .border(1.5.dp, BookAmigoColors.NightNavySecondary, RoundedCornerShape(12.dp))
-                                .background(Color.White, RoundedCornerShape(12.dp)),
-                            contentAlignment = androidx.compose.ui.Alignment.Center,
-                        ) {
-                            Text(digit, style = MaterialTheme.typography.headlineSmall, color = BookAmigoColors.NightNavyPrimary)
-                        }
-                    }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
             statusMessage?.let { msg ->
-                Text(
-                    text = msg,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                Surface(
+                    color = BookAmigoColors.ErrorRed.copy(alpha = 0.08f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = msg,
+                        color = BookAmigoColors.ErrorRed,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                }
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
@@ -176,77 +319,30 @@ fun PhoneOtpScreen(
                     AuthGradientButton(
                         text = if (isLoading) "Sending OTP..." else "Send OTP",
                         loading = isLoading,
+                        loadingText = "Sending OTP...",
                         onClick = {
                             if (phoneDigits.length != 10) {
                                 statusMessage = "Please enter a valid 10-digit mobile number."
                                 return@AuthGradientButton
                             }
-                            isLoading = true
-                            statusMessage = null
-                            scope.launch {
-                                when (val res = firebaseAuth.sendOtp(normalizedPhone)) {
-                                    is FirebasePhoneAuthResult.CodeSent -> {
-                                        verificationId = res.verificationId
-                                        cooldownSeconds = 60
-                                    }
-                                    is FirebasePhoneAuthResult.Verified -> {
-                                        onVerifiedIdToken(res.idToken, selectedRole)
-                                            .onFailure { statusMessage = it.message }
-                                    }
-                                    is FirebasePhoneAuthResult.Unavailable -> {
-                                        statusMessage = res.reason
-                                    }
-                                    is FirebasePhoneAuthResult.Error -> {
-                                        statusMessage = if (res.message.contains("BILLING_NOT_ENABLED", ignoreCase = true)) {
-                                            "SMS OTP is temporarily unavailable. Please sign in with Email & Password below."
-                                        } else {
-                                            res.message
-                                        }
-                                    }
-                                }
-                                isLoading = false
-                            }
+                            scope.launch { requestOtpCode() }
                         },
                     )
             } else {
                 AuthGradientButton(
                     text = if (isLoading) "Verifying..." else "Verify OTP",
                     loading = isLoading,
+                    loadingText = "Verifying...",
                     enabled = !isLoading && otpCode.length == 6,
                     onClick = {
-                        val vid = verificationId ?: return@AuthGradientButton
-                        isLoading = true
-                        statusMessage = null
-                        scope.launch {
-                            when (val res = firebaseAuth.verifyOtp(vid, otpCode)) {
-                                is FirebasePhoneAuthResult.Verified -> onVerifiedIdToken(res.idToken, selectedRole)
-                                    .onFailure { statusMessage = it.message }
-                                is FirebasePhoneAuthResult.Unavailable -> statusMessage = res.reason
-                                is FirebasePhoneAuthResult.Error -> statusMessage = res.message
-                                is FirebasePhoneAuthResult.CodeSent -> Unit
-                            }
-                            isLoading = false
-                        }
+                        scope.launch { submitOtpVerification() }
                     },
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = {
                         if (cooldownSeconds == 0) {
-                            isLoading = true
-                            statusMessage = null
-                            scope.launch {
-                                when (val res = firebaseAuth.sendOtp(normalizedPhone)) {
-                                    is FirebasePhoneAuthResult.CodeSent -> {
-                                        verificationId = res.verificationId
-                                        cooldownSeconds = 60
-                                    }
-                                    is FirebasePhoneAuthResult.Unavailable -> statusMessage = res.reason
-                                    is FirebasePhoneAuthResult.Error -> statusMessage = res.message
-                                    is FirebasePhoneAuthResult.Verified -> Unit
-                                }
-                                isLoading = false
-                            }
+                            scope.launch { requestOtpCode() }
                         }
                     },
                     enabled = !isLoading && cooldownSeconds == 0,
@@ -258,6 +354,7 @@ fun PhoneOtpScreen(
                     onClick = {
                         verificationId = null
                         otpCode = ""
+                        lastAutoSubmittedOtp = null
                         statusMessage = null
                         cooldownSeconds = 0
                     },
@@ -266,42 +363,6 @@ fun PhoneOtpScreen(
                 ) {
                     Text("Change Number", color = BookAmigoColors.NightNavySecondary)
                 }
-                /*
-                OutlinedButton(
-                        onClick = {
-                            if (cooldownSeconds == 0) {
-                                isLoading = true
-                                statusMessage = null
-                                scope.launch {
-                                    when (val res = firebaseAuth.sendOtp(normalizedPhone)) {
-                                        is FirebasePhoneAuthResult.CodeSent -> {
-                                            verificationId = res.verificationId
-                                            cooldownSeconds = 60
-                                        }
-                                        is FirebasePhoneAuthResult.Unavailable -> statusMessage = res.reason
-                                        is FirebasePhoneAuthResult.Error -> statusMessage = res.message
-                                        is FirebasePhoneAuthResult.Verified -> Unit
-                                    }
-                                    isLoading = false
-                                }
-                            }
-                        },
-                        enabled = !isLoading && cooldownSeconds == 0,
-                    ) {
-                        Text(if (cooldownSeconds > 0) "Resend (${cooldownSeconds}s)" else "Resend")
-                    }
-                    TextButton(
-                        onClick = {
-                            verificationId = null
-                            otpCode = ""
-                            statusMessage = null
-                        },
-                        enabled = !isLoading,
-                    ) {
-                        Text("Change Number", color = BookAmigoColors.NightNavySecondary)
-                    }
-                }
-                */
             }
 
             Spacer(modifier = Modifier.height(8.dp))

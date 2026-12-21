@@ -5,7 +5,7 @@ import FirebaseCore
 import FirebaseAuth
 import FirebaseMessaging
 import CoreLocation
-import shared
+import BookAmigoShared
 
 class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate, MessagingDelegate {
     func application(
@@ -36,7 +36,9 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
 
 private final class IosNativeLocationProvider: NSObject, LocationProvider, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
+    private let geocoder = CLGeocoder()
     private var callback: ((LocationSample) -> Void)?
+    private var oneShotContinuation: CheckedContinuation<LocationSample?, Never>?
 
     override init() {
         super.init()
@@ -48,17 +50,77 @@ private final class IosNativeLocationProvider: NSObject, LocationProvider, CLLoc
     func isConfigured() -> Bool { CLLocationManager.locationServicesEnabled() }
 
     func requestPermission() async throws -> KotlinBoolean {
-        if manager.authorizationStatus == .authorizedAlways || manager.authorizationStatus == .authorizedWhenInUse {
+        let status = manager.authorizationStatus
+        if status == .authorizedAlways || status == .authorizedWhenInUse {
             return KotlinBoolean(bool: true)
+        }
+        if status == .denied || status == .restricted {
+            return KotlinBoolean(bool: false)
         }
         manager.requestWhenInUseAuthorization()
         for _ in 0..<20 {
             try await Task.sleep(nanoseconds: 250_000_000)
-            let status = manager.authorizationStatus
-            if status == .authorizedAlways || status == .authorizedWhenInUse { return KotlinBoolean(bool: true) }
-            if status == .denied || status == .restricted { return KotlinBoolean(bool: false) }
+            let updated = manager.authorizationStatus
+            if updated == .authorizedAlways || updated == .authorizedWhenInUse { return KotlinBoolean(bool: true) }
+            if updated == .denied || updated == .restricted { return KotlinBoolean(bool: false) }
         }
         return KotlinBoolean(bool: false)
+    }
+
+    func getCurrentLocation() async throws -> LocationSample? {
+        if let last = manager.location, abs(last.timestamp.timeIntervalSinceNow) < 60 {
+            return LocationSample(
+                latitude: last.coordinate.latitude,
+                longitude: last.coordinate.longitude,
+                recordedAt: ISO8601DateFormatter().string(from: last.timestamp)
+            )
+        }
+        return await withCheckedContinuation { continuation in
+            if let existing = self.oneShotContinuation {
+                self.oneShotContinuation = nil
+                existing.resume(returning: nil)
+            }
+            self.oneShotContinuation = continuation
+            DispatchQueue.main.async {
+                self.manager.requestLocation()
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+                guard let self = self, let pending = self.oneShotContinuation else { return }
+                self.oneShotContinuation = nil
+                pending.resume(returning: nil)
+            }
+        }
+    }
+
+    func reverseGeocode(latitude: Double, longitude: Double) async throws -> GeocodedAddress? {
+        let location = CLLocation(latitude: latitude, longitude: longitude)
+        return await withCheckedContinuation { continuation in
+            geocoder.reverseGeocodeLocation(location) { placemarks, _ in
+                guard let place = placemarks?.first else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                let streetParts = [place.subThoroughfare, place.thoroughfare, place.subLocality]
+                    .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                let line1 = streetParts.joined(separator: ", ")
+                let city = (place.locality ?? place.subAdministrativeArea ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let pincode = (place.postalCode ?? "").filter { $0.isNumber }
+                let landmark = place.areasOfInterest?.first?.trimmingCharacters(in: .whitespacesAndNewlines)
+                if line1.isEmpty && city.isEmpty && pincode.isEmpty {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                continuation.resume(
+                    returning: GeocodedAddress(
+                        line1: line1,
+                        city: city,
+                        pincode: pincode,
+                        landmark: landmark?.isEmpty == false ? landmark : nil
+                    )
+                )
+            }
+        }
     }
 
     func startUpdates(intervalMillis: Int64, onUpdate: @escaping (LocationSample) -> Void) {
@@ -73,7 +135,23 @@ private final class IosNativeLocationProvider: NSObject, LocationProvider, CLLoc
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
-        callback?(LocationSample(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, recordedAt: ISO8601DateFormatter().string(from: location.timestamp)))
+        let sample = LocationSample(
+            latitude: location.coordinate.latitude,
+            longitude: location.coordinate.longitude,
+            recordedAt: ISO8601DateFormatter().string(from: location.timestamp)
+        )
+        if let pending = oneShotContinuation {
+            oneShotContinuation = nil
+            pending.resume(returning: sample)
+        }
+        callback?(sample)
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        if let pending = oneShotContinuation {
+            oneShotContinuation = nil
+            pending.resume(returning: nil)
+        }
     }
 }
 
@@ -164,10 +242,12 @@ private final class IosNativeFilePickerAdapter: NSObject, FilePickerAdapter, UID
                 let types: [UTType] = [.pdf, .jpeg, .png]
                 let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
                 picker.delegate = self
-                UIApplication.shared.connectedScenes
+                let scene = UIApplication.shared.connectedScenes
                     .compactMap { $0 as? UIWindowScene }
-                    .first?.windows.first?.rootViewController?
-                    .present(picker, animated: true)
+                    .first(where: { $0.activationState == .foregroundActive })
+                let root = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController
+                    ?? scene?.windows.first?.rootViewController
+                root?.present(picker, animated: true)
             }
         }
     }

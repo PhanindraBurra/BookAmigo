@@ -1,7 +1,9 @@
 export type Claims = { userId: string; role: "CUSTOMER" | "AGENT"; isSuspended: boolean; kind: "access" };
+export type BookAmigoClaims = Claims;
 function decode(value: string): string { const normalized = value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "="); return new TextDecoder().decode(Uint8Array.from(atob(normalized), (c) => c.charCodeAt(0))); }
 function bytes(value: string): ArrayBuffer { const normalized = value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "="); return Uint8Array.from(atob(normalized), (c) => c.charCodeAt(0)).buffer as ArrayBuffer; }
-export async function verifyBookAmigoJwt(request: Request): Promise<Claims> {
+
+async function verifyJwtSignatureAndUser(request: Request) {
   const raw = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   const secret = Deno.env.get("JWT_SECRET");
   if (!raw || !secret) throw new Error("UNAUTHORIZED");
@@ -16,8 +18,6 @@ export async function verifyBookAmigoJwt(request: Request): Promise<Claims> {
   if (role !== "CUSTOMER" && role !== "AGENT") throw new Error("UNAUTHORIZED");
   if (payload.isSuspended === true) throw new Error("SUSPENDED");
 
-  // A valid signature is not sufficient: account state is authoritative in the
-  // database so suspension, deletion, and role changes revoke old tokens.
   const url = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !serviceKey) throw new Error("UNAUTHORIZED");
@@ -27,11 +27,30 @@ export async function verifyBookAmigoJwt(request: Request): Promise<Claims> {
   if (!response.ok) throw new Error("UNAUTHORIZED");
   const rows = await response.json() as Array<{ id: string; role: string; isSuspended: boolean; isDeleted: boolean }>;
   const user = rows[0];
-  if (!user || user.isDeleted || user.isSuspended || user.role !== role) throw new Error("UNAUTHORIZED");
-  if (role === "AGENT") {
-    const approval = await fetch(`${url}/rest/v1/AgentProfile?select=status&userId=eq.${encodeURIComponent(payload.sub)}&limit=1`, { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } });
+  if (!user || user.isDeleted || user.isSuspended) throw new Error("UNAUTHORIZED");
+  return { user, claimedRole: role as "CUSTOMER" | "AGENT", url, serviceKey };
+}
+
+export async function verifyBookAmigoJwt(request: Request): Promise<Claims> {
+  const { user, claimedRole, url, serviceKey } = await verifyJwtSignatureAndUser(request);
+  if (user.role !== claimedRole) throw new Error("UNAUTHORIZED");
+  if (claimedRole === "AGENT") {
+    const approval = await fetch(`${url}/rest/v1/AgentProfile?select=status&userId=eq.${encodeURIComponent(user.id)}&limit=1`, {
+      headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
+    });
     const profiles = approval.ok ? await approval.json() as Array<{ status: string }> : [];
     if (profiles[0]?.status !== "APPROVED") throw new Error("UNAUTHORIZED");
   }
-  return { userId: user.id, role, isSuspended: false, kind: "access" as const };
+  return { userId: user.id, role: claimedRole, isSuspended: false, kind: "access" as const };
+}
+
+export async function verifyAgentOnboardingJwt(request: Request): Promise<Claims> {
+  const { user, claimedRole, url, serviceKey } = await verifyJwtSignatureAndUser(request);
+  if (claimedRole !== "AGENT" || user.role !== "AGENT") throw new Error("FORBIDDEN_ROLE");
+  const profileRes = await fetch(`${url}/rest/v1/AgentProfile?select=id,status&userId=eq.${encodeURIComponent(user.id)}&limit=1`, {
+    headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
+  });
+  const profiles = profileRes.ok ? await profileRes.json() as Array<{ id: string; status: string }> : [];
+  if (!profiles[0] || profiles[0].status === "SUSPENDED") throw new Error("SUSPENDED");
+  return { userId: user.id, role: "AGENT" as const, isSuspended: false, kind: "access" as const };
 }

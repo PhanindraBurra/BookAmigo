@@ -28,6 +28,10 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -38,19 +42,39 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bookamigo.shared.model.*
 import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
+import com.bookamigo.shared.platform.createLocationProvider
 import com.bookamigo.shared.theme.BookAmigoColors
 import com.bookamigo.shared.ui.components.*
+import com.bookamigo.shared.util.formatDurationLabel
+import com.bookamigo.shared.util.formatIstDateTime
+import com.bookamigo.shared.util.formatIstTime
 import kotlinx.coroutines.launch
 import bookamigo.shared.generated.resources.Res
 import bookamigo.shared.generated.resources.rajahmundry_bridge_hero
+import bookamigo.shared.generated.resources.service_category_babysitters
+import bookamigo.shared.generated.resources.service_category_bridal_makeup
 import bookamigo.shared.generated.resources.service_category_cleaning
+import bookamigo.shared.generated.resources.service_category_drivers
+import bookamigo.shared.generated.resources.service_category_elder_care
 import bookamigo.shared.generated.resources.service_category_electrical
+import bookamigo.shared.generated.resources.service_category_flower_decorations
+import bookamigo.shared.generated.resources.service_category_gardening
+import bookamigo.shared.generated.resources.service_category_handymen
+import bookamigo.shared.generated.resources.service_category_home_cooks
+import bookamigo.shared.generated.resources.service_category_laundry
+import bookamigo.shared.generated.resources.service_category_packers_movers
+import bookamigo.shared.generated.resources.service_category_personal_trainers
 import bookamigo.shared.generated.resources.service_category_plumbing
+import bookamigo.shared.generated.resources.service_category_rent_a_car
+import bookamigo.shared.generated.resources.service_category_saree_draping
+import bookamigo.shared.generated.resources.service_category_tech_support
+import bookamigo.shared.generated.resources.service_category_tutors
 import bookamigo.shared.generated.resources.service_banner_cleaning
 import bookamigo.shared.generated.resources.service_banner_electrical
 import bookamigo.shared.generated.resources.service_banner_plumbing
@@ -64,11 +88,27 @@ fun CustomerProfileScreen(
     onOpenAlerts: () -> Unit,
     onOpenWallet: () -> Unit,
     onOpenSupport: () -> Unit,
+    onUserUpdated: (AuthUser) -> Unit = {},
     onLogout: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var confirmLogout by remember { mutableStateOf(false) }
     var loggingOut by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var deletingAccount by remember { mutableStateOf(false) }
+    var showLegalDialog by remember { mutableStateOf(false) }
+    var editName by remember(user?.id, user?.name) { mutableStateOf(user?.name.orEmpty()) }
+    var savingProfile by remember { mutableStateOf(false) }
+    var profileStatus by remember { mutableStateOf<String?>(null) }
+    var profileError by remember { mutableStateOf<String?>(null) }
+
+    if (showLegalDialog) {
+        TermsConsentDialog(
+            requireAcceptance = false,
+            onDismiss = { showLegalDialog = false },
+        )
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 24.dp),
@@ -81,13 +121,18 @@ fun CustomerProfileScreen(
         item {
             Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = BookAmigoColors.NightNavyPrimary)) {
                 Column(Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Icon(Icons.Default.AccountCircle, contentDescription = "Profile avatar", tint = BookAmigoColors.GoldenYellowAccent, modifier = Modifier.size(54.dp))
-                    Column {
-                        Text(user?.name?.ifBlank { "BookAmigo customer" } ?: "BookAmigo customer", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BookAmigoColors.OnDark)
-                        Text(user?.email.orEmpty(), style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.OnDark.copy(alpha = .82f))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Icon(Icons.Default.AccountCircle, contentDescription = "Profile avatar", tint = BookAmigoColors.GoldenYellowAccent, modifier = Modifier.size(54.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(user?.name?.ifBlank { "BookAmigo customer" } ?: "BookAmigo customer", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BookAmigoColors.OnDark)
+                            user?.email?.takeIf { it.isNotBlank() }?.let { email ->
+                                Text(email, style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.OnDark.copy(alpha = .82f))
+                            }
+                            user?.phone?.takeIf { it.isNotBlank() }?.let { phone ->
+                                Text(phone, style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.GoldenYellowHighlight)
+                            }
+                        }
                     }
-                }
                 }
             }
         }
@@ -106,21 +151,71 @@ fun CustomerProfileScreen(
         item {
             BookAmigoCard {
                 Text("Account settings", fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
-                Text("Manage your personal information, saved addresses and notification preferences from the account shortcuts.", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+                Text("Update your display name and review BookAmigo's privacy and legal policies.", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+                BookAmigoTextField(
+                    value = editName,
+                    onValueChange = { editName = it; profileStatus = null; profileError = null },
+                    label = "Full Name",
+                )
+                profileStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.SemiBold) }
+                profileError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.ErrorRed) }
+                BookAmigoPrimaryButton(
+                    text = "Save profile",
+                    loading = savingProfile,
+                    onClick = {
+                        val trimmed = editName.trim()
+                        if (trimmed.isEmpty()) {
+                            profileError = "Please enter your name."
+                            return@BookAmigoPrimaryButton
+                        }
+                        savingProfile = true
+                        profileStatus = null
+                        profileError = null
+                        scope.launch {
+                            when (val res = apiClient.updateProfile(trimmed, user?.phone.orEmpty())) {
+                                is ApiResult.Success -> {
+                                    user?.copy(name = trimmed)?.let { updated ->
+                                        apiClient.updateStoredUser(updated)
+                                        onUserUpdated(updated)
+                                    }
+                                    profileStatus = "Profile updated."
+                                }
+                                is ApiResult.Error -> profileError = customerError(res.message)
+                            }
+                            savingProfile = false
+                        }
+                    },
+                )
+                BookAmigoSecondaryButton(
+                    text = "Terms of Service & Privacy Policy",
+                    onClick = { showLegalDialog = true },
+                )
             }
         }
         item {
-            OutlinedButton(
-                onClick = { if (!loggingOut) confirmLogout = true },
-                enabled = !loggingOut,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                shape = RoundedCornerShape(12.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, BookAmigoColors.ErrorRed),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = BookAmigoColors.ErrorRed),
-            ) {
-                Icon(Icons.Default.Logout, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(if (loggingOut) "Logging out…" else "Log out")
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = { if (!loggingOut) confirmLogout = true },
+                    enabled = !loggingOut && !deletingAccount,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, BookAmigoColors.ErrorRed),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = BookAmigoColors.ErrorRed),
+                ) {
+                    Icon(Icons.Default.Logout, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (loggingOut) "Logging out…" else "Log out")
+                }
+                TextButton(
+                    onClick = { if (!deletingAccount) confirmDelete = true },
+                    enabled = !loggingOut && !deletingAccount,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        if (deletingAccount) "Deleting account…" else "Delete account",
+                        color = BookAmigoColors.NightNavySecondary,
+                    )
+                }
             }
         }
     }
@@ -140,6 +235,34 @@ fun CustomerProfileScreen(
                     }
                 }
             }, enabled = !loggingOut) { Text("Log out", color = BookAmigoColors.ErrorRed) }
+        },
+    )
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { if (!deletingAccount) confirmDelete = false },
+        title = { Text("Delete your account?") },
+        text = { Text("This permanently removes your personal details after any active bookings are resolved. Tax and payment records are retained as required by law.") },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }, enabled = !deletingAccount) { Text("Cancel") } },
+        confirmButton = {
+            TextButton(onClick = {
+                if (!deletingAccount) {
+                    deletingAccount = true
+                    profileError = null
+                    scope.launch {
+                        when (val res = apiClient.deleteAccount()) {
+                            is ApiResult.Success -> {
+                                apiClient.logout()
+                                confirmDelete = false
+                                onLogout()
+                            }
+                            is ApiResult.Error -> {
+                                confirmDelete = false
+                                profileError = res.message
+                            }
+                        }
+                        deletingAccount = false
+                    }
+                }
+            }, enabled = !deletingAccount) { Text("Delete", color = BookAmigoColors.ErrorRed) }
         },
     )
 }
@@ -213,11 +336,135 @@ fun BookAmigoAccountShortcut(
 }
 
 @Composable
+private fun AddAddressLocationCard(
+    apiClient: BookAmigoApiClient,
+    onAddressCreated: (AddressDto) -> Unit,
+    onCancel: (() -> Unit)? = null,
+) {
+    val scope = rememberCoroutineScope()
+    val locationProvider = remember { createLocationProvider() }
+    var label by remember { mutableStateOf("Home") }
+    var line1 by remember { mutableStateOf("") }
+    var landmark by remember { mutableStateOf("") }
+    var city by remember { mutableStateOf("Rajahmundry") }
+    var pincode by remember { mutableStateOf("") }
+    var gpsLat by remember { mutableStateOf<Double?>(null) }
+    var gpsLng by remember { mutableStateOf<Double?>(null) }
+    var gpsStatus by remember { mutableStateOf<String?>(null) }
+    var gpsBusy by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    BookAmigoCard {
+        Text("Add Service Address & GPS Location", fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Home", "Work", "Other").forEach { tag ->
+                FilterChip(
+                    selected = label == tag,
+                    onClick = { label = tag },
+                    label = { Text(tag) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = BookAmigoColors.NightNavyPrimary,
+                        selectedLabelColor = BookAmigoColors.GoldenYellowAccent,
+                    ),
+                )
+            }
+        }
+        BookAmigoTextField(value = line1, onValueChange = { line1 = it; error = null }, label = "House / Flat No., Street & Area")
+        BookAmigoTextField(value = landmark, onValueChange = { landmark = it }, label = "Landmark (optional)")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BookAmigoTextField(value = city, onValueChange = { city = it; error = null }, label = "City", modifier = Modifier.weight(1f))
+            BookAmigoTextField(value = pincode, onValueChange = { v -> pincode = v.filter(Char::isDigit).take(6); error = null }, label = "6-digit Pincode", modifier = Modifier.weight(1f))
+        }
+        OutlinedButton(
+            onClick = {
+                scope.launch {
+                    gpsBusy = true
+                    gpsStatus = null
+                    error = null
+                    val granted = locationProvider.requestPermission()
+                    if (!granted) {
+                        gpsStatus = "Location permission is required to pin your GPS coordinates."
+                    } else {
+                        val sample = locationProvider.getCurrentLocation()
+                        if (sample != null) {
+                            gpsLat = sample.latitude
+                            gpsLng = sample.longitude
+                            val geo = locationProvider.reverseGeocode(sample.latitude, sample.longitude)
+                            if (geo != null) {
+                                if (line1.isBlank() && geo.line1.isNotBlank()) line1 = geo.line1
+                                if (geo.city.isNotBlank()) city = geo.city
+                                if (pincode.isBlank() && geo.pincode.length == 6) pincode = geo.pincode
+                                if (landmark.isBlank() && !geo.landmark.isNullOrBlank()) landmark = geo.landmark
+                                gpsStatus = "Location auto-filled (${sample.latitude.toString().take(7)}, ${sample.longitude.toString().take(7)})"
+                            } else {
+                                gpsStatus = "GPS pinned: ${sample.latitude.toString().take(8)}, ${sample.longitude.toString().take(8)}"
+                            }
+                        } else {
+                            gpsStatus = "GPS signal unavailable indoors — type your address below."
+                        }
+                    }
+                    gpsBusy = false
+                }
+            },
+            enabled = !gpsBusy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(if (gpsBusy) "Getting GPS location..." else if (gpsLat != null) "Refresh GPS Location" else "Use Current GPS Location")
+        }
+        gpsStatus?.let { msg ->
+            Text(msg, style = MaterialTheme.typography.bodySmall, color = if (gpsLat != null) BookAmigoColors.NightNavyPrimary else BookAmigoColors.NightNavySecondary)
+        }
+        error?.let { BookAmigoErrorBanner(it) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            onCancel?.let { cancel ->
+                BookAmigoSecondaryButton(text = "Cancel", modifier = Modifier.weight(1f), onClick = cancel)
+            }
+            BookAmigoPrimaryButton(
+                text = "Save Address",
+                loading = saving,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    val trimmedLine = line1.trim()
+                    val trimmedCity = city.trim()
+                    val trimmedPin = pincode.filter(Char::isDigit).take(6)
+                    if (trimmedLine.length < 2 || trimmedCity.length < 2 || trimmedPin.length != 6) {
+                        error = "Enter your street address, city, and a valid 6-digit pincode."
+                        return@BookAmigoPrimaryButton
+                    }
+                    scope.launch {
+                        saving = true
+                        error = null
+                        when (val res = apiClient.createAddress(
+                            label = label,
+                            line1 = trimmedLine,
+                            city = trimmedCity,
+                            pincode = trimmedPin,
+                            landmark = landmark.trim().takeIf { it.isNotEmpty() },
+                            lat = gpsLat,
+                            lng = gpsLng,
+                            isDefault = true,
+                        )) {
+                            is ApiResult.Success -> onAddressCreated(res.data.address)
+                            is ApiResult.Error -> error = res.message
+                        }
+                        saving = false
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
 fun CustomerAddressSelectorScreen(apiClient: BookAmigoApiClient) {
     var addresses by remember { mutableStateOf<List<AddressDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var selectedId by remember { mutableStateOf<String?>(null) }
+    var showAddForm by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun refresh() {
         scope.launch {
@@ -226,7 +473,8 @@ fun CustomerAddressSelectorScreen(apiClient: BookAmigoApiClient) {
             when (val result = apiClient.getAddresses()) {
                 is ApiResult.Success -> {
                     addresses = result.data.addresses
-                    selectedId = result.data.addresses.firstOrNull()?.id
+                    selectedId = result.data.addresses.firstOrNull { it.isDefault }?.id ?: result.data.addresses.firstOrNull()?.id
+                    if (addresses.isEmpty()) showAddForm = true
                 }
                 is ApiResult.Error -> error = customerError(result.message)
             }
@@ -234,20 +482,51 @@ fun CustomerAddressSelectorScreen(apiClient: BookAmigoApiClient) {
         }
     }
     LaunchedEffect(Unit) { refresh() }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { BookAmigoSectionHeader("Choose service address", "Nearest-professional dispatch uses this saved address") }
+    LazyColumn(
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    BookAmigoSectionHeader("Choose service address", "Nearest-professional dispatch uses this saved address")
+                }
+                TextButton(onClick = { showAddForm = !showAddForm }) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (showAddForm) "Close" else "Add New")
+                }
+            }
+        }
+        if (showAddForm) {
+            item {
+                AddAddressLocationCard(
+                    apiClient = apiClient,
+                    onAddressCreated = { created ->
+                        addresses = listOf(created) + addresses.filterNot { it.id == created.id }
+                        selectedId = created.id
+                        showAddForm = false
+                    },
+                    onCancel = if (addresses.isNotEmpty()) ({ showAddForm = false }) else null,
+                )
+            }
+        }
         if (loading) item { BookAmigoSkeletonCard() }
         else if (error != null) item { BookAmigoErrorBanner(error!!); BookAmigoSecondaryButton("Try again", onClick = { refresh() }) }
-        else if (addresses.isEmpty()) item { BookAmigoEmptyState("No saved addresses", "Add an address before booking a professional.") }
-        else items(addresses) { address ->
-            BookAmigoCard(modifier = Modifier.clickable { selectedId = address.id }) {
+        else if (addresses.isEmpty()) item { BookAmigoEmptyState("No saved addresses", "Add an address with GPS location above before booking.") }
+        else items(addresses, key = { it.id }) { address ->
+            BookAmigoCard(modifier = Modifier.clickable {
+                selectedId = address.id
+                scope.launch { apiClient.setDefaultAddress(address.id) }
+            }) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(address.label, fontWeight = FontWeight.Bold)
                         Text(address.line1, style = MaterialTheme.typography.bodySmall)
-                        Text("${address.city} · ${address.pincode}", style = MaterialTheme.typography.labelSmall)
+                        val gpsNote = if (address.lat != null && address.lng != null) " · GPS pinned" else ""
+                        Text("${address.city} · ${address.pincode}$gpsNote", style = MaterialTheme.typography.labelSmall)
                     }
-                    if (selectedId == address.id) BookAmigoStatusBadge("Selected", isPositive = true)
+                    if (selectedId == address.id || address.isDefault) BookAmigoStatusBadge("Selected", isPositive = true)
                 }
             }
         }
@@ -255,6 +534,59 @@ fun CustomerAddressSelectorScreen(apiClient: BookAmigoApiClient) {
             Text("Selected address will be revalidated during booking.", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
         }
     }
+}
+
+@Composable
+private fun ServiceCategoryPhoto(
+    slug: String,
+    name: String,
+    modifier: Modifier = Modifier,
+) {
+    val norm = slug.lowercase()
+    val res = when {
+        norm.contains("electric") -> Res.drawable.service_category_electrical
+        norm.contains("plumb") -> Res.drawable.service_category_plumbing
+        norm.contains("clean") -> Res.drawable.service_category_cleaning
+        norm.contains("cook") -> Res.drawable.service_category_home_cooks
+        norm.contains("elder") -> Res.drawable.service_category_elder_care
+        norm.contains("baby") -> Res.drawable.service_category_babysitters
+        norm.contains("handym") -> Res.drawable.service_category_handymen
+        norm.contains("garden") -> Res.drawable.service_category_gardening
+        norm.contains("tech") -> Res.drawable.service_category_tech_support
+        norm.contains("driver") -> Res.drawable.service_category_drivers
+        norm.contains("rent") -> Res.drawable.service_category_rent_a_car
+        norm.contains("packer") || norm.contains("mover") -> Res.drawable.service_category_packers_movers
+        norm.contains("tutor") -> Res.drawable.service_category_tutors
+        norm.contains("trainer") -> Res.drawable.service_category_personal_trainers
+        norm.contains("laundry") -> Res.drawable.service_category_laundry
+        norm.contains("saree") -> Res.drawable.service_category_saree_draping
+        norm.contains("makeup") || norm.contains("bridal") -> Res.drawable.service_category_bridal_makeup
+        norm.contains("flower") || norm.contains("floral") -> Res.drawable.service_category_flower_decorations
+        else -> Res.drawable.rajahmundry_bridge_hero
+    }
+    Image(painterResource(res), name, contentScale = ContentScale.Crop, modifier = modifier)
+}
+
+private fun categoryTagline(slug: String): String = when (slug.lowercase()) {
+    "house-cleaning", "home-cleaning", "cleaning" -> "Regular, deep & full home cleaning"
+    "home-cooks" -> "Daily meals & special occasion cooks"
+    "elder-care" -> "Compassionate daily & personal care"
+    "babysitters" -> "Trusted hourly & full-day childcare"
+    "plumbers", "plumbing" -> "Pipe repairs, taps, drainage & baths"
+    "electricians", "electrical" -> "Wiring, lights, fans & fault checks"
+    "handymen" -> "Furniture assembly & household fixes"
+    "gardening" -> "Plant care, lawn & garden cleaning"
+    "tech-support" -> "PC repair, software & Wi-Fi setup"
+    "drivers" -> "Personal, daily & outstation drivers"
+    "rent-a-car" -> "Daily, family trip & business cars"
+    "packers-movers" -> "Packing, loading & home shifting"
+    "tutors" -> "School subjects & exam prep"
+    "personal-trainers" -> "Workout, strength & fitness coaching"
+    "laundry" -> "Washing, drying & steam ironing"
+    "saree-draping" -> "Silk, bridal & party saree draping"
+    "bridal-makeup" -> "Wedding, reception & party makeup"
+    "flower-decorations" -> "Weddings, birthdays & floral events"
+    else -> "Trusted home professionals"
 }
 
 @Composable
@@ -269,9 +601,13 @@ fun CustomerHomeScreen(
 ) {
     val scope = rememberCoroutineScope()
     var categories by remember { mutableStateOf<List<ServiceCategoryDto>>(emptyList()) }
+    var defaultAddress by remember { mutableStateOf<AddressDto?>(null) }
+    var unreadNotifications by remember { mutableStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
+    var selectedGroup by remember { mutableStateOf<String?>(null) }
+    var showFilterChips by remember { mutableStateOf(false) }
     var searchFocused by remember { mutableStateOf(false) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val currentBackHandler by rememberUpdatedState {
@@ -302,32 +638,240 @@ fun CustomerHomeScreen(
             is ApiResult.Success -> categories = res.data.categories
             is ApiResult.Error -> error = customerError(res.message)
         }
+        when (val addrRes = apiClient.getAddresses()) {
+            is ApiResult.Success -> defaultAddress = addrRes.data.addresses.firstOrNull { it.isDefault } ?: addrRes.data.addresses.firstOrNull()
+            is ApiResult.Error -> Unit
+        }
+        when (val notifRes = apiClient.getNotifications()) {
+            is ApiResult.Success -> unreadNotifications = notifRes.data.notifications.count { !it.isRead }
+            is ApiResult.Error -> Unit
+        }
         loading = false
         }
     }
     LaunchedEffect(Unit) { refresh() }
 
+    val availableGroups = remember(categories) {
+        categories.mapNotNull { it.group?.trim()?.takeIf { g -> g.isNotEmpty() } }.distinct()
+    }
     val visibleCategories = categories.filter { category ->
-        query.isBlank() || category.name.contains(query, ignoreCase = true) || category.group.orEmpty().contains(query, ignoreCase = true)
+        val matchesGroup = selectedGroup == null || category.group.equals(selectedGroup, ignoreCase = true)
+        val matchesQuery = query.isBlank() ||
+            category.name.contains(query, ignoreCase = true) ||
+            category.group.orEmpty().contains(query, ignoreCase = true) ||
+            categoryTagline(category.slug).contains(query, ignoreCase = true)
+        matchesGroup && matchesQuery
     }
 
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
         item {
-            Surface(color = BookAmigoColors.WarmBeigeBackground, shape = androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.clickable(onClick = onOpenLocation), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Surface(color = BookAmigoColors.NightNavyPrimary, shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), modifier = Modifier.size(34.dp)) { Box(contentAlignment = Alignment.Center) { Text("A", color = BookAmigoColors.GoldenYellowAccent, fontWeight = FontWeight.Bold) } }
+            val displayName = userName?.trim()?.takeIf { it.isNotEmpty() } ?: "BookAmigo Guest"
+            val avatarInitial = displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "B"
+            Surface(
+                shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+                color = Color.Transparent,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    Color(0xFFE7F0FA),
+                                    BookAmigoColors.WarmBeigeBackground,
+                                    Color(0xFFF9ECE7),
+                                )
+                            )
+                        )
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f).clickable(onClick = onOpenProfile),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Surface(
+                                color = BookAmigoColors.NightNavyPrimary,
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                                border = androidx.compose.foundation.BorderStroke(2.dp, BookAmigoColors.GoldenYellowAccent),
+                                modifier = Modifier.size(46.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = avatarInitial,
+                                        color = BookAmigoColors.GoldenYellowAccent,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                }
+                            }
                             Column {
-                                Row(verticalAlignment = Alignment.CenterVertically) { Text("Danavaipeta", color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.SemiBold); Icon(Icons.Default.ExpandMore, contentDescription = "Choose address", tint = BookAmigoColors.NightNavyPrimary) }
-                                Text("Rajahmundry • Choose address", color = BookAmigoColors.NightNavySecondary, style = MaterialTheme.typography.labelSmall)
+                                Text(
+                                    text = "Hello 👋",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = BookAmigoColors.NightNavySecondary,
+                                )
+                                Text(
+                                    text = displayName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = BookAmigoColors.NightNavyPrimary,
+                                    maxLines = 1,
+                                )
                             }
                         }
-                        IconButton(onClick = onOpenNotifications) { Icon(Icons.Default.NotificationsNone, contentDescription = "Notifications", tint = BookAmigoColors.NightNavyPrimary) }
+                        Box(modifier = Modifier.size(50.dp).clickable(onClick = onOpenNotifications)) {
+                            Surface(
+                                color = Color.White,
+                                shape = RoundedCornerShape(14.dp),
+                                shadowElevation = 2.dp,
+                                modifier = Modifier.size(44.dp).align(Alignment.BottomStart),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.NotificationsNone,
+                                        contentDescription = "Notifications",
+                                        tint = BookAmigoColors.NightNavyPrimary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                            if (unreadNotifications > 0) {
+                                Surface(
+                                    color = Color(0xFF1E7BFF),
+                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                    modifier = Modifier.size(20.dp).align(Alignment.TopEnd),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = if (unreadNotifications > 9) "9+" else unreadNotifications.toString(),
+                                            color = Color.White,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
-                    Text("Good day, ${userName ?: "there"}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary, maxLines = 1)
-                    Text("What can we help you with today?", color = BookAmigoColors.NightNavySecondary)
-                    OutlinedTextField(value = query, onValueChange = { query = it }, placeholder = { Text("Search for a service", maxLines = 1) }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search") }, trailingIcon = { if (query.isNotBlank()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, contentDescription = "Clear search") } }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).onFocusChanged { searchFocused = it.isFocused }, colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(unfocusedContainerColor = BookAmigoColors.WarmBeigeBackground, focusedContainerColor = BookAmigoColors.WarmBeigeBackground, unfocusedBorderColor = BookAmigoColors.WarmBeigeSurface, focusedBorderColor = BookAmigoColors.GoldenYellowAccent))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = {
+                                Text(
+                                    "Search for any service...",
+                                    color = BookAmigoColors.NightNavySecondary.copy(alpha = 0.72f),
+                                    maxLines = 1,
+                                )
+                            },
+                            trailingIcon = {
+                                if (query.isNotBlank()) {
+                                    IconButton(onClick = { query = "" }) {
+                                        Icon(Icons.Default.Close, contentDescription = "Clear search", tint = BookAmigoColors.NightNavySecondary)
+                                    }
+                                } else {
+                                    Icon(Icons.Default.Search, contentDescription = "Search", tint = BookAmigoColors.NightNavyPrimary)
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(24.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 50.dp)
+                                .onFocusChanged { searchFocused = it.isFocused },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                unfocusedContainerColor = Color.White,
+                                focusedContainerColor = Color.White,
+                                unfocusedBorderColor = Color.White,
+                                focusedBorderColor = BookAmigoColors.GoldenYellowAccent,
+                            ),
+                        )
+                        Surface(
+                            onClick = { showFilterChips = !showFilterChips },
+                            color = if (showFilterChips || selectedGroup != null) BookAmigoColors.NightNavyPrimary else Color.White,
+                            shape = RoundedCornerShape(14.dp),
+                            shadowElevation = 2.dp,
+                            modifier = Modifier.size(50.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Tune,
+                                    contentDescription = "Filter categories",
+                                    tint = if (showFilterChips || selectedGroup != null) BookAmigoColors.GoldenYellowAccent else BookAmigoColors.NightNavyPrimary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    if (showFilterChips && availableGroups.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item {
+                                FilterChip(
+                                    selected = selectedGroup == null,
+                                    onClick = { selectedGroup = null },
+                                    label = { Text("All") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = BookAmigoColors.NightNavyPrimary,
+                                        selectedLabelColor = BookAmigoColors.GoldenYellowAccent,
+                                    ),
+                                )
+                            }
+                            items(availableGroups) { grp ->
+                                FilterChip(
+                                    selected = selectedGroup.equals(grp, ignoreCase = true),
+                                    onClick = { selectedGroup = if (selectedGroup.equals(grp, ignoreCase = true)) null else grp },
+                                    label = { Text(grp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = BookAmigoColors.NightNavyPrimary,
+                                        selectedLabelColor = BookAmigoColors.GoldenYellowAccent,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.clickable(onClick = onOpenLocation),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LocationOn,
+                            contentDescription = "Selected address",
+                            tint = BookAmigoColors.NightNavyPrimary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = defaultAddress?.let { "${it.label}: ${it.line1.take(26)} · ${it.city}" } ?: "Rajahmundry • Choose service address",
+                            color = BookAmigoColors.NightNavySecondary,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ExpandMore,
+                            contentDescription = "Change address",
+                            tint = BookAmigoColors.NightNavySecondary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
         }
@@ -347,29 +891,28 @@ fun CustomerHomeScreen(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Browse services", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Trusted professionals for your home", style = MaterialTheme.typography.bodySmall)
+                    Text("Trusted professionals for your home", style = MaterialTheme.typography.bodySmall)
                 }
+                Text("${categories.size} categories", style = MaterialTheme.typography.labelMedium, color = BookAmigoColors.NightNavySecondary)
             }
         }
         if (searchFocused || query.isNotBlank()) {
             item { Text("Search results", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary) }
             if (loading) item { BookAmigoSkeletonCard() }
             else if (error != null) item { BookAmigoErrorBanner(error!!); BookAmigoSecondaryButton(text = "Try again", onClick = { refresh() }) }
-            else if (visibleCategories.isEmpty()) item { BookAmigoEmptyState("No matching services", "Try electrician, plumbing or home cleaning.") }
+            else if (visibleCategories.isEmpty()) item { BookAmigoEmptyState("No matching services", "Try electrician, plumbing, cleaning, cooks, drivers or makeup.") }
             else item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     visibleCategories.forEach { cat ->
                         Surface(color = BookAmigoColors.WarmBeigeSurface, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable { onSelectCategory(cat) }) {
                             Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Box(Modifier.size(64.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                                    when (cat.slug.lowercase()) {
-                                        "electrician", "electricians", "electrical" -> Image(painterResource(Res.drawable.service_category_electrical), cat.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                        "plumber", "plumbers", "plumbing" -> Image(painterResource(Res.drawable.service_category_plumbing), cat.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                        "home-cleaning", "house-cleaning", "cleaning" -> Image(painterResource(Res.drawable.service_category_cleaning), cat.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                        else -> Text(cat.name.take(1).uppercase(), color = BookAmigoColors.GoldenYellowAccent, fontWeight = FontWeight.Bold)
-                                    }
+                                Box(Modifier.size(64.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(BookAmigoColors.NightNavyPrimary), contentAlignment = Alignment.Center) {
+                                    ServiceCategoryPhoto(cat.slug, cat.name, Modifier.fillMaxSize())
                                 }
-                                Text(cat.name, color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                Column(Modifier.weight(1f)) {
+                                    Text(cat.name, color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.SemiBold)
+                                    Text(categoryTagline(cat.slug), color = BookAmigoColors.NightNavySecondary, style = MaterialTheme.typography.bodySmall)
+                                }
                                 Text("›", color = BookAmigoColors.NightNavyPrimary, style = MaterialTheme.typography.headlineSmall)
                             }
                         }
@@ -384,30 +927,30 @@ fun CustomerHomeScreen(
         } else if (categories.isEmpty()) {
             item { BookAmigoEmptyState("No Service Categories", "Categories will appear once configured in BookAmigo-Dev.") }
         } else {
-            item {
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    visibleCategories.take(3).forEach { cat ->
+            items(visibleCategories.chunked(2)) { pair ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { cat ->
                         Surface(
                             color = BookAmigoColors.NightNavyPrimary,
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                             modifier = Modifier.weight(1f).fillMaxHeight().clickable { onSelectCategory(cat) },
                         ) {
                             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)), contentAlignment = Alignment.Center) {
-                                    when (cat.slug.lowercase()) {
-                                        "electrician", "electricians", "electrical" -> Image(painterResource(Res.drawable.service_category_electrical), cat.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                        "plumber", "plumbers", "plumbing" -> Image(painterResource(Res.drawable.service_category_plumbing), cat.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                        "home-cleaning", "house-cleaning", "cleaning" -> Image(painterResource(Res.drawable.service_category_cleaning), cat.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                        else -> Text(cat.name.take(1).uppercase(), color = BookAmigoColors.GoldenYellowAccent, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                                    }
+                                Box(Modifier.fillMaxWidth().aspectRatio(1.1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))) {
+                                    ServiceCategoryPhoto(cat.slug, cat.name, Modifier.fillMaxSize())
                                 }
-                                Column(Modifier.fillMaxWidth().heightIn(min = 82.dp).padding(horizontal = 5.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        ServiceCategoryIconBadge(slug = cat.slug, modifier = Modifier.size(34.dp), contentDescription = "${cat.name} service")
-                                        Text(cat.name, color = BookAmigoColors.OnDark, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, textAlign = TextAlign.Center)
+                                Column(
+                                    Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 8.dp, vertical = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(cat.name, color = BookAmigoColors.OnDark, fontWeight = FontWeight.Bold, fontSize = 14.sp, textAlign = TextAlign.Center)
+                                    Text(categoryTagline(cat.slug), color = BookAmigoColors.WarmBeigeSurface.copy(alpha = 0.85f), fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2)
                                 }
                             }
                         }
                     }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
             if (visibleCategories.isEmpty()) item { BookAmigoEmptyState("No Matching Categories", "Try a different service or browse all services.") }
@@ -423,13 +966,13 @@ fun CustomerProfessionalDetailScreen(
     onBook: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var professional by remember(agentId) { mutableStateOf<Map<String, String>?>(null) }
+    var professional by remember(agentId) { mutableStateOf<ProviderDto?>(null) }
     var loading by remember(agentId) { mutableStateOf(true) }
     var error by remember(agentId) { mutableStateOf<String?>(null) }
     var saved by remember(agentId) { mutableStateOf(false) }
     LaunchedEffect(agentId) {
         when (val result = apiClient.getProviders()) {
-            is ApiResult.Success -> professional = result.data["providers"].orEmpty().firstOrNull { it["id"] == agentId }
+            is ApiResult.Success -> professional = result.data.providers.firstOrNull { it.id == agentId }
             is ApiResult.Error -> error = customerError(result.message)
         }
         loading = false
@@ -445,16 +988,17 @@ fun CustomerProfessionalDetailScreen(
                 BookAmigoCard {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(64.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(BookAmigoColors.NightNavyPrimary), contentAlignment = Alignment.Center) {
-                            Text(profile["name"].orEmpty().ifBlank { "P" }.take(1).uppercase(), color = BookAmigoColors.GoldenYellowHighlight, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                            Text(profile.name.orEmpty().ifBlank { "P" }.take(1).uppercase(), color = BookAmigoColors.GoldenYellowHighlight, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         }
                         Column(Modifier.weight(1f)) {
-                            Text(profile["name"].orEmpty().ifBlank { "BookAmigo professional" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            profile["verificationStatus"]?.let { BookAmigoStatusBadge(it, isPositive = it == "APPROVED") }
+                            Text(profile.name.orEmpty().ifBlank { "BookAmigo professional" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            profile.verificationStatus?.let { BookAmigoStatusBadge(it, isPositive = it == "APPROVED") }
                         }
                     }
-                    profile["bio"]?.takeIf { it.isNotBlank() }?.let { Text(it) }
-                    profile["experienceYears"]?.let { Text("$it years experience", style = MaterialTheme.typography.bodySmall) }
-                    profile["rating"]?.let { Text("★ $it · verified reviews", color = BookAmigoColors.NightNavySecondary) }
+                    profile.bio?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                    profile.experienceYears?.let { Text("$it years experience", style = MaterialTheme.typography.bodySmall) }
+                    val ratingText = profile.rating?.let { "★ $it (${profile.reviewCount} reviews)" } ?: "New verified professional"
+                    Text(ratingText, color = BookAmigoColors.NightNavySecondary)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         BookAmigoSecondaryButton(text = if (saved) "Saved" else "♡ Save", onClick = { if (!saved) scope.launch { if (apiClient.addFavorite(agentId) is ApiResult.Success) saved = true } }, modifier = Modifier.weight(1f))
                         BookAmigoPrimaryButton(text = "Book ${service.name}", onClick = onBook, modifier = Modifier.weight(1f))
@@ -490,31 +1034,43 @@ fun CustomerServicesScreen(
         loading = false
     }
 
-    val categorySlug = categoryName.lowercase().replace(' ', '-')
+    val categorySlug = categoryName.lowercase().replace(" & ", "-").replace(" ", "-")
     val categoryDescription = when {
-        categorySlug.contains("electric") -> "Trusted electrical help for everyday home repairs."
-        categorySlug.contains("plumb") -> "Reliable plumbing support for repairs and installations."
-        categorySlug.contains("clean") -> "Thoughtful home cleaning from local professionals."
+        categorySlug.contains("clean") -> "Keep your home spotless with trusted cleaners for regular, deep & full home cleaning."
+        categorySlug.contains("cook") -> "Enjoy delicious, freshly prepared meals at home with experienced cooks."
+        categorySlug.contains("elder") -> "Compassionate caregivers assisting elderly loved ones with daily activities & care."
+        categorySlug.contains("baby") -> "Caring and responsible babysitters for trusted childcare support at home."
+        categorySlug.contains("plumb") -> "Quick and reliable solutions for pipe repairs, tap installations, drainage & bath fittings."
+        categorySlug.contains("electric") -> "Qualified electricians for wiring, lighting installations, repairs & maintenance."
+        categorySlug.contains("handym") -> "Skilled professionals for furniture assembly, minor repairs & household fixes."
+        categorySlug.contains("garden") -> "Gardening professionals for plant care, lawn maintenance & landscaping."
+        categorySlug.contains("tech") -> "Expert computer repair, software installation & troubleshooting support."
+        categorySlug.contains("driver") -> "Reliable drivers for personal travel, daily commutes & outstation trips."
+        categorySlug.contains("rent") -> "Right vehicles for daily rentals, family trips, business & long-distance travel."
+        categorySlug.contains("packer") -> "Packing, loading, transport & unloading for stress-free home shifting."
+        categorySlug.contains("tutor") -> "Personalized 1-on-1 teaching for school subjects, exams & skill coaching."
+        categorySlug.contains("trainer") -> "Personalized home workouts, strength training & weight management guidance."
+        categorySlug.contains("laundry") -> "Convenient washing, drying, steam ironing & garment care."
+        categorySlug.contains("saree") -> "Beautiful, pin-perfect classic & bridal saree draping for celebrations."
+        categorySlug.contains("makeup") -> "Expert bridal & party makeup artists for weddings, receptions & events."
+        categorySlug.contains("flower") -> "Creative floral arrangements for weddings, birthdays, engagements & events."
         else -> "Choose a verified home service for your address."
     }
     val categoryHeading = when {
         categorySlug.contains("electric") -> "Electrical services"
         categorySlug.contains("plumb") -> "Plumbing services"
-        categorySlug.contains("clean") -> "Professional home cleaning"
+        categorySlug.contains("clean") -> "House Cleaning services"
         else -> categoryName
     }
-    val searchAliases = when {
-        categorySlug.contains("electric") -> listOf("electric", "electrical", "wiring", "light", "fan", "switch", "socket", "mcb", "fuse")
-        categorySlug.contains("plumb") -> listOf("plumb", "tap", "pipe", "drain", "bathroom", "water", "flush", "toilet")
-        categorySlug.contains("clean") -> listOf("clean", "bathroom", "kitchen", "bedroom", "deep", "move")
-        else -> emptyList()
-    }
     val visibleServices = services
-        .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || searchAliases.any { alias -> query.contains(alias, ignoreCase = true) && it.name.contains(alias, ignoreCase = true) } }
+        .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || it.description.orEmpty().contains(query, ignoreCase = true) }
         .let { if (sortByPrice) it.sortedBy(ServiceDto::basePrice) else it }
     val hasConfiguredPrices = services.any { it.basePrice > 0 }
 
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
@@ -526,15 +1082,17 @@ fun CustomerServicesScreen(
             }
         }
         item {
-            Column(Modifier.fillMaxWidth().height(176.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))) {
-                val image = when {
-                    categorySlug.contains("electric") -> Res.drawable.service_banner_electrical
-                    categorySlug.contains("plumb") -> Res.drawable.service_banner_plumbing
-                    categorySlug.contains("clean") -> Res.drawable.service_banner_cleaning
-                    else -> Res.drawable.rajahmundry_bridge_hero
-                }
+            Column(Modifier.fillMaxWidth().height(190.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))) {
                 Box(Modifier.fillMaxWidth().weight(1f).background(BookAmigoColors.WarmBeigeSurface), contentAlignment = Alignment.Center) {
-                    Image(painterResource(image), categoryName, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                    if (categorySlug.contains("electric")) {
+                        Image(painterResource(Res.drawable.service_banner_electrical), categoryName, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                    } else if (categorySlug.contains("plumb")) {
+                        Image(painterResource(Res.drawable.service_banner_plumbing), categoryName, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                    } else if (categorySlug.contains("clean")) {
+                        Image(painterResource(Res.drawable.service_banner_cleaning), categoryName, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                    } else {
+                        ServiceCategoryPhoto(categorySlug, categoryName, Modifier.fillMaxSize())
+                    }
                 }
                 Column(Modifier.fillMaxWidth().background(BookAmigoColors.NightNavyPrimary).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(categoryHeading, color = BookAmigoColors.OnDark, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -564,7 +1122,7 @@ fun CustomerServicesScreen(
                 BookAmigoServiceCard(
                     name = svc.name,
                     priceLabel = if (svc.basePrice > 0) "₹${svc.basePrice / 100}" else "Price on request",
-                    supportingText = if (svc.basePrice > 0) "Server-confirmed starting price" else "Pricing is being configured",
+                    supportingText = svc.description?.takeIf { it.isNotBlank() } ?: "Server-confirmed starting price",
                     onClick = { onSelectService(svc) },
                 )
             }
@@ -578,13 +1136,13 @@ fun CustomerProfessionalsScreen(
     apiClient: BookAmigoApiClient,
     onSelectProfessional: (String) -> Unit,
 ) {
-    var professionals by remember(service.id) { mutableStateOf<List<Map<String, String>>>(emptyList()) }
+    var professionals by remember(service.id) { mutableStateOf<List<ProviderDto>>(emptyList()) }
     var loading by remember(service.id) { mutableStateOf(true) }
     var error by remember(service.id) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(service.id) {
         when (val result = apiClient.getProviders()) {
-            is ApiResult.Success -> professionals = result.data["providers"].orEmpty()
+            is ApiResult.Success -> professionals = result.data.providers
             is ApiResult.Error -> error = customerError(result.message)
         }
         loading = false
@@ -603,17 +1161,16 @@ fun CustomerProfessionalsScreen(
         else if (professionals.isEmpty()) item {
             BookAmigoEmptyState("No professionals available", "Try another service or check again later.")
         } else {
-            items(professionals) { professional ->
-                val id = professional["id"] ?: return@items
-                val name = professional["name"]?.takeIf { it.isNotBlank() } ?: "BookAmigo professional"
-                val bio = professional["bio"]?.takeIf { it.isNotBlank() }
-                BookAmigoCard(modifier = Modifier.clickable { onSelectProfessional(id) }) {
+            items(professionals, key = { it.id }) { professional ->
+                val name = professional.name?.takeIf { it.isNotBlank() } ?: "BookAmigo professional"
+                BookAmigoCard(modifier = Modifier.clickable { onSelectProfessional(professional.id) }) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(name, fontWeight = FontWeight.Bold)
-                            bio?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                            professional["experienceYears"]?.let { Text("$it years experience", style = MaterialTheme.typography.labelMedium) }
-                            professional["verificationStatus"]?.let { BookAmigoStatusBadge(label = it) }
+                            professional.bio?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            professional.experienceYears?.let { Text("$it years experience", style = MaterialTheme.typography.labelMedium) }
+                            professional.rating?.let { Text("★ $it (${professional.reviewCount} reviews)", style = MaterialTheme.typography.labelMedium, color = BookAmigoColors.NightNavySecondary) }
+                            professional.verificationStatus?.let { BookAmigoStatusBadge(label = it) }
                         }
                         Text("View", color = BookAmigoColors.NightNavyPrimary)
                     }
@@ -628,200 +1185,484 @@ fun CustomerBookScreen(
     service: ServiceDto,
     apiClient: BookAmigoApiClient,
     initialAgentId: String? = null,
-    onBookingCreated: () -> Unit,
+    onNextAddress: (durationMins: Int, couponCode: String?, discountPaise: Int) -> Unit,
+    onBack: () -> Unit = {},
+) {
+    var durationMins by remember { mutableStateOf(60) }
+    val payablePaise = maxOf(100, service.basePrice * durationMins / 60)
+
+    LazyColumn(
+        contentPadding = PaddingValues(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+                Column(Modifier.weight(1f)) {
+                    Text("Step 1 of 3 · Select Duration & Amount", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                    Text(service.name, style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+                }
+            }
+        }
+        item {
+            BookAmigoCard {
+                Text(service.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                service.description?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+                }
+                Text("Standard Rate: ₹${service.basePrice / 100} / hour", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
+            }
+        }
+        item {
+            BookAmigoCard {
+                Text("How many hours do you need?", fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                listOf(60 to "1 Hour", 120 to "2 Hours", 180 to "3 Hours", 240 to "4 Hours").forEach { (mins, label) ->
+                    val amountForOption = (service.basePrice * mins / 60) / 100
+                    val selected = durationMins == mins
+                    Surface(
+                        color = if (selected) BookAmigoColors.NightNavyPrimary else BookAmigoColors.WarmBeigeSurface,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().clickable { durationMins = mins },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column {
+                                Text(label, fontWeight = FontWeight.Bold, color = if (selected) Color.White else BookAmigoColors.NightNavyPrimary)
+                                Text("${mins} minutes service", style = MaterialTheme.typography.labelSmall, color = if (selected) BookAmigoColors.WarmBeigeSurface else BookAmigoColors.NightNavySecondary)
+                            }
+                            Text(
+                                "₹$amountForOption",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) BookAmigoColors.GoldenYellowAccent else BookAmigoColors.NightNavyPrimary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            BookAmigoCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Estimated Payable", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
+                    Text("₹${payablePaise / 100}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                }
+                BookAmigoPrimaryButton(
+                    text = "Next: Address & Location →",
+                    onClick = { onNextAddress(durationMins, null, 0) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun CustomerBookAddressScreen(
+    service: ServiceDto,
+    durationMins: Int,
+    discountPaise: Int,
+    apiClient: BookAmigoApiClient,
+    onNextSummary: (AddressDto) -> Unit,
+    onBack: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var addresses by remember { mutableStateOf<List<AddressDto>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
     var selectedAddressId by remember { mutableStateOf<String?>(null) }
+    var showAddAddressForm by remember { mutableStateOf(false) }
+
+    fun refresh() {
+        scope.launch {
+            loading = true
+            error = null
+            when (val res = apiClient.getAddresses()) {
+                is ApiResult.Success -> {
+                    addresses = res.data.addresses
+                    selectedAddressId = addresses.firstOrNull { it.isDefault }?.id ?: addresses.firstOrNull()?.id
+                    if (addresses.isEmpty()) showAddAddressForm = true
+                }
+                is ApiResult.Error -> error = res.message
+            }
+            loading = false
+        }
+    }
+    LaunchedEffect(Unit) { refresh() }
+
+    val selectedAddress = addresses.firstOrNull { it.id == selectedAddressId }
+
+    LazyColumn(
+        contentPadding = PaddingValues(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+                Column(Modifier.weight(1f)) {
+                    Text("Step 2 of 3 · Address & GPS Location", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                    Text("${service.name} · ${durationMins / 60} hr · ₹${maxOf(100, (service.basePrice * durationMins / 60) - discountPaise) / 100}", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+                }
+                TextButton(onClick = { showAddAddressForm = !showAddAddressForm }) {
+                    Text(if (showAddAddressForm) "Hide" else "+ New")
+                }
+            }
+        }
+        if (showAddAddressForm) {
+            item {
+                AddAddressLocationCard(
+                    apiClient = apiClient,
+                    onAddressCreated = { created ->
+                        addresses = listOf(created) + addresses.filterNot { it.id == created.id }
+                        selectedAddressId = created.id
+                        showAddAddressForm = false
+                        error = null
+                    },
+                    onCancel = if (addresses.isNotEmpty()) ({ showAddAddressForm = false }) else null,
+                )
+            }
+        }
+        if (loading) {
+            item { BookAmigoSkeletonCard() }
+        } else if (error != null) {
+            item {
+                BookAmigoErrorBanner(error!!)
+                BookAmigoSecondaryButton(text = "Retry", onClick = { refresh() })
+            }
+        } else if (addresses.isNotEmpty()) {
+            item {
+                Text("Select Saved Address", fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+            }
+            items(addresses, key = { it.id }) { addr ->
+                val isSelected = selectedAddressId == addr.id
+                Surface(
+                    color = if (isSelected) BookAmigoColors.NightNavyPrimary else BookAmigoColors.WarmBeigeSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        selectedAddressId = addr.id
+                        scope.launch { apiClient.setDefaultAddress(addr.id) }
+                    },
+                ) {
+                    Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("${addr.label} · ${addr.city}", fontWeight = FontWeight.Bold, color = if (isSelected) Color.White else BookAmigoColors.NightNavyPrimary)
+                            Text("${addr.line1}${addr.landmark?.let { ", $it" } ?: ""} · ${addr.pincode}", style = MaterialTheme.typography.bodySmall, color = if (isSelected) BookAmigoColors.WarmBeigeSurface else BookAmigoColors.NightNavySecondary)
+                            if (addr.lat != null && addr.lng != null) {
+                                Text("GPS Pinned", style = MaterialTheme.typography.labelSmall, color = if (isSelected) BookAmigoColors.GoldenYellowAccent else BookAmigoColors.NightNavyPrimary)
+                            }
+                        }
+                        if (isSelected) BookAmigoStatusBadge(label = "Selected", isPositive = true)
+                    }
+                }
+            }
+        }
+        item {
+            BookAmigoPrimaryButton(
+                text = "Next: Booking Summary →",
+                enabled = selectedAddress != null,
+                onClick = { selectedAddress?.let(onNextSummary) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectableOptionChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) BookAmigoColors.NightNavyPrimary else Color.White,
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = if (selected) BookAmigoColors.NightNavyPrimary else BookAmigoColors.NightNavySecondary.copy(alpha = 0.35f),
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = BookAmigoColors.GoldenYellowAccent,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) Color.White else BookAmigoColors.NightNavyPrimary,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+fun CustomerBookSummaryScreen(
+    service: ServiceDto,
+    durationMins: Int,
+    couponCode: String?,
+    discountPaise: Int,
+    address: AddressDto,
+    apiClient: BookAmigoApiClient,
+    initialAgentId: String? = null,
+    onBrowseProfessionals: () -> Unit = {},
+    onBookingCreated: (String) -> Unit,
+    onBack: () -> Unit = {},
+) {
+    val scope = rememberCoroutineScope()
+    var providers by remember { mutableStateOf<List<ProviderDto>>(emptyList()) }
+    var selectedAgentId by remember { mutableStateOf(initialAgentId) }
+
+    val dateOptions = remember { com.bookamigo.shared.platform.upcomingIstDates(4) }
+    var selectedDate by remember { mutableStateOf(dateOptions.firstOrNull()?.second ?: "") }
+    var selectedSlotIso by remember { mutableStateOf("") }
+    var slots by remember { mutableStateOf<List<String>>(emptyList()) }
+    var slotsLoaded by remember { mutableStateOf(false) }
+    var slotsError by remember { mutableStateOf<String?>(null) }
+    var slotsRefreshTick by remember { mutableStateOf(0) }
+    var serverQuotation by remember { mutableStateOf<QuotationDto?>(null) }
+    var notes by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        when (val res = apiClient.getAddresses()) {
-            is ApiResult.Success -> {
-                addresses = res.data.addresses
-                selectedAddressId = addresses.firstOrNull()?.id
-            }
-            is ApiResult.Error -> error = customerError(res.message)
+    LaunchedEffect(service.id) {
+        when (val pRes = apiClient.getProvidersForService(service.id)) {
+            is ApiResult.Success -> providers = pRes.data.providers
+            is ApiResult.Error -> Unit
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        BookAmigoCard {
-            Text(service.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("Price: ₹${service.basePrice / 100}/hr")
+    LaunchedEffect(selectedAgentId, selectedDate, durationMins, slotsRefreshTick) {
+        if (selectedDate.isBlank()) return@LaunchedEffect
+        slotsLoaded = false
+        slotsError = null
+        when (val res = apiClient.getAvailableSlots(selectedAgentId ?: "ANY", service.id, selectedDate, durationMins)) {
+            is ApiResult.Success -> {
+                val nextSlots = res.data.slots.map { it.startIso }
+                slots = nextSlots
+                serverQuotation = res.data.quotation
+                selectedSlotIso = when {
+                    nextSlots.isEmpty() -> ""
+                    selectedSlotIso in nextSlots -> selectedSlotIso
+                    else -> nextSlots.first()
+                }
+                slotsLoaded = true
+            }
+            is ApiResult.Error -> {
+                slots = emptyList()
+                selectedSlotIso = ""
+                slotsError = res.message
+                slotsLoaded = true
+            }
         }
-        if (error != null) BookAmigoErrorBanner(error!!)
-        if (addresses.isEmpty()) {
-            BookAmigoEmptyState("No Saved Addresses", "Add an address in your profile to book.")
-        } else {
-            addresses.forEach { addr ->
-                BookAmigoCard(modifier = Modifier.clickable { selectedAddressId = addr.id }) {
-                    Text("${addr.label} · ${addr.city}", fontWeight = FontWeight.SemiBold)
-                    Text(addr.line1)
-                    if (selectedAddressId == addr.id) BookAmigoStatusBadge(label = "Selected", isPositive = true)
+    }
+
+    val baseTotalPaise = serverQuotation?.totalAmount ?: (service.basePrice * durationMins / 60)
+    val payablePaise = maxOf(100, baseTotalPaise - discountPaise)
+
+    LazyColumn(
+        contentPadding = PaddingValues(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+                Column(Modifier.weight(1f)) {
+                    Text("Step 3 of 3 · Booking Summary & Confirm", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                    Text("Review details before placing your order", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
                 }
             }
         }
-        var providers by remember { mutableStateOf<List<Map<String, String>>>(emptyList()) }
-        var selectedAgentId by remember { mutableStateOf(initialAgentId) }
-        LaunchedEffect(service.id) {
-            when (val pRes = apiClient.getProviders()) {
-                is ApiResult.Success -> {
-                    providers = pRes.data["providers"] ?: emptyList()
-                    if (selectedAgentId == null) selectedAgentId = providers.firstOrNull()?.get("id")
+        item {
+            BookAmigoCard {
+                Text("Schedule Date & Time (IST)", fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    items(dateOptions, key = { it.second }) { (label, isoDate) ->
+                        SelectableOptionChip(
+                            label = label,
+                            selected = selectedDate == isoDate,
+                            onClick = {
+                                if (selectedDate != isoDate) {
+                                    selectedDate = isoDate
+                                    selectedSlotIso = ""
+                                }
+                            },
+                        )
+                    }
                 }
-                is ApiResult.Error -> Unit
+                Spacer(Modifier.height(4.dp))
+                when {
+                    !slotsLoaded -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = BookAmigoColors.NightNavyPrimary,
+                            )
+                            Text("Loading available arrival times…", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+                        }
+                    }
+                    slotsError != null -> {
+                        BookAmigoErrorBanner(slotsError!!)
+                        BookAmigoSecondaryButton(
+                            text = "Retry slots",
+                            onClick = { slotsRefreshTick += 1 },
+                        )
+                    }
+                    slots.isNotEmpty() -> {
+                        Text("Select arrival time (IST)", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            items(slots, key = { it }) { slot ->
+                                SelectableOptionChip(
+                                    label = formatIstTime(slot),
+                                    selected = selectedSlotIso == slot,
+                                    onClick = { selectedSlotIso = slot },
+                                )
+                            }
+                        }
+                    }
+                    else -> {
+                        BookAmigoEmptyState("No slots left on this date", "Choose another date above.")
+                    }
+                }
+
+                if (providers.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Professional preference", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
+                        TextButton(onClick = onBrowseProfessionals) { Text("View profiles") }
+                    }
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        item(key = "nearest_pro") {
+                            SelectableOptionChip(
+                                label = "Nearest Pro",
+                                selected = selectedAgentId == null,
+                                onClick = { selectedAgentId = null },
+                            )
+                        }
+                        items(providers, key = { it.id }) { prov ->
+                            val label = prov.name ?: "Pro"
+                            val starSuffix = prov.rating?.let { " ★$it" } ?: ""
+                            SelectableOptionChip(
+                                label = "$label$starSuffix",
+                                selected = selectedAgentId == prov.id,
+                                onClick = { selectedAgentId = prov.id },
+                            )
+                        }
+                    }
+                }
+                BookAmigoTextField(
+                    value = notes,
+                    onValueChange = { notes = it.take(300) },
+                    label = "Notes for professional (optional)",
+                )
             }
         }
-        if (providers.isNotEmpty()) {
-            Text("Select Professional", fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                providers.take(3).forEach { prov ->
-                    val pid = prov["id"] ?: return@forEach
-                    val pname = prov["name"] ?: "Pro"
-                    BookAmigoSecondaryButton(
-                        text = if (selectedAgentId == pid) "✓ $pname" else pname,
-                        onClick = { selectedAgentId = pid },
+        item {
+            BookAmigoCard {
+                BookAmigoSectionHeader("Booking summary", "Final amount is calculated by BookAmigo")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Service", color = BookAmigoColors.NightNavySecondary)
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "${service.name} (${formatDurationLabel(durationMins)})",
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
                     )
                 }
-            }
-        }
-        val dateOptions = remember { com.bookamigo.shared.platform.upcomingIstDates(4) }
-        var selectedDate by remember { mutableStateOf(dateOptions.firstOrNull()?.second ?: "") }
-        var selectedSlotIso by remember { mutableStateOf("${selectedDate}T04:30:00.000Z") }
-        var slots by remember { mutableStateOf<List<String>>(emptyList()) }
-        var slotsLoaded by remember { mutableStateOf(false) }
-        var serverQuotation by remember { mutableStateOf<QuotationDto?>(null) }
-        var durationMins by remember { mutableStateOf(60) }
-        LaunchedEffect(selectedAgentId, selectedDate, durationMins) {
-            val agentId = selectedAgentId ?: return@LaunchedEffect
-            when (val res = apiClient.getAvailableSlots(agentId, service.id, selectedDate, durationMins)) {
-                is ApiResult.Success -> {
-                    slots = res.data.slots.map { it.startIso }
-                    serverQuotation = res.data.quotation
-                    slotsLoaded = true
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Address", color = BookAmigoColors.NightNavySecondary)
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "${address.label} · ${address.city} ${address.pincode}",
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-                is ApiResult.Error -> error = customerError(res.message)
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            dateOptions.forEach { (label, isoDate) ->
-                BookAmigoSecondaryButton(
-                    text = if (selectedDate == isoDate) "✓ $label" else label,
+                if (selectedSlotIso.isNotBlank()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Scheduled", color = BookAmigoColors.NightNavySecondary)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            formatIstDateTime(selectedSlotIso),
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                if (discountPaise > 0 && !couponCode.isNullOrBlank()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Coupon ($couponCode)", color = BookAmigoColors.NightNavySecondary)
+                        Text("-₹${discountPaise / 100}", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Total Payable", fontWeight = FontWeight.Bold)
+                    Text("₹${payablePaise / 100}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                }
+                Text("Server quotation confirmed for the selected slot. You can pay via Razorpay during service or after work is completed.", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+                error?.let { BookAmigoErrorBanner(it) }
+                BookAmigoPrimaryButton(
+                    text = "Confirm Booking · ₹${payablePaise / 100}",
+                    loading = loading,
+                    enabled = selectedSlotIso.isNotBlank() && !loading,
                     onClick = {
-                        selectedDate = isoDate
                         scope.launch {
-                            slots = emptyList()
-                            slotsLoaded = false
-                            serverQuotation = null
-                            val agentId = selectedAgentId
-                            if (agentId == null) {
-                                error = "Select a professional to see available times."
-                            } else {
-                                when (val res = apiClient.getAvailableSlots(agentId, service.id, isoDate, durationMins)) {
-                                    is ApiResult.Success -> {
-                                        slots = res.data.slots.map { it.startIso }
-                                        serverQuotation = res.data.quotation
-                                        slotsLoaded = true
-                                        if (slots.isEmpty()) error = "No times are available on $label. Choose another date."
-                                    }
-                                    is ApiResult.Error -> error = customerError(res.message)
-                                }
+                            loading = true
+                            error = null
+                            when (val res = apiClient.createBooking(
+                                serviceId = service.id,
+                                addressId = address.id,
+                                scheduledAt = selectedSlotIso,
+                                durationMins = durationMins,
+                                agentId = selectedAgentId,
+                                notes = notes.trim().takeIf { it.isNotEmpty() },
+                                couponCode = couponCode,
+                            )) {
+                                is ApiResult.Success -> onBookingCreated(res.data.booking.id)
+                                is ApiResult.Error -> error = res.message
                             }
+                            loading = false
                         }
                     },
                 )
             }
         }
-        if (slots.isNotEmpty()) {
-            Text("Choose a time", fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                slots.take(6).forEach { slot ->
-                    BookAmigoSecondaryButton(
-                        text = if (selectedSlotIso == slot) "✓ ${slot.substringAfter("T").take(5)}" else slot.substringAfter("T").take(5),
-                        onClick = { selectedSlotIso = if (slot.contains("T")) slot else "${selectedDate}T$slot:00.000Z" },
-                    )
-                }
-            }
-        } else if (slotsLoaded) {
-            BookAmigoEmptyState("No slots available", "This professional is fully booked for the selected date.")
-        }
-        Text("Choose duration", fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(60, 120, 180).forEach { minutes ->
-                BookAmigoSecondaryButton(
-                    text = if (durationMins == minutes) "✓ ${minutes / 60} hr" else "${minutes / 60} hr",
-                    onClick = { durationMins = minutes },
-                )
-            }
-        }
-        var couponCode by remember { mutableStateOf("") }
-        var couponStatus by remember { mutableStateOf<String?>(null) }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BookAmigoTextField(
-                value = couponCode,
-                onValueChange = { couponCode = it },
-                label = "Coupon Code",
-                modifier = Modifier.weight(1f),
-            )
-            BookAmigoSecondaryButton(
-                text = if (couponStatus == "Coupon applied") "Remove" else "Apply",
-                onClick = {
-                    if (couponStatus == "Coupon applied") {
-                        couponCode = ""
-                        couponStatus = null
-                    } else if (couponCode.isNotBlank()) {
-                        scope.launch {
-                            when (val res = apiClient.validateCoupon(couponCode.trim(), service.basePrice)) {
-                                is ApiResult.Success -> couponStatus = "Coupon applied"
-                                is ApiResult.Error -> couponStatus = res.message
-                            }
-                        }
-                    }
-                },
-            )
-        }
-        couponStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        Text(
-            "Estimated Total: ₹${(service.basePrice * durationMins / 60) / 100}${if (couponStatus == "Coupon applied") " (Coupon applied)" else ""}",
-            fontWeight = FontWeight.SemiBold,
-        )
-        serverQuotation?.let { quotation ->
-            BookAmigoCard {
-                BookAmigoSectionHeader("Booking summary", "Final amount is calculated by BookAmigo")
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("${service.name} · ${durationMins / 60} hr")
-                    Text("₹${quotation.totalAmount / 100}", fontWeight = FontWeight.Bold)
-                }
-                Text("Server quotation confirmed for the selected slot.", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
-            }
-        }
-        BookAmigoPrimaryButton(
-            text = "Confirm Booking",
-            loading = loading,
-            enabled = selectedAddressId != null,
-            onClick = {
-                val addrId = selectedAddressId ?: return@BookAmigoPrimaryButton
-                scope.launch {
-                    loading = true
-                    error = null
-                    when (val res = apiClient.createBooking(service.id, addrId, selectedSlotIso, durationMins)) {
-                        is ApiResult.Success -> onBookingCreated()
-                        is ApiResult.Error -> error = customerError(res.message)
-                    }
-                    loading = false
-                }
-            },
-        )
     }
 }
 
@@ -926,7 +1767,8 @@ fun CustomerBookingsScreen(
                         Text("Booking #${b.id.takeLast(6)}", fontWeight = FontWeight.SemiBold)
                         BookAmigoStatusBadge(label = b.status, isPositive = b.status == "COMPLETED")
                     }
-                    Text("Total: ₹${b.totalAmount / 100}")
+                    Text("${b.service?.name ?: "Home Service"} · ₹${b.totalAmount / 100}", fontWeight = FontWeight.Medium)
+                    b.agent?.name?.let { pro -> Text("Professional: $pro", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary) }
                     var payment by remember(b.id) { mutableStateOf<PaymentStatusResponse?>(null) }
                     var paymentLoading by remember(b.id) { mutableStateOf(true) }
                     LaunchedEffect(b.id) {
@@ -951,7 +1793,7 @@ fun CustomerBookingsScreen(
                             Text("Need help? Contact support with booking #${b.id.takeLast(6)}.", style = MaterialTheme.typography.labelSmall)
                         }
                     }
-                    val timeline = listOf("AWAITING_AGENT", "ACCEPTED", "IN_PROGRESS", "COMPLETED")
+                    val timeline = listOf("PENDING_PAYMENT", "AWAITING_AGENT", "ACCEPTED", "IN_PROGRESS", "COMPLETED")
                     val currentStep = timeline.indexOf(b.status)
                     if (currentStep >= 0) {
                         Text("Status timeline", fontWeight = FontWeight.SemiBold)
@@ -1040,13 +1882,13 @@ fun CustomerBookingsScreen(
                     }
                     if (b.status == "COMPLETED") {
                         var showReview by remember(b.id) { mutableStateOf(false) }
-                        var reviewRating by remember(b.id) { mutableStateOf(5) }
-                        var reviewComment by remember(b.id) { mutableStateOf("") }
-                        var reviewExists by remember(b.id) { mutableStateOf(false) }
+                        var reviewRating by remember(b.id) { mutableStateOf(b.review?.rating ?: 5) }
+                        var reviewComment by remember(b.id) { mutableStateOf(b.review?.comment.orEmpty()) }
+                        var reviewExists by remember(b.id) { mutableStateOf(b.review != null) }
                         var reviewLoading by remember(b.id) { mutableStateOf(false) }
                         var reviewError by remember(b.id) { mutableStateOf<String?>(null) }
                         BookAmigoSecondaryButton(
-                            text = "Rate & Review",
+                            text = if (reviewExists) "Edit Rating (${reviewRating}★)" else "Rate & Review",
                             onClick = {
                                 showReview = !showReview
                                 if (showReview) {
@@ -1055,9 +1897,12 @@ fun CustomerBookingsScreen(
                                     scope.launch {
                                         when (val rRes = apiClient.getReview(b.id)) {
                                             is ApiResult.Success -> {
-                                                reviewExists = rRes.data["rating"] != null
-                                                rRes.data["rating"]?.toIntOrNull()?.let { reviewRating = it }
-                                                rRes.data["comment"]?.let { reviewComment = it }
+                                                val rev = rRes.data.review
+                                                reviewExists = rev != null
+                                                if (rev != null) {
+                                                    if (rev.rating in 1..5) reviewRating = rev.rating
+                                                    reviewComment = rev.comment.orEmpty()
+                                                }
                                             }
                                             is ApiResult.Error -> reviewError = customerError(rRes.message)
                                         }
@@ -1093,25 +1938,21 @@ fun CustomerBookingsScreen(
                                 reviewError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                                 BookAmigoPrimaryButton(
                                     text = if (reviewExists) "Update Review" else "Submit Review",
-                                    enabled = reviewRating in 1..5 && reviewComment.trim().isNotEmpty() && !reviewLoading,
+                                    enabled = reviewRating in 1..5 && !reviewLoading,
                                     onClick = {
-                                        if (reviewComment.trim().isEmpty()) {
-                                            reviewError = "Please add a short comment before submitting."
-                                        } else {
-                                            reviewLoading = true
-                                            reviewError = null
-                                            scope.launch {
-                                                when (val res = apiClient.submitReview(b.id, reviewRating, reviewComment.trim())) {
-                                                    is ApiResult.Success -> {
-                                                        reviewExists = true
-                                                        reviewLoading = false
-                                                        showReview = false
-                                                        refresh()
-                                                    }
-                                                    is ApiResult.Error -> {
-                                                        reviewLoading = false
-                                                        reviewError = customerError(res.message)
-                                                    }
+                                        reviewLoading = true
+                                        reviewError = null
+                                        scope.launch {
+                                            when (val res = apiClient.submitReview(b.id, reviewRating, reviewComment.trim())) {
+                                                is ApiResult.Success -> {
+                                                    reviewExists = true
+                                                    reviewLoading = false
+                                                    showReview = false
+                                                    refresh()
+                                                }
+                                                is ApiResult.Error -> {
+                                                    reviewLoading = false
+                                                    reviewError = res.message
                                                 }
                                             }
                                         }
@@ -1120,9 +1961,14 @@ fun CustomerBookingsScreen(
                             }
                         }
                     }
-                    if (b.status in listOf("ASSIGNED", "IN_PROGRESS")) {
+                    if (b.status !in listOf("CANCELLED", "REJECTED", "DISPUTED")) {
+                        val trackLabel = when {
+                            b.status == "PENDING_PAYMENT" -> "Track & Pay (Razorpay)"
+                            b.status in listOf("ASSIGNED", "IN_PROGRESS") -> "Track professional"
+                            else -> "View Order Tracking"
+                        }
                         BookAmigoPrimaryButton(
-                            text = "Track professional",
+                            text = trackLabel,
                             onClick = { onTrackBooking(b.id) },
                         )
                     }

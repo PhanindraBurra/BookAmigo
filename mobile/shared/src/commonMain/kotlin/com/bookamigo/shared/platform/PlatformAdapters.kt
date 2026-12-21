@@ -49,6 +49,7 @@ interface FirebaseAuthAdapter {
     fun isConfigured(): Boolean
     suspend fun sendOtp(phoneNumber: String): FirebasePhoneAuthResult
     suspend fun verifyOtp(verificationId: String, code: String): FirebasePhoneAuthResult
+    fun setAutoVerifiedListener(listener: ((verificationId: String, result: FirebasePhoneAuthResult) -> Unit)?) {}
 }
 
 interface PushNotificationAdapter {
@@ -59,9 +60,18 @@ interface PushNotificationAdapter {
 
 data class LocationSample(val latitude: Double, val longitude: Double, val recordedAt: String)
 
+data class GeocodedAddress(
+    val line1: String,
+    val city: String,
+    val pincode: String,
+    val landmark: String? = null,
+)
+
 interface LocationProvider {
     fun isConfigured(): Boolean
     suspend fun requestPermission(): Boolean
+    suspend fun getCurrentLocation(): LocationSample? = null
+    suspend fun reverseGeocode(latitude: Double, longitude: Double): GeocodedAddress? = null
     fun startUpdates(intervalMillis: Long = 15_000L, onUpdate: (LocationSample) -> Unit)
     fun stopUpdates()
 }
@@ -91,5 +101,27 @@ interface FilePickerAdapter {
 }
 
 expect fun createFilePickerAdapter(): FilePickerAdapter
+
+sealed interface RazorpayCheckoutResult {
+    data class Success(val orderId: String, val paymentId: String, val signature: String) : RazorpayCheckoutResult
+    data class Cancelled(val reason: String) : RazorpayCheckoutResult
+    data class Error(val code: Int, val reason: String) : RazorpayCheckoutResult
+}
+
+interface RazorpayCheckoutAdapter {
+    fun isConfigured(): Boolean
+    suspend fun openCheckout(
+        keyId: String,
+        orderId: String,
+        amountPaise: Int,
+        currency: String = "INR",
+        description: String = "BookAmigo Service Booking",
+        customerName: String? = null,
+        customerEmail: String? = null,
+        customerPhone: String? = null,
+    ): RazorpayCheckoutResult
+}
+
+expect fun createRazorpayCheckoutAdapter(): RazorpayCheckoutAdapter
 
 expect fun registerBackHandler(onBack: (() -> Boolean)?)

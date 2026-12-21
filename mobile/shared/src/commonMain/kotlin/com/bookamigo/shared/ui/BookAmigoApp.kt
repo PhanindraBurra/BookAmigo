@@ -1,8 +1,14 @@
 package com.bookamigo.shared.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
+import bookamigo.shared.generated.resources.Res
+import bookamigo.shared.generated.resources.bookamigo_logo
+import org.jetbrains.compose.resources.painterResource
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -21,11 +27,13 @@ import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
 import com.bookamigo.shared.platform.AppConfig
 import com.bookamigo.shared.platform.createPlatformTokenStorage
+import com.bookamigo.shared.platform.createPushNotificationAdapter
 import com.bookamigo.shared.theme.BookAmigoColors
 import com.bookamigo.shared.theme.BookAmigoTheme
 import com.bookamigo.shared.ui.components.*
 import com.bookamigo.shared.ui.screens.*
 import com.bookamigo.shared.ui.screens.PhoneOtpScreen
+import com.bookamigo.shared.ui.screens.TermsConsentRequiredException
 import com.bookamigo.shared.ui.screens.WelcomeScreen
 import kotlinx.coroutines.launch
 
@@ -40,6 +48,21 @@ sealed class Screen {
     data class CustomerProfessionals(val service: ServiceDto) : Screen()
     data class CustomerProfessionalDetail(val service: ServiceDto, val agentId: String) : Screen()
     data class CustomerBook(val service: ServiceDto, val agentId: String? = null) : Screen()
+    data class CustomerBookAddress(
+        val service: ServiceDto,
+        val durationMins: Int,
+        val couponCode: String?,
+        val discountPaise: Int,
+        val agentId: String? = null,
+    ) : Screen()
+    data class CustomerBookSummary(
+        val service: ServiceDto,
+        val durationMins: Int,
+        val couponCode: String?,
+        val discountPaise: Int,
+        val address: AddressDto,
+        val agentId: String? = null,
+    ) : Screen()
     data object CustomerBookings : Screen()
     data class CustomerTracking(val bookingId: String) : Screen()
     data object AgentDashboard : Screen()
@@ -105,11 +128,36 @@ fun BookAmigoApp(
         var errorMessage by remember { mutableStateOf<String?>(null) }
         var sessionReady by remember { mutableStateOf(false) }
 
+        val pushAdapter = remember { createPushNotificationAdapter() }
+        fun registerDevicePushToken() {
+            scope.launch {
+                runCatching {
+                    if (pushAdapter.isConfigured()) {
+                        pushAdapter.requestPermission()
+                        val fcmToken = pushAdapter.getFcmToken()
+                        if (!fcmToken.isNullOrBlank()) {
+                            apiClient.registerDeviceToken(fcmToken, platform.lowercase())
+                        }
+                    }
+                }
+            }
+        }
+
         LaunchedEffect(apiClient) {
             when (val restored = apiClient.restoreSession()) {
                 is ApiResult.Success -> {
-                    currentUser = restored.data.user
-                    replaceRoot(if (restored.data.user.role == UserRole.AGENT) Screen.AgentDashboard else Screen.CustomerHome)
+                    val resolvedUser = when (val me = apiClient.getMe()) {
+                        is ApiResult.Success -> {
+                            apiClient.updateStoredUser(me.data.user)
+                            me.data.user
+                        }
+                        is ApiResult.Error -> restored.data.user
+                    }
+                    if (resolvedUser != null) {
+                        currentUser = resolvedUser
+                        registerDevicePushToken()
+                        replaceRoot(if (resolvedUser.role == UserRole.AGENT) Screen.AgentDashboard else Screen.CustomerHome)
+                    }
                 }
                 is ApiResult.Error -> Unit
             }
@@ -123,9 +171,22 @@ fun BookAmigoApp(
             screen !is Screen.PhoneOtp
 
         if (!sessionReady) {
-            Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                CircularProgressIndicator(color = BookAmigoColors.GoldenYellowAccent)
-                Text("BookAmigo", modifier = Modifier.padding(top = 72.dp), color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.Bold)
+            Box(
+                modifier = Modifier.fillMaxSize().background(BookAmigoColors.WarmBeigeBackground),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Image(
+                        painter = painterResource(Res.drawable.bookamigo_logo),
+                        contentDescription = "BookAmigo",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(190.dp).clip(RoundedCornerShape(24.dp)),
+                    )
+                    CircularProgressIndicator(color = BookAmigoColors.GoldenYellowAccent)
+                }
             }
         } else Scaffold(
             containerColor = BookAmigoColors.WarmBeigeBackground,
@@ -146,7 +207,7 @@ fun BookAmigoApp(
                     val isAgent = currentUser?.role == UserRole.AGENT
                     if (!isAgent) NavigationBar(
                         containerColor = BookAmigoColors.NightNavyPrimary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).height(72.dp).clip(RoundedCornerShape(24.dp)),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).heightIn(min = 68.dp).clip(RoundedCornerShape(24.dp)),
                     ) {
                         val customerNavColors = NavigationBarItemDefaults.colors(selectedIconColor = BookAmigoColors.GoldenYellowAccent, selectedTextColor = BookAmigoColors.GoldenYellowAccent, unselectedIconColor = BookAmigoColors.WarmBeigeSurface, unselectedTextColor = BookAmigoColors.WarmBeigeSurface, indicatorColor = BookAmigoColors.NightNavyPrimary)
                         NavigationBarItem(selected = screen == Screen.CustomerHome, onClick = { replaceRoot(Screen.CustomerHome) }, label = { Text("Home") }, icon = { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Default.Home, contentDescription = "Home"); if (screen == Screen.CustomerHome) Box(Modifier.width(16.dp).height(2.dp).background(BookAmigoColors.GoldenYellowAccent)) } }, colors = customerNavColors)
@@ -204,6 +265,7 @@ fun BookAmigoApp(
                         tokenStorage = tokenStorage,
                         onLoginSuccess = { user ->
                             currentUser = user
+                            registerDevicePushToken()
                             replaceRoot(if (user.role == UserRole.AGENT) Screen.AgentDashboard else Screen.CustomerHome)
                         },
                         onNavigateRegister = { navigateTo(Screen.Register) },
@@ -215,15 +277,57 @@ fun BookAmigoApp(
                         onVerifiedIdToken = { idToken, role ->
                             when (val res = apiClient.verifyOtp(idToken, role)) {
                                 is com.bookamigo.shared.network.ApiResult.Success -> {
-                                    currentUser = res.data.user
-                                    replaceRoot(
-                                        if (res.data.user.role == UserRole.AGENT) {
-                                            Screen.AgentDashboard
+                                    if (res.data.requiresTermsConsent) {
+                                        Result.failure(TermsConsentRequiredException(idToken, role))
+                                    } else {
+                                        val user = res.data.user
+                                        if (user != null && res.data.token.isNotBlank()) {
+                                            currentUser = user
+                                            registerDevicePushToken()
+                                            replaceRoot(
+                                                if (user.role == UserRole.AGENT) {
+                                                    Screen.AgentDashboard
+                                                } else {
+                                                    Screen.CustomerHome
+                                                }
+                                            )
+                                            Result.success(Unit)
                                         } else {
-                                            Screen.CustomerHome
+                                            Result.failure(Exception("Unable to complete OTP sign-in."))
                                         }
-                                    )
-                                    Result.success(Unit)
+                                    }
+                                }
+                                is com.bookamigo.shared.network.ApiResult.Error -> {
+                                    Result.failure(Exception(res.message))
+                                }
+                            }
+                        },
+                        onCompleteConsent = { idToken, role, marketingConsent ->
+                            when (
+                                val res = apiClient.verifyOtp(
+                                    idToken = idToken,
+                                    role = role,
+                                    termsAccepted = true,
+                                    termsVersion = BOOKAMIGO_LEGAL_VERSION,
+                                    marketingConsent = marketingConsent,
+                                )
+                            ) {
+                                is com.bookamigo.shared.network.ApiResult.Success -> {
+                                    val user = res.data.user
+                                    if (user != null && res.data.token.isNotBlank()) {
+                                        currentUser = user
+                                        registerDevicePushToken()
+                                        replaceRoot(
+                                            if (user.role == UserRole.AGENT) {
+                                                Screen.AgentDashboard
+                                            } else {
+                                                Screen.CustomerHome
+                                            }
+                                        )
+                                        Result.success(Unit)
+                                    } else {
+                                        Result.failure(Exception("Unable to complete account creation."))
+                                    }
                                 }
                                 is com.bookamigo.shared.network.ApiResult.Error -> {
                                     Result.failure(Exception(res.message))
@@ -238,6 +342,7 @@ fun BookAmigoApp(
                         tokenStorage = tokenStorage,
                         onRegisterSuccess = { user ->
                             currentUser = user
+                            registerDevicePushToken()
                             replaceRoot(Screen.CustomerHome)
                         },
                         onBackToLogin = { navigateBack() },
@@ -261,7 +366,7 @@ fun BookAmigoApp(
                         apiClient = apiClient,
                         onBack = { navigateBack() },
                         onSelectAddress = { navigateTo(Screen.CustomerAddresses) },
-                        onSelectService = { svc -> navigateTo(Screen.CustomerProfessionals(svc)) },
+                        onSelectService = { svc -> navigateTo(Screen.CustomerBook(svc)) },
                     )
 
                     is Screen.CustomerProfessionals -> CustomerProfessionalsScreen(
@@ -281,7 +386,55 @@ fun BookAmigoApp(
                         service = active.service,
                         apiClient = apiClient,
                         initialAgentId = active.agentId,
-                        onBookingCreated = { navigateTo(Screen.CustomerBookings) },
+                        onNextAddress = { durationMins, couponCode, discountPaise ->
+                            navigateTo(
+                                Screen.CustomerBookAddress(
+                                    service = active.service,
+                                    durationMins = durationMins,
+                                    couponCode = couponCode,
+                                    discountPaise = discountPaise,
+                                    agentId = active.agentId,
+                                )
+                            )
+                        },
+                        onBack = { navigateBack() },
+                    )
+
+                    is Screen.CustomerBookAddress -> CustomerBookAddressScreen(
+                        service = active.service,
+                        durationMins = active.durationMins,
+                        discountPaise = active.discountPaise,
+                        apiClient = apiClient,
+                        onNextSummary = { address ->
+                            navigateTo(
+                                Screen.CustomerBookSummary(
+                                    service = active.service,
+                                    durationMins = active.durationMins,
+                                    couponCode = active.couponCode,
+                                    discountPaise = active.discountPaise,
+                                    address = address,
+                                    agentId = active.agentId,
+                                )
+                            )
+                        },
+                        onBack = { navigateBack() },
+                    )
+
+                    is Screen.CustomerBookSummary -> CustomerBookSummaryScreen(
+                        service = active.service,
+                        durationMins = active.durationMins,
+                        couponCode = active.couponCode,
+                        discountPaise = active.discountPaise,
+                        address = active.address,
+                        apiClient = apiClient,
+                        initialAgentId = active.agentId,
+                        onBrowseProfessionals = { navigateTo(Screen.CustomerProfessionals(active.service)) },
+                        onBookingCreated = { bookingId ->
+                            backStack.clear()
+                            backStack.add(Screen.CustomerHome)
+                            backStack.add(Screen.CustomerTracking(bookingId))
+                        },
+                        onBack = { navigateBack() },
                     )
 
                     Screen.CustomerBookings -> CustomerBookingsScreen(
@@ -294,6 +447,8 @@ fun BookAmigoApp(
                     is Screen.CustomerTracking -> CustomerTrackingScreen(
                         bookingId = active.bookingId,
                         apiClient = apiClient,
+                        currentUser = currentUser,
+                        onOpenChat = { id -> navigateTo(Screen.BookingChat(id)) },
                     )
 
                     Screen.AgentDashboard -> AgentDashboardScreen(
@@ -324,6 +479,7 @@ fun BookAmigoApp(
                         onOpenAlerts = { navigateTo(Screen.Notifications) },
                         onOpenWallet = { navigateTo(Screen.Wallet) },
                         onOpenSupport = { navigateTo(Screen.Support) },
+                        onUserUpdated = { updated -> currentUser = updated },
                         onLogout = { currentUser = null; replaceRoot(Screen.Login) },
                     )
 
