@@ -1,5 +1,6 @@
 package com.bookamigo.shared.network
 
+import com.bookamigo.shared.model.BookingChatConversationDto
 import com.bookamigo.shared.model.ChatMessageDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -9,7 +10,11 @@ import kotlinx.coroutines.flow.flow
 
 sealed interface RealtimeState {
     data object Connecting : RealtimeState
-    data class Connected(val channel: String, val messages: List<ChatMessageDto>) : RealtimeState
+    data class Connected(
+        val channel: String,
+        val messages: List<ChatMessageDto>,
+        val conversation: BookingChatConversationDto? = null,
+    ) : RealtimeState
     data class Error(val message: String) : RealtimeState
 }
 
@@ -36,12 +41,15 @@ class BookingRealtimeManager(
         val ordered = mutableListOf<ChatMessageDto>()
         val maxSeen = 500
         var backoffMs = pollIntervalMs
+        var latestConversation: BookingChatConversationDto? = null
 
         while (true) {
             try {
                 when (val msgRes = apiClient.getBookingMessages(bookingId)) {
                     is ApiResult.Success -> {
                         backoffMs = pollIntervalMs
+                        val convChanged = msgRes.data.conversation != null && msgRes.data.conversation != latestConversation
+                        if (msgRes.data.conversation != null) latestConversation = msgRes.data.conversation
                         var changed = false
                         msgRes.data.messages.forEach { msg ->
                             if (seenSet.add(msg.id)) {
@@ -53,8 +61,14 @@ class BookingRealtimeManager(
                                 changed = true
                             }
                         }
-                        if (changed || seenSet.isEmpty()) {
-                            emit(RealtimeState.Connected(channel = channel, messages = ordered.toList()))
+                        if (changed || convChanged || seenSet.isEmpty()) {
+                            emit(
+                                RealtimeState.Connected(
+                                    channel = channel,
+                                    messages = ordered.toList(),
+                                    conversation = latestConversation,
+                                ),
+                            )
                         }
                     }
                     is ApiResult.Error -> {
@@ -66,11 +80,21 @@ class BookingRealtimeManager(
                     apiClient.observeRealtime(channel).collect {
                         when (val sync = apiClient.getBookingMessages(bookingId)) {
                             is ApiResult.Success -> {
+                                val convChanged = sync.data.conversation != null && sync.data.conversation != latestConversation
+                                if (sync.data.conversation != null) latestConversation = sync.data.conversation
                                 var changed = false
                                 sync.data.messages.forEach { msg ->
                                     if (seenSet.add(msg.id)) { ordered.add(msg); changed = true }
                                 }
-                                if (changed) emit(RealtimeState.Connected(channel, ordered.toList()))
+                                if (changed || convChanged) {
+                                    emit(
+                                        RealtimeState.Connected(
+                                            channel = channel,
+                                            messages = ordered.toList(),
+                                            conversation = latestConversation,
+                                        ),
+                                    )
+                                }
                             }
                             is ApiResult.Error -> emit(RealtimeState.Error(sync.messageForRealtime()))
                         }
@@ -87,6 +111,71 @@ class BookingRealtimeManager(
     }
 
     private fun ApiResult.Error.messageForRealtime(): String = message
+
+    /**
+     * Observes real-time booking & offer events on the authenticated Agent's Supabase
+     * Realtime channel, falling back cleanly to controlled backoff sync ticks if offline.
+     */
+    fun observeAgentLiveEvents(
+        fallbackSyncMs: Long = 12_000L,
+    ): Flow<Unit> = flow {
+        var backoffMs = fallbackSyncMs
+        while (true) {
+            try {
+                val authRes = apiClient.authorizeAgentRealtime()
+                if (authRes is ApiResult.Success) {
+                    val channel = authRes.data["channel"]
+                    if (!channel.isNullOrBlank()) {
+                        backoffMs = fallbackSyncMs
+                        apiClient.observeRealtime(channel).collect {
+                            emit(Unit)
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
+            }
+            delay(backoffMs)
+            emit(Unit)
+        }
+    }
+
+    /**
+     * Observes booking-scoped or participant-scoped Supabase Realtime updates (`booking:<id>` or
+     * `customer:<id>` / `agent:<id>`), falling back safely to backoff ticks if offline.
+     */
+    fun observeBookingLiveEvents(
+        bookingId: String? = null,
+        fallbackSyncMs: Long = 10_000L,
+    ): Flow<Unit> = flow {
+        var backoffMs = fallbackSyncMs
+        while (true) {
+            try {
+                val authRes = if (!bookingId.isNullOrBlank()) {
+                    apiClient.authorizeBookingRealtime(bookingId)
+                } else {
+                    apiClient.authorizeAgentRealtime()
+                }
+                if (authRes is ApiResult.Success) {
+                    val channel = authRes.data["channel"]
+                    if (!channel.isNullOrBlank()) {
+                        backoffMs = fallbackSyncMs
+                        apiClient.observeRealtime(channel).collect {
+                            emit(Unit)
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
+            }
+            delay(backoffMs)
+            emit(Unit)
+        }
+    }
 
     /**
      * Emits periodic sync ticks for booking/job lists, cancelling cleanly on disposal or logout.

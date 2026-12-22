@@ -1,0 +1,50 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Outer rounded shield badge in Primary Navy (#173B65) -->
+    <path
+        android:fillColor="#173B65"
+        android:pathData="M24,12 L96,12 C102.627,12 108,17.373 108,24 L108,96 C108,102.627 102.627,108 96,108 L24,108 C17.373,108 12,102.627 12,96 L12,24 C12,17.373 17.373,12 24,12 Z" />
+
+    <!-- Subtle inner navy highlight border -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#285080"
+        android:strokeWidth="2"
+        android:pathData="M26,16 L94,16 C99.523,16 104,20.477 104,26 L104,94 C104,99.523 99.523,104 94,104 L26,104 C20.477,104 16,99.523 16,94 L16,26 C16,20.477 20.477,16 26,16 Z" />
+
+    <!-- Modern house roof in Secondary Gold (#D9A52A) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#D9A52A"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M28,58 L60,30 L92,58" />
+
+    <!-- House body silhouette in White (#FFFFFF) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M38,60 L60,41 L82,60 L82,86 C82,88.761 79.761,91 77,91 L43,91 C40.239,91 38,88.761 38,86 Z" />
+
+    <!-- Interlocking service/connection arc inside the house in Primary Navy (#173B65) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#173B65"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M48,74 C48,66.268 53.373,61 60,61 C66.627,61 72,66.268 72,74" />
+
+    <!-- Service connection node / spark in Secondary Gold (#D9A52A) -->
+    <path
+        android:fillColor="#D9A52A"
+        android:pathData="M60,70 C63.866,70 67,73.134 67,77 C67,80.866 63.866,84 60,84 C56.134,84 53,80.866 53,77 C53,73.134 56.134,70 60,70 Z" />
+
+    <!-- Roofline chimney accent in Secondary Gold (#D9A52A) -->
+    <path
+        android:fillColor="#D9A52A"
+        android:pathData="M78,34 L84,34 C85.105,34 86,34.895 86,36 L86,47 L78,40 Z" />
+</vector>

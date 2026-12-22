@@ -20,6 +20,20 @@ enum AgentStatus {
   SUSPENDED
 }
 
+enum AgentWorkType {
+  SERVICE_TO_SERVICE
+  HOURLY
+  WEEKLY
+  MONTHLY
+}
+
+enum WorkTypeRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
 enum BookingStatus {
   PENDING
   PENDING_PAYMENT
@@ -28,6 +42,8 @@ enum BookingStatus {
   REJECTED
   CONFIRMED
   ASSIGNED
+  ON_THE_WAY
+  ARRIVED
   IN_PROGRESS
   COMPLETED
   CANCELLED
@@ -46,6 +62,7 @@ enum PayoutStatus {
   PROCESSING
   PAID
   FAILED
+  REVERSED
 }
 
 model User {
@@ -56,6 +73,7 @@ model User {
   passwordHash String?
   name         String?
   role         UserRole  @default(CUSTOMER)
+  isSuperAdmin Boolean   @default(false)
   isSuspended  Boolean   @default(false)
   isDeleted    Boolean   @default(false)
   createdAt    DateTime  @default(now())
@@ -75,30 +93,48 @@ model User {
   activities         UserActivity[]
   supportTickets     SupportTicket[]
   statusEvents       BookingStatusEvent[]
+  legalAcceptances   AgentLegalAcceptance[]
+  decidedWorkTypes   WorkTypeChangeRequest[] @relation("WorkTypeDecisionAdmin")
+  workTypeHistories  WorkTypeHistory[]       @relation("WorkTypeHistoryActor")
+  workTypeConfigs    WorkTypeCommissionConfig[] @relation("WorkTypeConfigAdmin")
 }
 
 model SupportTicket {
-  id          String   @id @default(cuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  bookingId   String?
-  subject     String
-  message     String
-  status      String   @default("OPEN")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id                       String    @id @default(cuid())
+  caseReference            String?   @unique
+  userId                   String
+  user                     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userRole                 String    @default("CUSTOMER")
+  bookingId                String?
+  category                 String    @default("OTHER_PAYMENT_ISSUE")
+  paymentReference         String?
+  transactionReference     String?
+  subject                  String
+  message                  String
+  evidencePaths            String[]  @default([])
+  adminNote                String?
+  whatsappEscalationStatus String    @default("NOT_CONFIGURED")
+  whatsappMessageId        String?
+  whatsappError            String?
+  whatsappAttemptedAt      DateTime?
+  idempotencyKey           String?
+  status                   String    @default("OPEN")
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
 
   @@index([userId, createdAt])
 }
 
 model NotificationPreference {
-  id              String   @id @default(cuid())
-  userId          String   @unique
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  bookingUpdates  Boolean  @default(true)
-  chatMessages    Boolean  @default(true)
-  marketing       Boolean  @default(false)
-  updatedAt       DateTime @updatedAt
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookingUpdates    Boolean  @default(true)
+  chatMessages      Boolean  @default(true)
+  rewardUpdates     Boolean  @default(true)
+  marketing         Boolean  @default(false)
+  preferredLanguage String   @default("en")
+  updatedAt         DateTime @updatedAt
 }
 
 model CustomerProfile {
@@ -120,21 +156,104 @@ model AgentProfile {
   verificationStatus AgentStatus @default(PENDING)
   bio                String?
   experienceYears    Int?
+  experienceLabel    String?
+  languages          String[]    @default([])
+  profilePhotoPath   String?
+  hourlyRateInr      Int?
   baseLat            Float?
   baseLng            Float?
   coverageRadius     Int         @default(10)
+  isOnline           Boolean     @default(false)
+  availabilityUpdatedAt DateTime?
   payoutAccount      String?
+  payoutAccountType  String?
+  payoutAccountMask  String?
+  payoutVerificationStatus String @default("UNCONFIGURED")
+  preferredLanguage  String      @default("en")
+  verificationReason String?
+  workType           AgentWorkType @default(SERVICE_TO_SERVICE)
+  workTypeUpdatedAt  DateTime?
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
 
-  services     AgentService[]
-  bookings     Booking[]         @relation("AgentBookings")
-  payouts      Payout[]
-  weeklyHours  AgentWeeklyHour[]
-  timeOffs     AgentTimeOff[]
-  breaks       AgentBreak[]
-  availability Availability[]
-  reviews      Review[]
+  services        AgentService[]
+  bookings        Booking[]         @relation("AgentBookings")
+  bookingOffers   BookingOffer[]    @relation("AgentBookingOffers")
+  payouts         Payout[]
+  earningEntries  AgentEarningEntry[]
+  rewardEntries   AgentRewardEntry[]
+  additionalWorks AdditionalWorkItem[]
+  weeklyHours     AgentWeeklyHour[]
+  timeOffs        AgentTimeOff[]
+  breaks          AgentBreak[]
+  availability    Availability[]
+  reviews         Review[]
+  workTypeChangeRequests WorkTypeChangeRequest[]
+  workTypeHistories      WorkTypeHistory[]
+}
+
+model WorkTypeChangeRequest {
+  id                String                @id @default(cuid())
+  referenceCode     String                @unique
+  agentId           String
+  agent             AgentProfile          @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  currentWorkType   AgentWorkType
+  requestedWorkType AgentWorkType
+  reason            String?
+  status            WorkTypeRequestStatus @default(PENDING)
+  rejectionReason   String?
+  decidedByAdminId  String?
+  decidedByAdmin    User?                 @relation("WorkTypeDecisionAdmin", fields: [decidedByAdminId], references: [id], onDelete: SetNull)
+  decidedAt         DateTime?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  histories WorkTypeHistory[]
+
+  @@index([agentId, status, createdAt])
+}
+
+model WorkTypeHistory {
+  id               String                 @id @default(cuid())
+  agentId          String
+  agent            AgentProfile           @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  requestId        String?
+  request          WorkTypeChangeRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  previousWorkType AgentWorkType?
+  newWorkType      AgentWorkType
+  source           String                 @default("REGISTRATION")
+  actorUserId      String?
+  actorUser        User?                  @relation("WorkTypeHistoryActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  note             String?
+  createdAt        DateTime               @default(now())
+
+  @@index([agentId, createdAt])
+}
+
+model WorkTypeCommissionConfig {
+  id                   String        @id @default(cuid())
+  workType             AgentWorkType @unique
+  commissionPercent    Decimal?      @db.Decimal(5, 2)
+  settlementCadenceNote String?
+  isConfiguredByClient Boolean       @default(false)
+  updatedByAdminId     String?
+  updatedByAdmin       User?         @relation("WorkTypeConfigAdmin", fields: [updatedByAdminId], references: [id], onDelete: SetNull)
+  updatedAt            DateTime      @updatedAt
+}
+
+model AgentLegalAcceptance {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           UserRole
+  termsVersion   String
+  privacyVersion String
+  acceptedAt     DateTime @default(now())
+  platform       String?
+  sourceIpHash   String?
+
+  @@unique([userId, termsVersion, privacyVersion])
+  @@index([userId, acceptedAt])
 }
 
 model AgentBreak {
@@ -229,7 +348,11 @@ model AgentTimeOff {
   agent     AgentProfile @relation(fields: [agentId], references: [id], onDelete: Cascade)
   startAt   DateTime
   endAt     DateTime
+  kind      String       @default("TIME_OFF")
   reason    String?
+  updatedAt DateTime     @default(now())
+
+  @@index([agentId, startAt, endAt])
 }
 
 model Address {
@@ -260,6 +383,13 @@ model Booking {
   service       Service       @relation(fields: [serviceId], references: [id])
   addressId     String?
   address       Address?      @relation(fields: [addressId], references: [id])
+  serviceAddressLabel    String?
+  serviceAddressLine1    String?
+  serviceAddressLandmark String?
+  serviceAddressCity     String?
+  serviceAddressPincode  String?
+  serviceAddressLat      Float?
+  serviceAddressLng      Float?
   scheduledAt   DateTime
   durationMins  Int?
   status        BookingStatus @default(PENDING)
@@ -279,10 +409,33 @@ model Booking {
   refunds       Refund[]
   statusEvents  BookingStatusEvent[]
   liveLocation  LiveLocation?
+  offers        BookingOffer[]
+  additionalWorks AdditionalWorkItem[]
+  earningEntries  AgentEarningEntry[]
+  rewardEntries   AgentRewardEntry[]
 
   @@index([customerId, status])
   @@index([agentId, scheduledAt])
   @@unique([customerId, idempotencyKey])
+}
+
+model BookingOffer {
+  id                    String       @id @default(cuid())
+  bookingId             String
+  booking               Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  agentId               String
+  agent                 AgentProfile @relation("AgentBookingOffers", fields: [agentId], references: [id], onDelete: Cascade)
+  status                String       @default("PENDING")
+  distanceKm            Float?
+  estimatedEarningPaise Int          @default(0)
+  expiresAt             DateTime?
+  respondedAt           DateTime?
+  declineReason         String?
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+
+  @@unique([bookingId, agentId])
+  @@index([agentId, status, createdAt])
 }
 
 model LiveLocation {
@@ -303,6 +456,8 @@ model Payment {
   id                String        @id @default(cuid())
   bookingId         String
   booking           Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  additionalWorkId  String?
+  additionalWork    AdditionalWorkItem? @relation(fields: [additionalWorkId], references: [id], onDelete: SetNull)
   provider          String        @default("razorpay")
   method            String        @default("ONLINE")
   providerOrderId   String?       @unique
@@ -327,14 +482,122 @@ model WalletTransaction {
 }
 
 model Payout {
-  id          String       @id @default(cuid())
-  agentId     String
-  agent       AgentProfile @relation(fields: [agentId], references: [id], onDelete: Cascade)
-  amount      Int
-  status      PayoutStatus @default(PENDING)
-  reference   String?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  id                String       @id @default(cuid())
+  agentId           String
+  agent             AgentProfile @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  amount            Int
+  status            PayoutStatus @default(PENDING)
+  reference         String?
+  method            String?
+  maskedDestination String?
+  failureReason     String?
+  initiatedAt       DateTime     @default(now())
+  completedAt       DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+}
+
+model AdditionalWorkItem {
+  id                         String       @id @default(cuid())
+  bookingId                  String
+  booking                    Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  agentId                    String
+  agent                      AgentProfile @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  customerId                 String
+  initiatedBy                String
+  title                      String
+  description                String
+  reason                     String?
+  preferredTiming            String?
+  originalBookingAmountPaise Int
+  proposedPricePaise         Int?
+  proposedDurationMins       Int?
+  revisedTotalPaise          Int
+  evidencePaths              String[]     @default([])
+  status                     String
+  customerDecisionNote       String?
+  decidedAt                  DateTime?
+  decidedByUserId            String?
+  paymentStatus              String       @default("NOT_REQUIRED")
+  paymentOrderId             String?
+  paymentId                  String?
+  idempotencyKey             String?
+  createdAt                  DateTime     @default(now())
+  updatedAt                  DateTime     @updatedAt
+
+  payments       Payment[]
+  earningEntries AgentEarningEntry[]
+
+  @@index([bookingId, createdAt])
+  @@index([agentId, status, createdAt])
+}
+
+model AgentEarningEntry {
+  id                  String              @id @default(cuid())
+  agentId             String
+  agent               AgentProfile        @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  bookingId           String?
+  booking             Booking?            @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  additionalWorkId    String?
+  additionalWork      AdditionalWorkItem? @relation(fields: [additionalWorkId], references: [id], onDelete: SetNull)
+  entryType           String
+  referenceCode       String
+  serviceName         String
+  customerDisplayName String
+  grossAmountPaise    Int
+  platformFeePaise    Int?
+  netEarningPaise     Int
+  currency            String              @default("INR")
+  status              String
+  note                String?
+  eventKey            String
+  earnedAt            DateTime            @default(now())
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  @@unique([agentId, eventKey])
+  @@index([agentId, earnedAt])
+}
+
+model RewardProgram {
+  id                  String             @id @default(cuid())
+  code                String             @unique
+  title               String
+  description         String
+  category            String
+  pointsValue         Int
+  eligibilityCriteria String
+  targetCount         Int?
+  startsAt            DateTime?
+  endsAt              DateTime?
+  status              String             @default("ACTIVE")
+  isRedemptionEnabled Boolean            @default(false)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  entries AgentRewardEntry[]
+}
+
+model AgentRewardEntry {
+  id               String         @id @default(cuid())
+  agentId          String
+  agent            AgentProfile   @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  programId        String?
+  program          RewardProgram? @relation(fields: [programId], references: [id], onDelete: SetNull)
+  bookingId        String?
+  booking          Booking?       @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  referenceCode    String
+  title            String
+  rewardType       String
+  pointsDelta      Int
+  status           String
+  reason           String?
+  eventKey         String?
+  expiresAt        DateTime?
+  createdByAdminId String?
+  createdAt        DateTime       @default(now())
+
+  @@index([agentId, createdAt])
 }
 
 model Coupon {
@@ -361,12 +624,13 @@ model Coupon {
 }
 
 model ChatMessage {
-  id        String   @id @default(cuid())
-  bookingId String
-  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  senderId  String
-  body      String
-  createdAt DateTime @default(now())
+  id              String   @id @default(cuid())
+  bookingId       String
+  booking         Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  senderId        String
+  body            String
+  clientMessageId String?
+  createdAt       DateTime @default(now())
 
   @@index([bookingId, createdAt])
 }
@@ -382,6 +646,7 @@ model Review {
   rating    Int
   comment   String?
   createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
 }
 
 model Availability {
@@ -432,13 +697,20 @@ model BookingStatusEvent {
 }
 
 model Notification {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title     String
-  body      String
-  isRead    Boolean  @default(false)
-  createdAt DateTime @default(now())
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title          String
+  body           String
+  category       String   @default("BOOKING")
+  deepLinkScreen String?
+  bookingId      String?
+  referenceCode  String?
+  eventKey       String?
+  isRead         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([userId, category, createdAt])
 }
 
 model UserActivity {

@@ -4,19 +4,57 @@ import {
   agentDashboardHandler,
   agentJobDetailHandler,
   agentRequestsListHandler,
+  agentScheduleHandler,
+  bookingChatListHandler,
+  bookingChatSendHandler,
   broadcastRealtime,
+  createAgentBreakValidatedHandler,
+  createAgentTimeOffHandler,
   customerLifecycleNotify,
+  deleteAgentTimeOffHandler,
   deviceTokensHandler,
   dispatchOffersForBooking,
+  enrichAgentServicesWithBookings,
   handleAgentOfferActionAndNotify,
   realtimeAuthHandler,
   realtimeConfigHandler,
   sendFcmToUsers,
   updateAgentOnlineStatusHandler,
+  updateAgentWeeklyScheduleHandler,
 } from "../_shared/agentDispatch.ts";
+import {
+  agentAdditionalWorkListHandler,
+  agentEarningsOverviewHandler,
+  agentPayoutMethodEnhancedHandler,
+  agentQuoteAdditionalWorkHandler,
+  agentRewardsHandler,
+  createAdditionalWorkRazorpayOrderHandler,
+  createAgentAdditionalWorkProposalHandler,
+  createEvidenceUploadUrlHandler,
+  customerBookingAdditionalWorkHandler,
+  customerDecideAdditionalWorkHandler,
+  evaluateRewardsForCompletedBooking,
+  verifyAdditionalWorkRazorpayPaymentHandler,
+} from "../_shared/agentFinanceRewardsWork.ts";
+import {
+  agentProfileSettingsHandler,
+  createSupportEvidenceUploadUrlHandler,
+  markAllNotificationsReadHandler,
+  notificationPreferencesExtendedHandler,
+  notificationsCenterListHandler,
+  paymentSupportHandler,
+} from "../_shared/agentFinalScreens.ts";
+import {
+  cancelAgentWorkTypeRequestHandler,
+  chooseBestAgentsHandler,
+  getAgentBookingReviewHandler,
+  getAgentReviewsSummaryHandler,
+  getAgentWorkTypeStateHandler,
+  requestAgentWorkTypeChangeHandler,
+} from "../_shared/fourFeatures.ts";
 import { importPKCS8, SignJWT } from "https://esm.sh/jose@6.2.4";
 
-export const MARKETPLACE_BUILD_ID = "marketplace-security-v14-customer-and-agent-complete";
+export const MARKETPLACE_BUILD_ID = "marketplace-security-v18-final-support-notif-profile";
 const CURRENT_LEGAL_VERSION = "2026-12-02";
 const ONBOARDING_LANGUAGE_OPTIONS = ["English", "Telugu", "Hindi", "Tamil", "Kannada", "Urdu"];
 const ONBOARDING_EXPERIENCE_OPTIONS = [
@@ -192,7 +230,7 @@ function computeCompletionSummary(input: {
 async function computeAgentOnboarding(userId: string) {
   const [userRes, profileRes, legalRes] = await Promise.all([
     postgrest("User", `select=id,name,email,phone,firebaseUid,role&id=eq.${encodeURIComponent(userId)}&limit=1`),
-    postgrest("AgentProfile", `select=id,name,bio,experienceYears,experienceLabel,languages,profilePhotoPath,hourlyRateInr,coverageRadius,status,verificationStatus&userId=eq.${encodeURIComponent(userId)}&limit=1`),
+    postgrest("AgentProfile", `select=id,name,bio,experienceYears,experienceLabel,languages,profilePhotoPath,hourlyRateInr,coverageRadius,workType,status,verificationStatus&userId=eq.${encodeURIComponent(userId)}&limit=1`),
     postgrest("AgentLegalAcceptance", `select=id,termsVersion,privacyVersion,acceptedAt&userId=eq.${encodeURIComponent(userId)}&termsVersion=eq.${encodeURIComponent(CURRENT_LEGAL_VERSION)}&privacyVersion=eq.${encodeURIComponent(CURRENT_LEGAL_VERSION)}&limit=1`),
   ]);
   const user = userRes.data?.[0] as Record<string, unknown> | undefined;
@@ -240,6 +278,7 @@ async function computeAgentOnboarding(userId: string) {
     servicesConfigured,
     activeServicesCount,
     verificationStatus: verStatus,
+    workType: typeof prof.workType === "string" ? prof.workType : "SERVICE_TO_SERVICE",
     currentStage,
     canAccessDashboard: mobileVerified && legalAccepted && profileCompleted && servicesConfigured && verStatus === "APPROVED",
   };
@@ -456,7 +495,7 @@ async function getAgentServicesConfig(claims: Awaited<ReturnType<typeof verifyBo
     };
   });
   const verStatus = String(prof.verificationStatus ?? "PENDING");
-  return {
+  return await enrichAgentServicesWithBookings(String(prof.id), {
     categories: categoriesList,
     selectedServices,
     configuration: {
@@ -468,7 +507,7 @@ async function getAgentServicesConfig(claims: Awaited<ReturnType<typeof verifyBo
       minRadiusKm: 1,
       maxRadiusKm: 200,
     },
-  };
+  });
 }
 
 async function putAgentServicesConfig(request: Request, claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) {
@@ -545,10 +584,14 @@ async function services(request: Request) {
 
 async function providers(request: Request) {
   const { page, limit, offset } = pagination(request.url);
-  const serviceId = new URL(request.url).searchParams.get("serviceId");
+  const params = new URL(request.url).searchParams;
+  const serviceId = params.get("serviceId");
+  const reqLat = params.get("lat") !== null ? Number(params.get("lat")) : NaN;
+  const reqLng = params.get("lng") !== null ? Number(params.get("lng")) : NaN;
+  const hasCustomerCoords = Number.isFinite(reqLat) && Number.isFinite(reqLng);
   const result = await postgrest(
     "AgentProfile",
-    `select=id,userId,name,bio,experienceYears,verificationStatus,user:User!inner(isSuspended),services:AgentService(serviceId,price,isActive,service:Service(id,name,basePrice))&status=eq.APPROVED&verificationStatus=eq.APPROVED&user.isSuspended=eq.false&offset=${offset}&limit=${limit}&order=createdAt.desc`,
+    `select=id,userId,name,bio,experienceYears,verificationStatus,coverageRadius,isOnline,baseLat,baseLng,user:User!inner(isSuspended),services:AgentService(serviceId,price,isActive,service:Service(id,name,basePrice))&status=eq.APPROVED&verificationStatus=eq.APPROVED&user.isSuspended=eq.false&offset=${offset}&limit=${limit}&order=createdAt.desc`,
   );
   const rows = (result.data ?? []) as Array<Record<string, unknown>>;
   const agentIds = rows.map((r) => String(r.id));
@@ -569,13 +612,23 @@ async function providers(request: Request) {
   }
   const filtered = rows
     .filter((row) => {
+      if (hasCustomerCoords && typeof row.baseLat === "number" && typeof row.baseLng === "number") {
+        const radius = typeof row.coverageRadius === "number" ? row.coverageRadius : 10;
+        const dLat = ((reqLat - row.baseLat) * Math.PI) / 180;
+        const dLng = ((reqLng - row.baseLng) * Math.PI) / 180;
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos((row.baseLat * Math.PI) / 180) * Math.cos((reqLat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+        const distKm = 2 * 6371 * Math.asin(Math.sqrt(a));
+        if (distKm > radius) return false;
+      }
       if (!serviceId) return true;
       const svcs = Array.isArray(row.services) ? row.services as Array<Record<string, unknown>> : [];
-      return svcs.length === 0 || svcs.some((s) => s.serviceId === serviceId && s.isActive !== false);
+      return svcs.some((s) => s.serviceId === serviceId && s.isActive === true);
     })
     .map((row) => {
       const stats = reviewMap.get(String(row.id));
       const rating = stats && stats.count > 0 ? Number((stats.sum / stats.count).toFixed(1)) : null;
+      const svcs = Array.isArray(row.services) ? row.services as Array<Record<string, unknown>> : [];
+      const matched = serviceId ? svcs.find((s) => s.serviceId === serviceId && s.isActive === true) : null;
       return {
         id: row.id,
         userId: row.userId,
@@ -583,6 +636,9 @@ async function providers(request: Request) {
         bio: row.bio ?? null,
         experienceYears: row.experienceYears ?? null,
         verificationStatus: row.verificationStatus,
+        coverageRadiusKm: typeof row.coverageRadius === "number" ? row.coverageRadius : 10,
+        isOnline: Boolean(row.isOnline),
+        hourlyRatePaise: matched && typeof matched.price === "number" ? matched.price : null,
         rating,
         reviewCount: stats?.count ?? 0,
       };
@@ -693,15 +749,20 @@ async function bookings(claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>, 
   const { page, limit, offset } = pagination(request.url);
   const result = await postgrest(
     "Booking",
-    `select=id,status,totalAmount,scheduledAt,durationMins,agentId,serviceId,addressId,notes,createdAt,service:Service(id,name,slug,basePrice),agent:AgentProfile(id,name),address:Address(id,label,line1,city,pincode,lat,lng),payments:Payment(id,status,amount,providerOrderId,createdAt),review:Review(id,rating,comment,createdAt)&customerId=eq.${encodeURIComponent(claims.userId)}&offset=${offset}&limit=${limit}&order=createdAt.desc`,
+    `select=id,status,totalAmount,scheduledAt,durationMins,agentId,serviceId,addressId,notes,createdAt,service:Service(id,name,basePrice),agent:AgentProfile(id,name),address:Address(id,label,line1,city,pincode,lat,lng),payments:Payment(id,status,amount,providerOrderId,createdAt),review:Review(id,rating,comment,createdAt)&customerId=eq.${encodeURIComponent(claims.userId)}&offset=${offset}&limit=${limit}&order=createdAt.desc`,
   );
-  return { bookings: result.data ?? [], pagination: { page, limit, total: result.count } };
+  const normalized = ((result.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+    ...row,
+    payments: Array.isArray(row.payments) ? row.payments : [],
+    review: Array.isArray(row.review) ? (row.review[0] ?? null) : (row.review ?? null),
+  }));
+  return { bookings: normalized, pagination: { page, limit, total: result.count } };
 }
 
 async function bookingDetails(claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>, bookingId: string) {
   const result = await postgrest(
     "Booking",
-    `select=id,status,totalAmount,hourlyRate,scheduledAt,durationMins,agentId,serviceId,addressId,notes,createdAt,updatedAt,service:Service(id,name,slug,description,basePrice),agent:AgentProfile(id,name,bio,experienceYears),address:Address(id,label,line1,landmark,city,pincode,lat,lng)&id=eq.${encodeURIComponent(bookingId)}&customerId=eq.${encodeURIComponent(claims.userId)}&limit=1`,
+    `select=id,status,totalAmount,hourlyRate,scheduledAt,durationMins,agentId,serviceId,addressId,notes,createdAt,updatedAt,service:Service(id,name,description,basePrice),agent:AgentProfile(id,name,bio,experienceYears),address:Address(id,label,line1,landmark,city,pincode,lat,lng)&id=eq.${encodeURIComponent(bookingId)}&customerId=eq.${encodeURIComponent(claims.userId)}&limit=1`,
   );
   const booking = result.data?.[0];
   if (!booking) return errorResponse("NOT_FOUND", "Booking not found.", 404);
@@ -732,7 +793,7 @@ async function wallet(claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) {
 }
 
 async function notifications(claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) {
-  const result = await postgrest("Notification", `select=id,title,body,type,isRead,createdAt&userId=eq.${encodeURIComponent(claims.userId)}&order=createdAt.desc&limit=50`);
+  const result = await postgrest("Notification", `select=id,title,body,isRead,createdAt&userId=eq.${encodeURIComponent(claims.userId)}&order=createdAt.desc&limit=50`);
   return { notifications: result.data ?? [], unreadCount: (result.data ?? []).filter((item: Record<string, unknown>) => item.isRead === false).length };
 }
 
@@ -747,7 +808,7 @@ async function agentJobs(request: Request, claims: Awaited<ReturnType<typeof ver
   const agentId = profile.data?.[0]?.id;
   const { page, limit, offset } = pagination(request.url);
   if (!agentId) return { jobs: [], pagination: { page, limit, total: 0 } };
-  const result = await postgrest("Booking", `select=id,status,totalAmount,scheduledAt,durationMins,agentId,serviceId,service:Service(id,name,slug,basePrice)&agentId=eq.${encodeURIComponent(agentId)}&order=scheduledAt.desc&offset=${offset}&limit=${limit}`);
+  const result = await postgrest("Booking", `select=id,status,totalAmount,scheduledAt,durationMins,agentId,serviceId,service:Service(id,name,basePrice)&agentId=eq.${encodeURIComponent(agentId)}&order=scheduledAt.desc&offset=${offset}&limit=${limit}`);
   return { jobs: result.data ?? [], pagination: { page, limit, total: result.count } };
 }
 
@@ -784,30 +845,6 @@ async function agentAvailability(claims: Awaited<ReturnType<typeof verifyBookAmi
   if (!agentId) return errorResponse("FORBIDDEN", "Professional profile is unavailable.", 403);
   const result = await postgrest("Availability", `select=id,date,startTime,endTime,isBooked,active&agentId=eq.${encodeURIComponent(agentId)}&active=eq.true&order=date.asc,startTime.asc&limit=100`);
   return { availability: result.data ?? [] };
-}
-
-async function agentSchedule(claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) {
-  const result = await postgrest("AgentProfile", `select=id,weeklyHours:AgentWeeklyHour(id,dayOfWeek,startTime,endTime,isClosed)&userId=eq.${encodeURIComponent(claims.userId)}&limit=1`);
-  const agent = result.data?.[0];
-  if (!agent) return errorResponse("FORBIDDEN", "Professional profile is unavailable.", 403);
-  const breaksRes = await postgrest("AgentBreak", `select=id,dayOfWeek,startTime,endTime&agentId=eq.${encodeURIComponent(String(agent.id))}&order=dayOfWeek.asc,startTime.asc`);
-  return { schedule: { ...agent, breaks: breaksRes.data ?? [] } };
-}
-
-async function createAgentBreak(request: Request, claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) {
-  const profile = await postgrest("AgentProfile", `select=id&userId=eq.${encodeURIComponent(claims.userId)}&limit=1`);
-  const agentId = profile.data?.[0]?.id as string | undefined;
-  if (!agentId) return errorResponse("FORBIDDEN", "Professional profile is unavailable.", 403);
-  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
-  const dayOfWeek = Number(body?.dayOfWeek);
-  const startTime = typeof body?.startTime === "string" ? body.startTime.trim() : "";
-  const endTime = typeof body?.endTime === "string" ? body.endTime.trim() : "";
-  if (!Number.isInteger(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6 || !/^\d{2}:\d{2}$/.test(startTime) || !/^\d{2}:\d{2}$/.test(endTime) || startTime >= endTime) {
-    return errorResponse("VALIDATION_ERROR", "Valid dayOfWeek, startTime, and endTime are required.", 400);
-  }
-  const now = new Date().toISOString();
-  const inserted = await postgrest("AgentBreak", "select=id,dayOfWeek,startTime,endTime", "POST", { id: newId(), agentId, dayOfWeek, startTime, endTime, updatedAt: now });
-  return { break: inserted.data?.[0] ?? null };
 }
 
 async function deleteAgentBreak(claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>, breakId: string) {
@@ -909,25 +946,62 @@ async function slots(request: Request) {
   const blocked: Array<{ start: number; end: number }> = [];
   const day = new Date(`${date}T12:00:00+05:30`).getUTCDay();
 
+  let effectiveHourlyRate = service.basePrice;
   if (agentId) {
-    const agentResult = await postgrest("AgentProfile", `select=id,verificationStatus,weeklyHours:AgentWeeklyHour(dayOfWeek,startTime,endTime,isClosed)&id=eq.${encodeURIComponent(agentId)}&limit=1`);
-    const agent = agentResult.data?.[0] as { id: string; verificationStatus: string; weeklyHours?: Array<Record<string, unknown>> } | undefined;
+    const agentResult = await postgrest(
+      "AgentProfile",
+      `select=id,verificationStatus,weeklyHours:AgentWeeklyHour(dayOfWeek,startTime,endTime,isClosed),services:AgentService(serviceId,price,isActive)&id=eq.${encodeURIComponent(agentId)}&limit=1`,
+    );
+    const agent = agentResult.data?.[0] as {
+      id: string;
+      verificationStatus: string;
+      weeklyHours?: Array<Record<string, unknown>>;
+      services?: Array<{ serviceId?: string; price?: number; isActive?: boolean }>;
+    } | undefined;
     if (!agent || agent.verificationStatus !== "APPROVED") return errorResponse("NOT_FOUND", "Approved professional not found.", 404);
-    const weekly = Array.isArray(agent.weeklyHours) ? agent.weeklyHours.find((item) => item.dayOfWeek === day) : null;
-    if (weekly?.isClosed) {
-      return { date, timezone: "Asia/Kolkata", durationMins: duration, slots: [], quotation: { hourlyRate: service.basePrice, totalAmount: Math.round(service.basePrice * duration / 60) } };
+    const offeredServices = Array.isArray(agent.services) ? agent.services : [];
+    const matchedService = offeredServices.find((s) => s.serviceId === serviceId && s.isActive === true);
+    if (!matchedService) {
+      return {
+        date,
+        timezone: "Asia/Kolkata",
+        durationMins: duration,
+        slots: [],
+        quotation: { hourlyRate: service.basePrice, totalAmount: Math.round(service.basePrice * duration / 60) },
+        unavailableReason: "SERVICE_INACTIVE",
+      };
+    }
+    if (typeof matchedService.price === "number" && matchedService.price > 0) {
+      effectiveHourlyRate = matchedService.price;
+    }
+    const weeklyRows = Array.isArray(agent.weeklyHours) ? agent.weeklyHours : [];
+    const weekly = weeklyRows.find((item) => Number(item.dayOfWeek) === day) ?? null;
+    if (weeklyRows.length > 0 && (!weekly || weekly.isClosed === true)) {
+      return {
+        date,
+        timezone: "Asia/Kolkata",
+        durationMins: duration,
+        slots: [],
+        quotation: { hourlyRate: effectiveHourlyRate, totalAmount: Math.round(effectiveHourlyRate * duration / 60) },
+      };
     }
     const parsedStart = parseHhmm(typeof weekly?.startTime === "string" ? weekly.startTime : "08:00");
     const parsedEnd = parseHhmm(typeof weekly?.endTime === "string" ? weekly.endTime : "21:00");
     if (parsedStart === null || parsedEnd === null || parsedEnd <= parsedStart) {
-      return { date, timezone: "Asia/Kolkata", durationMins: duration, slots: [], quotation: { hourlyRate: service.basePrice, totalAmount: Math.round(service.basePrice * duration / 60) } };
+      return {
+        date,
+        timezone: "Asia/Kolkata",
+        durationMins: duration,
+        slots: [],
+        quotation: { hourlyRate: effectiveHourlyRate, totalAmount: Math.round(effectiveHourlyRate * duration / 60) },
+      };
     }
     startMins = parsedStart;
     endMins = parsedEnd;
     const windowStart = new Date(`${date}T${String(Math.floor(startMins / 60)).padStart(2, "0")}:${String(startMins % 60).padStart(2, "0")}:00+05:30`);
     const windowEnd = new Date(`${date}T${String(Math.floor(endMins / 60)).padStart(2, "0")}:${String(endMins % 60).padStart(2, "0")}:00+05:30`);
     const [bookingsResult, timeOffResult, breaksResult] = await Promise.all([
-      postgrest("Booking", `select=id,scheduledAt,durationMins&agentId=eq.${encodeURIComponent(agentId)}&status=in.(PENDING_PAYMENT,AWAITING_AGENT,ACCEPTED,CONFIRMED,ASSIGNED,IN_PROGRESS)&scheduledAt=gte.${encodeURIComponent(windowStart.toISOString())}&scheduledAt=lte.${encodeURIComponent(windowEnd.toISOString())}`),
+      postgrest("Booking", `select=id,scheduledAt,durationMins&agentId=eq.${encodeURIComponent(agentId)}&status=in.(PENDING_PAYMENT,AWAITING_AGENT,ACCEPTED,CONFIRMED,ASSIGNED,ON_THE_WAY,ARRIVED,IN_PROGRESS)&scheduledAt=gte.${encodeURIComponent(windowStart.toISOString())}&scheduledAt=lte.${encodeURIComponent(windowEnd.toISOString())}`),
       postgrest("AgentTimeOff", `select=startAt,endAt&agentId=eq.${encodeURIComponent(agentId)}&startAt=lte.${encodeURIComponent(windowEnd.toISOString())}&endAt=gte.${encodeURIComponent(windowStart.toISOString())}`),
       postgrest("AgentBreak", `select=startTime,endTime&agentId=eq.${encodeURIComponent(agentId)}&dayOfWeek=eq.${day}`).catch(() => ({ data: [] })),
     ]);
@@ -961,7 +1035,7 @@ async function slots(request: Request) {
     timezone: "Asia/Kolkata",
     durationMins: duration,
     slots: available,
-    quotation: { hourlyRate: service.basePrice, totalAmount: Math.round(service.basePrice * duration / 60) },
+    quotation: { hourlyRate: effectiveHourlyRate, totalAmount: Math.round(effectiveHourlyRate * duration / 60) },
   };
 }
 
@@ -992,34 +1066,11 @@ async function coupon(request: Request, _claims: Awaited<ReturnType<typeof verif
 }
 
 async function chatMessages(claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>, bookingId: string) {
-  const booking = await postgrest("Booking", `select=id,customerId,agent:AgentProfile(userId)&id=eq.${encodeURIComponent(bookingId)}&limit=1`);
-  const item = booking.data?.[0];
-  const agentUserId = item?.agent?.userId;
-  if (!item || (item.customerId !== claims.userId && agentUserId !== claims.userId)) return errorResponse("FORBIDDEN", "Not a participant of this booking.", 403);
-  const messages = await postgrest("ChatMessage", `select=id,bookingId,senderId,body,createdAt&bookingId=eq.${encodeURIComponent(bookingId)}&order=createdAt.asc&limit=100`);
-  return { messages: messages.data ?? [] };
+  return await bookingChatListHandler(claims, bookingId);
 }
 
 async function sendChatMessage(request: Request, claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>, bookingId: string) {
-  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
-  const text = typeof body?.body === "string" ? body.body.trim() : "";
-  if (!text || text.length > 2000) return errorResponse("VALIDATION_ERROR", "Message must be between 1 and 2000 characters.", 400);
-  const booking = await postgrest("Booking", `select=id,customerId,agent:AgentProfile(userId)&id=eq.${encodeURIComponent(bookingId)}&limit=1`);
-  const item = booking.data?.[0];
-  const agentUserId = item?.agent?.userId;
-  if (!item || (item.customerId !== claims.userId && agentUserId !== claims.userId)) return errorResponse("FORBIDDEN", "Not a participant of this booking.", 403);
-  const result = await postgrest("ChatMessage", "select=id,bookingId,senderId,body,createdAt", "POST", { id: newId(), bookingId, senderId: claims.userId, body: text });
-  const recipientId = item.customerId === claims.userId ? agentUserId : item.customerId;
-  let notificationDispatched = false;
-  try {
-    await rpc("bookamigo_emit_chat_notification", { p_booking_id: bookingId, p_sender_id: claims.userId });
-    notificationDispatched = true;
-  } catch { /* fallback below */ }
-  if (typeof recipientId === "string" && recipientId) {
-    await sendFcmToUser(recipientId, "CHAT", "New message on BookAmigo", text.slice(0, 120), { bookingId, type: "chat" });
-    notificationDispatched = true;
-  }
-  return { message: result.data?.[0] ?? null, notificationDispatched };
+  return await bookingChatSendHandler(request, claims, bookingId);
 }
 
 async function createBooking(request: Request, claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) {
@@ -1037,6 +1088,34 @@ async function createBooking(request: Request, claims: Awaited<ReturnType<typeof
 
   if (typeof serviceId !== "string" || typeof addressId !== "string" || typeof scheduledAt !== "string" || !Number.isInteger(durationMins)) {
     return errorResponse("VALIDATION_ERROR", "Service, address, schedule time, and duration are required.", 400);
+  }
+  if (rawAgent) {
+    const [agentCheckRes, svcCheckRes] = await Promise.all([
+      postgrest(
+        "AgentProfile",
+        `select=id,status,verificationStatus,isOnline,user:User!inner(isDeleted,isSuspended)&id=eq.${encodeURIComponent(rawAgent)}&limit=1`,
+      ),
+      postgrest(
+        "AgentService",
+        `select=id,isActive&agentId=eq.${encodeURIComponent(rawAgent)}&serviceId=eq.${encodeURIComponent(serviceId)}&isActive=eq.true&limit=1`,
+      ),
+    ]);
+    const agentRow = agentCheckRes.data?.[0] as { status?: string; verificationStatus?: string; isOnline?: boolean; user?: { isDeleted?: boolean; isSuspended?: boolean } } | undefined;
+    if (
+      !agentRow ||
+      agentRow.status !== "APPROVED" ||
+      agentRow.verificationStatus !== "APPROVED" ||
+      agentRow.isOnline !== true ||
+      agentRow.user?.isDeleted === true ||
+      agentRow.user?.isSuspended === true ||
+      !(svcCheckRes.data ?? []).length
+    ) {
+      return errorResponse(
+        "AGENT_UNAVAILABLE",
+        "The selected professional is currently offline or unavailable for this service. Please choose another professional or use Order Now for automatic assignment.",
+        409,
+      );
+    }
   }
   try {
     let booking = await rpc("bookamigo_create_booking", {
@@ -1094,6 +1173,7 @@ async function createBooking(request: Request, claims: Awaited<ReturnType<typeof
     if (message.includes("BOOKING_IN_PAST")) return errorResponse("VALIDATION_ERROR", "Selected booking time must be in the future.", 400);
     if (message.includes("SLOT_UNAVAILABLE") || message.includes("OUTSIDE_WORKING_HOURS") || message.includes("TIME_OFF_CONFLICT") || message.includes("BREAK_CONFLICT")) return errorResponse("CONFLICT", "The selected time slot is not available.", 409);
     if (message.includes("ADDRESS_NOT_OWNED")) return errorResponse("FORBIDDEN", "Invalid service address.", 403);
+    if (message.includes("OUTSIDE_SERVICE_RADIUS")) return errorResponse("CONFLICT", "The selected professional does not cover this service address.", 409);
     if (message.includes("AGENT_NOT_APPROVED") || message.includes("SERVICE_NOT_FOUND") || message.includes("CATEGORY_DISABLED") || message.includes("SERVICE_NOT_ELIGIBLE")) return errorResponse("NOT_FOUND", "The selected service or professional is currently unavailable.", 404);
     if (message.includes("IDEMPOTENCY_PAYLOAD_CONFLICT")) return errorResponse("CONFLICT", "This booking request key was already used.", 409);
     return errorResponse("BOOKING_FAILED", "We couldn't create this booking right now.", 409);
@@ -1133,10 +1213,15 @@ async function lifecycle(request: Request, claims: Awaited<ReturnType<typeof ver
     const bookingRes = await postgrest("Booking", `select=customerId&id=eq.${encodeURIComponent(bookingId)}&limit=1`);
     const customerId = result?.customerId ?? (bookingRes.data?.[0]?.customerId as string | undefined);
     await customerLifecycleNotify(customerId, bookingId, result?.status ?? nextStatus, result?.serviceName, claims.userId);
+    if ((result?.status ?? nextStatus) === "COMPLETED") {
+      await evaluateRewardsForCompletedBooking(bookingId).catch(() => null);
+    }
     if (customerId) {
       const titleMap: Record<string, string> = {
         ACCEPTED: "Agent Accepted Your Request",
         ASSIGNED: "Agent Assigned & Visiting",
+        ON_THE_WAY: "Agent Is On The Way",
+        ARRIVED: "Agent Has Arrived",
         IN_PROGRESS: "Service Started",
         COMPLETED: "Work Completed — Pay & Rate",
       };
@@ -1431,15 +1516,23 @@ async function razorpayWebhook(request: Request) {
   const orderId = paymentEntity?.order_id;
   const paymentId = paymentEntity?.id;
   if (!orderId || !paymentId) return { ignored: true };
-  const found = await postgrest("Payment", `select=id,bookingId,status&providerOrderId=eq.${encodeURIComponent(orderId)}&limit=1`);
-  const existing = found.data?.[0] as { id: string; bookingId: string; status: string } | undefined;
+  const found = await postgrest("Payment", `select=id,bookingId,additionalWorkId,status&providerOrderId=eq.${encodeURIComponent(orderId)}&limit=1`);
+  const existing = found.data?.[0] as { id: string; bookingId: string; additionalWorkId?: string | null; status: string } | undefined;
   if (!existing) return { ignored: true };
   if (existing.status === "PAID" && event.event === "payment.captured") return { idempotent: true, paymentId: existing.id };
   const now = new Date().toISOString();
   if (event.event === "payment.captured") {
     await postgrest("Payment", `id=eq.${encodeURIComponent(existing.id)}`, "PATCH", { status: "PAID", providerPaymentId: paymentId, updatedAt: now });
-    await postgrest("Booking", `id=eq.${encodeURIComponent(existing.bookingId)}&status=eq.PENDING_PAYMENT`, "PATCH", { status: "AWAITING_AGENT", updatedAt: now });
-    await logStatusEvent(existing.bookingId, null, "AWAITING_AGENT", "Payment captured via Razorpay webhook");
+    if (existing.additionalWorkId) {
+      await postgrest("AdditionalWorkItem", `id=eq.${encodeURIComponent(existing.additionalWorkId)}`, "PATCH", {
+        paymentStatus: "PAID",
+        paymentId,
+        updatedAt: now,
+      });
+    } else {
+      await postgrest("Booking", `id=eq.${encodeURIComponent(existing.bookingId)}&status=eq.PENDING_PAYMENT`, "PATCH", { status: "AWAITING_AGENT", updatedAt: now });
+      await logStatusEvent(existing.bookingId, null, "AWAITING_AGENT", "Payment captured via Razorpay webhook");
+    }
     const bookingRes = await postgrest("Booking", `select=customerId&id=eq.${encodeURIComponent(existing.bookingId)}&limit=1`);
     const customerId = bookingRes.data?.[0]?.customerId;
     if (typeof customerId === "string" && customerId) {
@@ -1447,6 +1540,9 @@ async function razorpayWebhook(request: Request) {
     }
   } else if (event.event === "payment.failed") {
     await postgrest("Payment", `id=eq.${encodeURIComponent(existing.id)}`, "PATCH", { status: "FAILED", providerPaymentId: paymentId, updatedAt: now });
+    if (existing.additionalWorkId) {
+      await postgrest("AdditionalWorkItem", `id=eq.${encodeURIComponent(existing.additionalWorkId)}`, "PATCH", { paymentStatus: "FAILED", updatedAt: now });
+    }
   } else if (event.event === "refund.processed") {
     await postgrest("Payment", `id=eq.${encodeURIComponent(existing.id)}`, "PATCH", { status: "REFUNDED", updatedAt: now });
   }
@@ -1541,33 +1637,86 @@ export async function handleRequest(request: Request) {
     }
     const locationMatch = path.match(/^customer\/bookings\/([^/]+)\/location$/);
     if (locationMatch && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); const data = await bookingLocation(claims, locationMatch[1]); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
-    if (path === "notifications/preferences" && (request.method === "GET" || request.method === "PATCH")) { const claims = await verifyBookAmigoJwt(request); const data = await preferences(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
-    if (path === "support/tickets" && (request.method === "GET" || request.method === "POST")) { const claims = await verifyBookAmigoJwt(request); const data = await supportTickets(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data }), request.method === "POST" ? 201 : 200); }
+    if (path === "notifications/preferences" && (request.method === "GET" || request.method === "PATCH")) { const claims = await verifyBookAmigoJwt(request); const data = await notificationPreferencesExtendedHandler(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
+    if ((path === "support/tickets" || path === "agent/payment-support") && (request.method === "GET" || request.method === "POST")) { const claims = await verifyBookAmigoJwt(request); const data = await paymentSupportHandler(request, claims, signStorageObject); return data instanceof Response ? data : json(withMeta({ ok: true, data }), request.method === "POST" ? 201 : 200); }
+    if (path === "agent/payment-support/evidence-upload-url" && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); const data = await createSupportEvidenceUploadUrlHandler(request, claims, signStorageObject); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
+    if (path === "agent/settings" && (request.method === "GET" || request.method === "PATCH")) { const claims = await verifyBookAmigoJwt(request); const data = await agentProfileSettingsHandler(request, claims, signStorageObject); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
     const publishLocationMatch = path.match(/^agent\/bookings\/([^/]+)\/location$/);
     if (publishLocationMatch && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); const data = await publishLocation(request, claims, publishLocationMatch[1]); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
-    if (path === "agent/payout-method" && (request.method === "GET" || request.method === "PUT")) { const claims = await verifyBookAmigoJwt(request); if (claims.role !== "AGENT") return errorResponse("FORBIDDEN", "Professional access is required.", 403); const data = await payoutMethod(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
+    if (path === "agent/payout-method" && (request.method === "GET" || request.method === "PUT")) { const claims = await verifyBookAmigoJwt(request); const data = await agentPayoutMethodEnhancedHandler(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
     const offerAcceptMatch = path.match(/^agent\/jobs\/([^/]+)\/(accept|reject)$/);
     if (offerAcceptMatch && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); const data = await agentOfferAction(request, claims, offerAcceptMatch[1], offerAcceptMatch[2] === "accept"); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
     if (path === "account/delete" && request.method === "DELETE") { const claims = await verifyBookAmigoJwt(request); const data = await deleteAccount(claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
     if (path === "device-tokens" && (request.method === "POST" || request.method === "DELETE")) { const claims = await verifyBookAmigoJwt(request); const data = await deviceTokensHandler(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
     if (path === "realtime/config" && request.method === "GET") { await verifyBookAmigoJwt(request); return json(withMeta({ ok: true, data: realtimeConfigHandler() })); }
     if (path === "realtime/auth" && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); const data = await realtimeAuthHandler(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
+    if (path === "customer/choose-best-agents" && request.method === "GET") {
+      const claims = await verifyBookAmigoJwt(request);
+      if (claims.role !== "CUSTOMER") return errorResponse("FORBIDDEN", "Customer access is required.", 403);
+      return json(withMeta({ ok: true, data: await chooseBestAgentsHandler(request, claims, signStorageObject) }));
+    }
+    if (path === "agent/work-type" && request.method === "GET") {
+      const claims = await verifyBookAmigoJwt(request);
+      const data = await getAgentWorkTypeStateHandler(claims);
+      return data instanceof Response ? data : json(withMeta({ ok: true, data }));
+    }
+    if (path === "agent/work-type/change-requests" && request.method === "POST") {
+      const claims = await verifyBookAmigoJwt(request);
+      const data = await requestAgentWorkTypeChangeHandler(request, claims);
+      return data instanceof Response ? data : json(withMeta({ ok: true, data }), 201);
+    }
+    const cancelWorkTypeMatch = path.match(/^agent\/work-type\/change-requests\/([^/]+)\/cancel$/);
+    if (cancelWorkTypeMatch && request.method === "POST") {
+      const claims = await verifyBookAmigoJwt(request);
+      const data = await cancelAgentWorkTypeRequestHandler(claims, cancelWorkTypeMatch[1]);
+      return data instanceof Response ? data : json(withMeta({ ok: true, data }));
+    }
+    if (path === "agent/reviews" && request.method === "GET") {
+      const claims = await verifyBookAmigoJwt(request);
+      const data = await getAgentReviewsSummaryHandler(request, claims);
+      return data instanceof Response ? data : json(withMeta({ ok: true, data }));
+    }
+    const agentBookingReviewMatch = path.match(/^agent\/bookings\/([^/]+)\/review$/);
+    if (agentBookingReviewMatch && request.method === "GET") {
+      const claims = await verifyBookAmigoJwt(request);
+      const data = await getAgentBookingReviewHandler(claims, agentBookingReviewMatch[1]);
+      return data instanceof Response ? data : json(withMeta({ ok: true, data }));
+    }
     if (path === "agent/dashboard" && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); const data = await agentDashboardHandler(claims, signStorageObject); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
     if (path === "agent/online-status" && request.method === "PUT") { const claims = await verifyBookAmigoJwt(request); const data = await updateAgentOnlineStatusHandler(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
     if (path === "agent/requests" && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); const data = await agentRequestsListHandler(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
-    if (path === "notifications" && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); return json(withMeta({ ok: true, data: await notifications(claims) })); }
+    if (path === "notifications" && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); const data = await notificationsCenterListHandler(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
+    if (path === "notifications/read-all" && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); const data = await markAllNotificationsReadHandler(claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
     if (path === "agent/jobs" && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); if (claims.role !== "AGENT") return errorResponse("FORBIDDEN", "Professional access is required.", 403); return json(withMeta({ ok: true, data: await agentJobs(request, claims) })); }
     const agentJobDetailMatch = path.match(/^agent\/jobs\/([^/]+)$/);
     if (agentJobDetailMatch && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); const data = await agentJobDetailHandler(claims, agentJobDetailMatch[1]); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
-    if (path === "agent/earnings" && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); if (claims.role !== "AGENT") return errorResponse("FORBIDDEN", "Professional access is required.", 403); const data = await agentEarnings(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
+    if (path === "agent/earnings" && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); const data = await agentEarningsOverviewHandler(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
+    if (path === "agent/rewards" && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); const data = await agentRewardsHandler(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
+    if (path === "agent/additional-work" && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); const data = await agentAdditionalWorkListHandler(request, claims, signStorageObject); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
+    if (path === "agent/additional-work" && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); const data = await createAgentAdditionalWorkProposalHandler(request, claims, signStorageObject); return data instanceof Response ? data : json(withMeta({ ok: true, data }), 201); }
+    if (path === "agent/additional-work/evidence-upload-url" && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); const data = await createEvidenceUploadUrlHandler(request, claims, signStorageObject); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
+    const agentQuoteAwMatch = path.match(/^agent\/additional-work\/([^/]+)\/quote$/);
+    if (agentQuoteAwMatch && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); const data = await agentQuoteAdditionalWorkHandler(request, claims, agentQuoteAwMatch[1], signStorageObject); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
+    const custBookingAwMatch = path.match(/^customer\/bookings\/([^/]+)\/additional-work$/);
+    if (custBookingAwMatch && (request.method === "GET" || request.method === "POST")) { const claims = await verifyBookAmigoJwt(request); const data = await customerBookingAdditionalWorkHandler(request, claims, custBookingAwMatch[1], signStorageObject); return data instanceof Response ? data : json(withMeta({ ok: true, data }), request.method === "POST" ? 201 : 200); }
+    const custDecideAwMatch = path.match(/^customer\/additional-work\/([^/]+)\/decision$/);
+    if (custDecideAwMatch && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); const data = await customerDecideAdditionalWorkHandler(request, claims, custDecideAwMatch[1], signStorageObject); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
+    const custPayAwMatch = path.match(/^customer\/additional-work\/([^/]+)\/payment$/);
+    if (custPayAwMatch && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); const data = await createAdditionalWorkRazorpayOrderHandler(claims, custPayAwMatch[1]); return data instanceof Response ? data : json(withMeta({ ok: true, data }), 201); }
+    const custVerifyAwMatch = path.match(/^customer\/additional-work\/([^/]+)\/payment\/verify$/);
+    if (custVerifyAwMatch && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); const data = await verifyAdditionalWorkRazorpayPaymentHandler(request, claims, custVerifyAwMatch[1], verifyHmacSha256Hex); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
     const payoutMatch = path.match(/^agent\/earnings\/([^/]+)$/);
     if (payoutMatch && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); if (claims.role !== "AGENT") return errorResponse("FORBIDDEN", "Professional access is required.", 403); const data = await agentPayoutDetail(claims, payoutMatch[1]); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
     if (path === "agent/availability" && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); if (claims.role !== "AGENT") return errorResponse("FORBIDDEN", "Professional access is required.", 403); const data = await agentAvailability(claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
-    if (path === "agent/schedule" && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); if (claims.role !== "AGENT") return errorResponse("FORBIDDEN", "Professional access is required.", 403); const data = await agentSchedule(claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
-    if (path === "agent/schedule/breaks" && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); if (claims.role !== "AGENT") return errorResponse("FORBIDDEN", "Professional access is required.", 403); const data = await createAgentBreak(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data }), 201); }
+    if (path === "agent/schedule" && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); const data = await agentScheduleHandler(claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
+    if (path === "agent/schedule/weekly" && request.method === "PUT") { const claims = await verifyBookAmigoJwt(request); const data = await updateAgentWeeklyScheduleHandler(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
+    if (path === "agent/schedule/breaks" && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); const data = await createAgentBreakValidatedHandler(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data }), 201); }
     if (path === "agent/schedule/copy" && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); if (claims.role !== "AGENT") return errorResponse("FORBIDDEN", "Professional access is required.", 403); const data = await copyAgentSchedule(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
     const breakMatch = path.match(/^agent\/schedule\/breaks\/([^/]+)$/);
     if (breakMatch && request.method === "DELETE") { const claims = await verifyBookAmigoJwt(request); if (claims.role !== "AGENT") return errorResponse("FORBIDDEN", "Professional access is required.", 403); const data = await deleteAgentBreak(claims, breakMatch[1]); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
+    if (path === "agent/schedule/time-off" && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); const data = await createAgentTimeOffHandler(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data }), 201); }
+    const timeOffMatch = path.match(/^agent\/schedule\/time-off\/([^/]+)$/);
+    if (timeOffMatch && request.method === "DELETE") { const claims = await verifyBookAmigoJwt(request); const data = await deleteAgentTimeOffHandler(claims, timeOffMatch[1]); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
     const notificationReadMatch = path.match(/^notifications\/([^/]+)\/read$/);
     if (notificationReadMatch && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); const data = await markNotificationRead(claims, notificationReadMatch[1]); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
     const bookingDetailMatch = path.match(/^customer\/bookings\/([^/]+)$/);

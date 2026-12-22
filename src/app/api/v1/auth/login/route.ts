@@ -7,7 +7,6 @@ import { apiError, apiOk, parseJsonBody } from '@/lib/api/v1';
 const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
-  role: z.enum(['CUSTOMER', 'AGENT']).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -20,34 +19,13 @@ export async function POST(req: NextRequest) {
     include: { agentProfile: { select: { status: true } } },
   });
 
-  if (!user || user.isDeleted || !user.passwordHash) {
+  if (!user || !user.passwordHash || user.isSuspended) {
     return apiError('UNAUTHORIZED', 'Invalid email or password.', 401);
   }
 
   const valid = await verifyPassword(body.data.password, user.passwordHash);
   if (!valid) {
     return apiError('UNAUTHORIZED', 'Invalid email or password.', 401);
-  }
-
-  if (user.isSuspended) {
-    return apiError('FORBIDDEN', 'This account has been suspended.', 403);
-  }
-
-  if (user.role === 'ADMIN') {
-    return apiError('FORBIDDEN', 'Admin accounts cannot sign in via the mobile app.', 403);
-  }
-
-  if (body.data.role && user.role !== body.data.role) {
-    const expectedLabel = user.role === 'AGENT' ? 'Service Professional' : 'Customer';
-    return apiError(
-      'ROLE_MISMATCH',
-      `This account is registered as a ${expectedLabel}. Please select ${expectedLabel} to sign in.`,
-      403
-    );
-  }
-
-  if (user.role === 'AGENT' && user.agentProfile?.status !== 'APPROVED') {
-    return apiError('FORBIDDEN', 'Professional account is not approved.', 403);
   }
 
   const token = await signSessionToken({
@@ -62,7 +40,6 @@ export async function POST(req: NextRequest) {
     user: {
       id: user.id,
       email: user.email,
-      phone: user.phone,
       name: user.name,
       role: user.role,
       agentStatus: user.agentProfile?.status ?? null,

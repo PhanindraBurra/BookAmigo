@@ -1,8 +1,31 @@
 package com.bookamigo.shared.platform
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.ImageBitmap
 import com.bookamigo.shared.model.AuthUser
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
+
+data class NotificationDeepLinkTarget(
+    val openScreen: String,
+    val bookingId: String? = null,
+    val offerId: String? = null,
+)
+
+object NotificationDeepLinkBus {
+    private val _pendingTarget = MutableStateFlow<NotificationDeepLinkTarget?>(null)
+    val pendingTarget: StateFlow<NotificationDeepLinkTarget?> = _pendingTarget.asStateFlow()
+
+    fun publish(target: NotificationDeepLinkTarget) {
+        _pendingTarget.value = target
+    }
+
+    fun clear() {
+        _pendingTarget.value = null
+    }
+}
 
 interface SecureTokenStorage {
     suspend fun saveSession(token: String, user: AuthUser, refreshToken: String? = null)
@@ -76,12 +99,94 @@ interface LocationProvider {
     fun stopUpdates()
 }
 
+sealed interface RazorpayCheckoutResult {
+    data class Success(
+        val orderId: String,
+        val paymentId: String,
+        val signature: String,
+    ) : RazorpayCheckoutResult
+
+    data class Cancelled(val reason: String = "Payment cancelled.") : RazorpayCheckoutResult
+    data class Error(val code: Int, val message: String, val reason: String = message) : RazorpayCheckoutResult
+}
+
+interface RazorpayCheckoutAdapter {
+    fun isConfigured(): Boolean
+    suspend fun openCheckout(
+        keyId: String,
+        orderId: String,
+        amountPaise: Int,
+        currency: String = "INR",
+        description: String,
+        customerName: String? = null,
+        customerEmail: String? = null,
+        customerPhone: String? = null,
+    ): RazorpayCheckoutResult
+}
+
+expect fun createRazorpayCheckoutAdapter(): RazorpayCheckoutAdapter
+
 expect fun createLocationProvider(): LocationProvider
 
 @Composable
 expect fun AuthorizedMap(latitude: Double, longitude: Double, label: String)
 
 expect fun openNavigation(latitude: Double, longitude: Double)
+
+expect fun openExternalDirections(
+    latitude: Double?,
+    longitude: Double?,
+    formattedAddress: String?,
+    label: String? = null,
+): Boolean
+
+fun isValidCoordinatePair(latitude: Double?, longitude: Double?): Boolean {
+    if (latitude == null || longitude == null) return false
+    if (latitude.isNaN() || longitude.isNaN()) return false
+    if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return false
+    return !(latitude == 0.0 && longitude == 0.0)
+}
+
+fun percentEncodeQueryValue(raw: String): String = buildString {
+    for (byte in raw.encodeToByteArray()) {
+        val ch = byte.toInt() and 0xFF
+        val isSafe = (ch in 'A'.code..'Z'.code) ||
+            (ch in 'a'.code..'z'.code) ||
+            (ch in '0'.code..'9'.code) ||
+            ch == '-'.code || ch == '_'.code || ch == '.'.code || ch == '~'.code
+        if (isSafe) {
+            append(ch.toChar())
+        } else if (ch == ' '.code) {
+            append('+')
+        } else {
+            append('%')
+            val hex = ch.toString(16).uppercase().padStart(2, '0')
+            append(hex)
+        }
+    }
+}
+
+fun buildGoogleMapsDirectionsWebUrl(
+    latitude: Double?,
+    longitude: Double?,
+    formattedAddress: String?,
+): String? = when {
+    isValidCoordinatePair(latitude, longitude) ->
+        "https://www.google.com/maps/dir/?api=1&destination=$latitude,$longitude"
+    !formattedAddress.isNullOrBlank() ->
+        "https://www.google.com/maps/dir/?api=1&destination=${percentEncodeQueryValue(formattedAddress.trim())}"
+    else -> null
+}
+
+fun buildDirectionsDestinationLabel(
+    latitude: Double?,
+    longitude: Double?,
+    formattedAddress: String?,
+): String? = when {
+    isValidCoordinatePair(latitude, longitude) -> "$latitude,$longitude"
+    !formattedAddress.isNullOrBlank() -> percentEncodeQueryValue(formattedAddress.trim())
+    else -> null
+}
 
 expect fun createFirebaseAuthAdapter(): FirebaseAuthAdapter
 
@@ -102,26 +207,30 @@ interface FilePickerAdapter {
 
 expect fun createFilePickerAdapter(): FilePickerAdapter
 
-sealed interface RazorpayCheckoutResult {
-    data class Success(val orderId: String, val paymentId: String, val signature: String) : RazorpayCheckoutResult
-    data class Cancelled(val reason: String) : RazorpayCheckoutResult
-    data class Error(val code: Int, val reason: String) : RazorpayCheckoutResult
+sealed interface MediaPickResult {
+    data class Success(val file: SelectedFile) : MediaPickResult
+    data object Cancelled : MediaPickResult
+    data class PermissionDenied(val message: String) : MediaPickResult
+    data class Error(val message: String) : MediaPickResult
 }
 
-interface RazorpayCheckoutAdapter {
-    fun isConfigured(): Boolean
-    suspend fun openCheckout(
-        keyId: String,
-        orderId: String,
-        amountPaise: Int,
-        currency: String = "INR",
-        description: String = "BookAmigo Service Booking",
-        customerName: String? = null,
-        customerEmail: String? = null,
-        customerPhone: String? = null,
-    ): RazorpayCheckoutResult
+interface MediaCaptureAdapter {
+    fun isCameraSupported(): Boolean
+    suspend fun capturePhoto(): MediaPickResult
+    suspend fun pickImageFromGallery(): MediaPickResult
+    suspend fun pickDocument(allowedMimeTypes: List<String>): MediaPickResult
 }
 
-expect fun createRazorpayCheckoutAdapter(): RazorpayCheckoutAdapter
+expect fun createMediaCaptureAdapter(): MediaCaptureAdapter
+
+expect fun decodeImageBitmap(bytes: ByteArray): ImageBitmap?
+
+expect fun currentUtcMillis(): Long
+
+expect fun formatEpochMillisToDisplayDate(utcMillis: Long): String
 
 expect fun registerBackHandler(onBack: (() -> Boolean)?)
+
+expect fun areNotificationsEnabled(): Boolean
+
+expect fun openNotificationSettings(): Boolean

@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -15,24 +16,34 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import com.bookamigo.shared.platform.AndroidDirectionsBridge
 import com.bookamigo.shared.platform.AndroidFilePickerBridge
+import com.bookamigo.shared.platform.AndroidMediaCaptureBridge
 import com.bookamigo.shared.platform.AndroidFirebaseBridge
 import com.bookamigo.shared.platform.AndroidLocationBridge
 import com.bookamigo.shared.platform.AndroidNavigationBridge
+import com.bookamigo.shared.platform.AndroidNotificationSettingsBridge
 import com.bookamigo.shared.platform.AndroidRazorpayBridge
 import com.bookamigo.shared.platform.AndroidAppContext
 import com.bookamigo.shared.platform.FilePickerAdapter
 import com.bookamigo.shared.platform.FirebaseAuthAdapter
 import com.bookamigo.shared.platform.FirebasePhoneAuthResult
+import com.bookamigo.shared.platform.GeocodedAddress
+import com.bookamigo.shared.platform.MediaCaptureAdapter
+import com.bookamigo.shared.platform.MediaPickResult
+import com.bookamigo.shared.platform.NotificationDeepLinkBus
+import com.bookamigo.shared.platform.NotificationDeepLinkTarget
 import com.bookamigo.shared.platform.PushNotificationAdapter
 import com.bookamigo.shared.platform.RazorpayCheckoutAdapter
 import com.bookamigo.shared.platform.RazorpayCheckoutResult
 import com.bookamigo.shared.platform.SelectedFile
 import com.bookamigo.shared.platform.LocationProvider
 import com.bookamigo.shared.platform.LocationSample
-import com.bookamigo.shared.platform.GeocodedAddress
+import com.bookamigo.shared.platform.buildGoogleMapsDirectionsWebUrl
+import com.bookamigo.shared.platform.isValidCoordinatePair
 import com.bookamigo.shared.platform.platformName
 import android.location.Geocoder
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +69,7 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import java.time.Instant
@@ -65,6 +77,7 @@ import java.time.Instant
 class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
     private var permissionDeferred: CompletableDeferred<Boolean>? = null
     private var filePickerDeferred: CompletableDeferred<SelectedFile?>? = null
+    private var mediaCaptureDeferred: CompletableDeferred<MediaPickResult>? = null
     private var locationPermissionDeferred: CompletableDeferred<Boolean>? = null
     private var locationCallback: LocationCallback? = null
     private var razorpayDeferred: CompletableDeferred<RazorpayCheckoutResult>? = null
@@ -75,7 +88,66 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
             val selected = uri?.let { readUriToSelectedFile(it) }
             filePickerDeferred?.complete(selected)
             filePickerDeferred = null
+            mediaCaptureDeferred?.let { deferred ->
+                deferred.complete(
+                    if (uri == null) MediaPickResult.Cancelled else readUriToMediaPickResult(uri)
+                )
+                mediaCaptureDeferred = null
+            }
         }
+
+    private val galleryImageLauncher =
+        registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+            val deferred = mediaCaptureDeferred ?: return@registerForActivityResult
+            deferred.complete(if (uri == null) MediaPickResult.Cancelled else readUriToMediaPickResult(uri))
+            mediaCaptureDeferred = null
+        }
+
+    private val cameraPreviewLauncher =
+        registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap: Bitmap? ->
+            val deferred = mediaCaptureDeferred ?: return@registerForActivityResult
+            if (bitmap == null) {
+                deferred.complete(MediaPickResult.Cancelled)
+            } else {
+                val stream = ByteArrayOutputStream()
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 90, stream)
+                val bytes = stream.toByteArray()
+                deferred.complete(
+                    MediaPickResult.Success(
+                        SelectedFile(
+                            fileName = "camera-${System.currentTimeMillis()}.jpg",
+                            mimeType = "image/jpeg",
+                            bytes = bytes,
+                        )
+                    )
+                )
+            }
+            mediaCaptureDeferred = null
+        }
+
+    private fun readUriToMediaPickResult(uri: Uri): MediaPickResult {
+        val maxBytes = 5L * 1024L * 1024L
+        val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+        var name = "selected-file"
+        var size = -1L
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (cursor.moveToFirst()) {
+                if (nameIdx >= 0) name = cursor.getString(nameIdx) ?: name
+                if (sizeIdx >= 0) size = cursor.getLong(sizeIdx)
+            }
+        }
+        if (size > maxBytes) {
+            return MediaPickResult.Error("Selected file exceeds the 5 MB limit.")
+        }
+        val bytes = runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+            ?: return MediaPickResult.Error("Could not read the selected file.")
+        if (bytes.size > maxBytes) {
+            return MediaPickResult.Error("Selected file exceeds the 5 MB limit.")
+        }
+        return MediaPickResult.Success(SelectedFile(fileName = name, mimeType = mime, bytes = bytes))
+    }
 
     private fun readUriToSelectedFile(uri: Uri): SelectedFile? {
         val maxBytes = 5L * 1024L * 1024L
@@ -112,8 +184,20 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AndroidAppContext.applicationContext = applicationContext
+        AndroidDirectionsBridge.open = { lat, lng, addr, label ->
+            launchExternalDirections(lat, lng, addr, label)
+        }
         AndroidNavigationBridge.open = { latitude, longitude ->
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$latitude,$longitude")))
+            launchExternalDirections(latitude, longitude, null, null)
+        }
+        AndroidNotificationSettingsBridge.openSettings = {
+            runCatching {
+                val intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                }
+                startActivity(intent)
+                true
+            }.getOrDefault(false)
         }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
@@ -126,6 +210,7 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
             ),
         )
         super.onCreate(savedInstanceState)
+        handleNotificationIntent(intent)
         val isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         if (isDebuggable) {
             android.util.Log.i("BookAmigoDebug", "build=${BuildConfig.DEBUG_BUILD_ID} applicationId=${BuildConfig.APPLICATION_ID}")
@@ -164,6 +249,76 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
                     marketplaceBaseUrl = BuildConfig.MARKETPLACE_BASE_URL.takeIf { it.isNotBlank() },
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationIntent(intent)
+    }
+
+    private fun launchExternalDirections(
+        latitude: Double?,
+        longitude: Double?,
+        formattedAddress: String?,
+        label: String?,
+    ): Boolean {
+        val validCoords = isValidCoordinatePair(latitude, longitude)
+        val cleanAddr = formattedAddress?.trim()?.takeIf { it.isNotBlank() }
+        if (!validCoords && cleanAddr == null) return false
+
+        val candidateUris = mutableListOf<String>()
+        if (validCoords) {
+            val encLabel = Uri.encode(label?.takeIf { it.isNotBlank() } ?: cleanAddr ?: "BookAmigo Customer")
+            candidateUris += "geo:$latitude,$longitude?q=$latitude,$longitude($encLabel)"
+            candidateUris += "https://www.google.com/maps/search/?api=1&query=$latitude,$longitude"
+            candidateUris += "google.navigation:q=$latitude,$longitude"
+        } else if (cleanAddr != null) {
+            candidateUris += "geo:0,0?q=${Uri.encode(cleanAddr)}"
+            buildGoogleMapsDirectionsWebUrl(latitude, longitude, cleanAddr)?.let { candidateUris += it }
+        }
+
+        for (uriString in candidateUris) {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uriString)).apply {
+                if (uriString.startsWith("geo:") || uriString.startsWith("google.navigation:")) {
+                    setPackage("com.google.android.apps.maps")
+                }
+            }
+            val started = runCatching {
+                startActivity(intent)
+                true
+            }.getOrDefault(false)
+            if (started) return true
+        }
+        // Fallback without package restriction if Google Maps isn't installed
+        if (validCoords) {
+            val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=$latitude,$longitude"))
+            return runCatching {
+                startActivity(webIntent)
+                true
+            }.getOrDefault(false)
+        }
+        return false
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        val targetIntent = intent ?: return
+        val bookingId = targetIntent.getStringExtra("bookingId")?.takeIf { it.isNotBlank() }
+        val offerId = targetIntent.getStringExtra("offerId")?.takeIf { it.isNotBlank() }
+        val openScreen = targetIntent.getStringExtra("openScreen")?.takeIf { it.isNotBlank() }
+            ?: if (bookingId != null) "AGENT_JOB_REQUESTS" else null
+        if (openScreen != null) {
+            NotificationDeepLinkBus.publish(
+                NotificationDeepLinkTarget(
+                    openScreen = openScreen,
+                    bookingId = bookingId,
+                    offerId = offerId,
+                )
+            )
+            targetIntent.removeExtra("openScreen")
+            targetIntent.removeExtra("bookingId")
+            targetIntent.removeExtra("offerId")
         }
     }
 
@@ -221,9 +376,64 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
             }
         }
 
+        AndroidMediaCaptureBridge.captureAdapter = object : MediaCaptureAdapter {
+            override fun isCameraSupported(): Boolean =
+                packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+
+            override suspend fun capturePhoto(): MediaPickResult {
+                if (!isCameraSupported()) {
+                    return MediaPickResult.Error("No camera hardware is available on this device.")
+                }
+                val deferred = CompletableDeferred<MediaPickResult>()
+                mediaCaptureDeferred = deferred
+                return try {
+                    cameraPreviewLauncher.launch(null)
+                    deferred.await()
+                } catch (_: SecurityException) {
+                    mediaCaptureDeferred = null
+                    MediaPickResult.PermissionDenied("Camera permission was denied. Enable camera access in settings or choose from gallery.")
+                } catch (_: Exception) {
+                    mediaCaptureDeferred = null
+                    MediaPickResult.Error("Unable to open camera on this device. Please select from gallery instead.")
+                }
+            }
+
+            override suspend fun pickImageFromGallery(): MediaPickResult {
+                val deferred = CompletableDeferred<MediaPickResult>()
+                mediaCaptureDeferred = deferred
+                return try {
+                    galleryImageLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                    deferred.await()
+                } catch (_: SecurityException) {
+                    mediaCaptureDeferred = null
+                    MediaPickResult.PermissionDenied("Photo access permission was denied. Enable gallery access in settings.")
+                } catch (_: Exception) {
+                    mediaCaptureDeferred = null
+                    MediaPickResult.Error("Unable to open gallery on this device.")
+                }
+            }
+
+            override suspend fun pickDocument(allowedMimeTypes: List<String>): MediaPickResult {
+                val deferred = CompletableDeferred<MediaPickResult>()
+                mediaCaptureDeferred = deferred
+                return try {
+                    openDocumentLauncher.launch(allowedMimeTypes.toTypedArray())
+                    deferred.await()
+                } catch (_: SecurityException) {
+                    mediaCaptureDeferred = null
+                    MediaPickResult.PermissionDenied("Document access permission was denied.")
+                } catch (_: Exception) {
+                    mediaCaptureDeferred = null
+                    MediaPickResult.Error("Unable to open document picker on this device.")
+                }
+            }
+        }
+
         AndroidFirebaseBridge.authAdapter = object : FirebaseAuthAdapter {
-            private var lastResendPhone: String? = null
-            private var lastResendToken: PhoneAuthProvider.ForceResendingToken? = null
+            private var lastPhoneForToken: String? = null
+            private var lastResendingToken: PhoneAuthProvider.ForceResendingToken? = null
             private var lastVerificationId: String? = null
             private var pendingAutoVerifiedVerificationId: String? = null
             private var pendingAutoVerifiedSmsCode: String? = null
@@ -244,6 +454,17 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
                 pendingAutoVerifiedVerificationId = null
                 pendingAutoVerifiedSmsCode = null
                 pendingAutoVerifiedResult = null
+                // Always start a fresh phone verification without reusing a stale signed-in Firebase user.
+                runCatching {
+                    if (firebaseAuth.currentUser != null) {
+                        firebaseAuth.signOut()
+                    }
+                }
+                val resendToken = if (lastPhoneForToken == phoneNumber) lastResendingToken else null
+                if (lastPhoneForToken != phoneNumber) {
+                    lastPhoneForToken = phoneNumber
+                    lastResendingToken = null
+                }
                 return suspendCancellableCoroutine { cont ->
                     var sessionVerificationId: String? = null
                     val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
@@ -284,6 +505,7 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
                         }
 
                         override fun onVerificationFailed(e: FirebaseException) {
+                            lastResendingToken = null
                             if (cont.isActive) {
                                 cont.resume(FirebasePhoneAuthResult.Error(e.message ?: "OTP send failed"))
                             }
@@ -293,8 +515,8 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
                             verificationId: String,
                             token: PhoneAuthProvider.ForceResendingToken,
                         ) {
-                            lastResendPhone = phoneNumber
-                            lastResendToken = token
+                            lastPhoneForToken = phoneNumber
+                            lastResendingToken = token
                             lastVerificationId = verificationId
                             sessionVerificationId = verificationId
                             if (cont.isActive) {
@@ -308,16 +530,10 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
                         .setTimeout(60L, TimeUnit.SECONDS)
                         .setActivity(this@MainActivity)
                         .setCallbacks(callbacks)
-                    if (phoneNumber == lastResendPhone && lastResendToken != null) {
-                        builder.setForceResendingToken(lastResendToken!!)
+                    if (resendToken != null) {
+                        builder.setForceResendingToken(resendToken)
                     }
-                    val options = builder.build()
-                    runCatching { PhoneAuthProvider.verifyPhoneNumber(options) }
-                        .onFailure { e ->
-                            if (cont.isActive) {
-                                cont.resume(FirebasePhoneAuthResult.Error(e.message ?: "Unable to send OTP"))
-                            }
-                        }
+                    PhoneAuthProvider.verifyPhoneNumber(builder.build())
                 }
             }
 

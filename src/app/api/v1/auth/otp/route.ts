@@ -11,14 +11,14 @@ import {
 const otpSchema = z.object({
   idToken: z.string().min(20),
   role: z.enum(['CUSTOMER', 'AGENT']).optional().default('CUSTOMER'),
-  termsAccepted: z.union([z.boolean(), z.enum(['true', 'false'])]).optional(),
-  termsVersion: z.string().trim().min(1).max(32).optional().default('2026-12-02'),
-  marketingConsent: z.union([z.boolean(), z.enum(['true', 'false'])]).optional(),
 });
 
 const otpRateWindowMs = 60_000;
 const otpRateMax = 10;
 
+/**
+ * Atomic PostgreSQL sliding-window rate limiter safe across stateless server replicas.
+ */
 async function isRateLimited(ip: string): Promise<boolean> {
   const key = `otp:${ip}`;
   const cutoff = new Date(Date.now() - otpRateWindowMs);
@@ -68,14 +68,11 @@ export async function POST(req: NextRequest) {
   }
 
   const { uid, phoneNumber } = verified;
-  const termsAccepted = body.data.termsAccepted === true || body.data.termsAccepted === 'true';
-  const marketingConsent = body.data.marketingConsent === true || body.data.marketingConsent === 'true';
 
   let user = await db.user.findFirst({
     where: {
       OR: [{ firebaseUid: uid }, { phone: phoneNumber }],
     },
-    include: { agentProfile: { select: { status: true } } },
   });
 
   if (user) {
@@ -86,19 +83,8 @@ export async function POST(req: NextRequest) {
         403
       );
     }
-    if (user.isDeleted || user.isSuspended) {
-      return apiError('FORBIDDEN', 'This account is inactive or suspended.', 403);
-    }
-    if (user.role !== body.data.role) {
-      const expectedLabel = user.role === 'AGENT' ? 'Service Professional' : 'Customer';
-      return apiError(
-        'ROLE_MISMATCH',
-        `This account is registered as a ${expectedLabel}. Please select ${expectedLabel} to sign in.`,
-        403
-      );
-    }
-    if (user.role === 'AGENT' && user.agentProfile?.status !== 'APPROVED') {
-      return apiError('FORBIDDEN', 'Professional account is not approved.', 403);
+    if (user.isSuspended) {
+      return apiError('FORBIDDEN', 'This account has been suspended.', 403);
     }
     if (user.firebaseUid && user.firebaseUid !== uid) {
       return apiError(
@@ -111,59 +97,27 @@ export async function POST(req: NextRequest) {
       user = await db.user.update({
         where: { id: user.id },
         data: { firebaseUid: uid },
-        include: { agentProfile: { select: { status: true } } },
       });
     }
   } else {
     const targetRole = body.data.role;
-    if (targetRole === 'AGENT') {
-      return apiError('FORBIDDEN', 'Professional accounts must be approved before OTP sign-in.', 403);
-    }
-    if (!termsAccepted) {
-      return apiOk({
-        requiresTermsConsent: true,
+    user = await db.user.create({
+      data: {
         phone: phoneNumber,
-        message: 'Please accept the Terms & Conditions and Privacy Policy to finish creating your customer account.',
-      });
-    }
-    user = await db.$transaction(async (tx) => {
-      const created = await tx.user.create({
-        data: {
-          phone: phoneNumber,
-          firebaseUid: uid,
-          role: 'CUSTOMER',
-          customerProfile: { create: { name: phoneNumber, phone: phoneNumber } },
-        },
-        include: { agentProfile: { select: { status: true } } },
-      });
-      await tx.auditLog.create({
-        data: {
-          actorId: created.id,
-          action: 'TERMS_ACCEPTED',
-          entity: 'User',
-          entityId: created.id,
-          targetType: 'LegalConsent',
-          targetId: body.data.termsVersion,
-          metadata: {
-            termsVersion: body.data.termsVersion,
-            privacyVersion: body.data.termsVersion,
-            acceptedAt: new Date().toISOString(),
-            marketingConsent,
-            channel: 'API_PHONE_OTP_SIGNUP',
-          },
-        },
-      });
-      await tx.notificationPreference.upsert({
-        where: { userId: created.id },
-        update: { marketing: marketingConsent },
-        create: {
-          userId: created.id,
-          bookingUpdates: true,
-          chatMessages: true,
-          marketing: marketingConsent,
-        },
-      });
-      return created;
+        firebaseUid: uid,
+        role: targetRole,
+        ...(targetRole === 'CUSTOMER'
+          ? { customerProfile: { create: { name: phoneNumber, phone: phoneNumber } } }
+          : {
+              agentProfile: {
+                create: {
+                  name: phoneNumber,
+                  status: 'PENDING',
+                  verificationStatus: 'PENDING',
+                },
+              },
+            }),
+      },
     });
   }
 
@@ -171,7 +125,6 @@ export async function POST(req: NextRequest) {
     sub: user.id,
     userId: user.id,
     role: user.role,
-    agentStatus: user.agentProfile?.status,
   });
 
   return apiOk({
@@ -182,7 +135,6 @@ export async function POST(req: NextRequest) {
       phone: user.phone,
       name: user.name,
       role: user.role,
-      agentStatus: user.agentProfile?.status ?? null,
     },
   });
 }

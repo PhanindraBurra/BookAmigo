@@ -8,6 +8,7 @@ export interface SessionPayload {
   sub: string;
   userId: string;
   role: AppRole;
+  isSuperAdmin?: boolean;
   isSuspended?: boolean;
   agentStatus?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
 }
@@ -34,6 +35,7 @@ export async function verifyPassword(plain: string, hash: string): Promise<boole
 export async function signSessionToken(payload: SessionPayload): Promise<string> {
   return new SignJWT({
     role: payload.role,
+    isSuperAdmin: Boolean(payload.isSuperAdmin),
     isSuspended: Boolean(payload.isSuspended),
     agentStatus: payload.agentStatus,
   })
@@ -58,6 +60,7 @@ export async function verifySessionToken(token: string): Promise<SessionPayload>
     sub: payload.sub,
     userId: payload.sub,
     role: payload.role as AppRole,
+    isSuperAdmin: Boolean(payload.isSuperAdmin),
     isSuspended: Boolean(payload.isSuspended),
     agentStatus: payload.agentStatus as SessionPayload['agentStatus'],
   };
@@ -119,6 +122,7 @@ export async function requireAuthenticatedUser(): Promise<SessionPayload> {
     sub: user.id,
     userId: user.id,
     role: user.role,
+    isSuperAdmin: Boolean(user.isSuperAdmin),
     isSuspended: user.isSuspended,
     agentStatus: user.agentProfile?.status,
   };
@@ -127,6 +131,15 @@ export async function requireAuthenticatedUser(): Promise<SessionPayload> {
 export async function requireAdmin(): Promise<SessionPayload> {
   const user = await requireAuthenticatedUser();
   return assertRole(user, ['ADMIN']);
+}
+
+export async function requireSuperAdmin(): Promise<SessionPayload> {
+  const user = await requireAuthenticatedUser();
+  assertRole(user, ['ADMIN']);
+  if (!user.isSuperAdmin) {
+    throw new Error('Forbidden: Super Admin permission is required.');
+  }
+  return user;
 }
 
 export async function requireApprovedAgent(): Promise<SessionPayload> {

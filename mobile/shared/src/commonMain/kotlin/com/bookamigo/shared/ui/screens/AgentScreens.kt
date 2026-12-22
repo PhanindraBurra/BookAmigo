@@ -26,7 +26,7 @@ private fun agentError(message: String): String = when {
 }
 
 @Composable
-fun AgentDashboardScreen(
+fun LegacyAgentDashboardScreen(
     agentStatus: String?,
     apiClient: BookAmigoApiClient,
 ) {
@@ -439,7 +439,7 @@ fun AgentDashboardScreen(
 }
 
 @Composable
-fun AgentJobsScreen(
+fun LegacyAgentJobsScreen(
     apiClient: BookAmigoApiClient,
     onOpenChat: (String) -> Unit = {},
 ) {

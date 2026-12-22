@@ -19,7 +19,11 @@ export default async function AdminAppLayout({
   if (!user || user.role !== session.role || user.isSuspended) redirect("/admin/login");
 
   return (
-    <AdminChrome email={user.email ?? user.phone ?? ""} reviewer={String(user.role) === "REVIEWER"}>
+    <AdminChrome
+      email={user.email ?? user.phone ?? ""}
+      reviewer={String(user.role) === "REVIEWER"}
+      superAdmin={String(user.role) === "ADMIN" && Boolean(user.isSuperAdmin)}
+    >
       {children}
     </AdminChrome>
   );

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { isInternalTestAgent } from "@/lib/agents";
 import { formatRsShort } from "@/lib/money";
+import { workTypeDisplayLabel } from "@/lib/workTypes";
 import { setAgentVerification, toggleAgentSuspension } from "./actions";
 
 const STATUS_STYLE: Record<string, string> = {
@@ -41,6 +42,7 @@ export default async function AdminAgentsPage({
         name: true,
         bio: true,
         experienceYears: true,
+        workType: true,
         verificationStatus: true,
         user: { select: { phone: true, email: true, name: true, createdAt: true, isSuspended: true } },
         services: { select: { service: { select: { name: true, basePrice: true } } } },
@@ -115,6 +117,7 @@ export default async function AdminAgentsPage({
                   {a.services.map((s) => `${s.service.name} (${formatRsShort(s.service.basePrice)}/hr)`).join(", ") || "—"}
                   <p className="mt-1 text-xs text-slate-500">
                     {a.experienceYears == null ? "Experience not provided" : `${a.experienceYears} ${a.experienceYears === 1 ? "year" : "years"} experience`}
+                    {" · "}Work Type: <span className="font-medium text-[#0B1739]">{workTypeDisplayLabel(a.workType)}</span>
                   </p>
                   {a.bio && <p className="mt-1 text-xs italic text-slate-500">“{a.bio}”</p>}
                   {a.availability.length === 0 && (

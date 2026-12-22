@@ -1,19 +1,14 @@
 package com.bookamigo.shared.platform
 
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.interop.UIKitView
-import androidx.compose.ui.unit.dp
 import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.MapKit.MKCoordinateRegionMakeWithDistance
 import platform.MapKit.MKMapView
 import platform.MapKit.MKPointAnnotation
 import platform.UIKit.UIApplication
-import platform.Foundation.NSLocale
 import platform.Foundation.NSURL
 import platform.Foundation.NSData
 import platform.Security.SecItemAdd
@@ -97,34 +92,36 @@ actual fun createLocationProvider(): LocationProvider = DefaultIosLocationProvid
 @OptIn(ExperimentalForeignApi::class)
 @Composable
 actual fun AuthorizedMap(latitude: Double, longitude: Double, label: String) {
-    UIKitView(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(240.dp)
-            .clip(RoundedCornerShape(12.dp)),
-        factory = {
-            MKMapView().apply {
-                val coordinate = CLLocationCoordinate2DMake(latitude, longitude)
-                setRegion(MKCoordinateRegionMakeWithDistance(coordinate, 1200.0, 1200.0), animated = false)
-                addAnnotation(MKPointAnnotation().apply { setCoordinate(coordinate); title = label })
-            }
-        },
-        update = { mapView ->
+    UIKitView(factory = {
+        MKMapView().apply {
             val coordinate = CLLocationCoordinate2DMake(latitude, longitude)
-            mapView.removeAnnotations(mapView.annotations)
-            mapView.addAnnotation(MKPointAnnotation().apply { setCoordinate(coordinate); title = label })
-            mapView.setRegion(MKCoordinateRegionMakeWithDistance(coordinate, 1200.0, 1200.0), animated = true)
-        },
-    )
+            setRegion(MKCoordinateRegionMakeWithDistance(coordinate, 1200.0, 1200.0), animated = false)
+            addAnnotation(MKPointAnnotation().apply { setCoordinate(coordinate); title = label })
+        }
+    })
 }
 
 actual fun openNavigation(latitude: Double, longitude: Double) {
-    val url = NSURL(string = "https://maps.apple.com/?daddr=$latitude,$longitude") ?: return
-    UIApplication.sharedApplication.openURL(
-        url = url,
-        options = emptyMap<Any?, Any?>(),
-        completionHandler = null,
-    )
+    openExternalDirections(latitude, longitude, null, null)
+}
+
+actual fun openExternalDirections(
+    latitude: Double?,
+    longitude: Double?,
+    formattedAddress: String?,
+    label: String?,
+): Boolean {
+    val dest = buildDirectionsDestinationLabel(latitude, longitude, formattedAddress) ?: return false
+    val app = UIApplication.sharedApplication
+    val googleUrl = NSURL(string = "comgooglemaps://?daddr=$dest&directionsmode=driving")
+    if (googleUrl != null && app.canOpenURL(googleUrl)) {
+        return app.openURL(googleUrl)
+    }
+    val appleUrl = NSURL(string = "https://maps.apple.com/?daddr=$dest&dirflg=d")
+    if (appleUrl != null && app.canOpenURL(appleUrl)) {
+        return app.openURL(appleUrl)
+    }
+    return false
 }
 
 private class DefaultIosFirebaseAuthAdapter : FirebaseAuthAdapter {
@@ -162,16 +159,13 @@ actual fun createPushNotificationAdapter(): PushNotificationAdapter =
 actual fun upcomingIstDates(days: Int): List<Pair<String, String>> {
     val tz = platform.Foundation.NSTimeZone.timeZoneWithName("Asia/Kolkata")
         ?: platform.Foundation.NSTimeZone.localTimeZone
-    val posixLocale = NSLocale(localeIdentifier = "en_US_POSIX")
     val cal = platform.Foundation.NSCalendar.currentCalendar.apply { timeZone = tz }
     val now = platform.Foundation.NSDate()
     val isoFmt = platform.Foundation.NSDateFormatter().apply {
-        locale = posixLocale
         timeZone = tz
         dateFormat = "yyyy-MM-dd"
     }
     val labelFmt = platform.Foundation.NSDateFormatter().apply {
-        locale = posixLocale
         timeZone = tz
         dateFormat = "MMM d"
     }
@@ -194,6 +188,52 @@ actual fun createFilePickerAdapter(): FilePickerAdapter = object : FilePickerAda
     override fun isConfigured(): Boolean = IosFilePickerBridge.pickerAdapter?.isConfigured() ?: false
     override suspend fun pickFile(allowedMimeTypes: List<String>): SelectedFile? =
         IosFilePickerBridge.pickerAdapter?.pickFile(allowedMimeTypes)
+}
+
+object IosMediaCaptureBridge {
+    var captureAdapter: MediaCaptureAdapter? = null
+}
+
+actual fun createMediaCaptureAdapter(): MediaCaptureAdapter = object : MediaCaptureAdapter {
+    override fun isCameraSupported(): Boolean =
+        IosMediaCaptureBridge.captureAdapter?.isCameraSupported() ?: false
+
+    override suspend fun capturePhoto(): MediaPickResult =
+        IosMediaCaptureBridge.captureAdapter?.capturePhoto()
+            ?: MediaPickResult.Error("Camera capture is unavailable on this device.")
+
+    override suspend fun pickImageFromGallery(): MediaPickResult =
+        IosMediaCaptureBridge.captureAdapter?.pickImageFromGallery()
+            ?: MediaPickResult.Error("Photo library picker is unavailable on this device.")
+
+    override suspend fun pickDocument(allowedMimeTypes: List<String>): MediaPickResult =
+        IosMediaCaptureBridge.captureAdapter?.pickDocument(allowedMimeTypes)
+            ?: IosFilePickerBridge.pickerAdapter?.pickFile(allowedMimeTypes)?.let {
+                MediaPickResult.Success(it)
+            }
+            ?: MediaPickResult.Cancelled
+}
+
+actual fun decodeImageBitmap(bytes: ByteArray): ImageBitmap? = runCatching {
+    org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap()
+}.getOrNull()
+
+actual fun currentUtcMillis(): Long =
+    (platform.Foundation.NSDate().timeIntervalSinceReferenceDate + 978307200.0).toLong() * 1000L
+
+actual fun formatEpochMillisToDisplayDate(utcMillis: Long): String {
+    val secondsSince1970 = utcMillis.toDouble() / 1000.0
+    val date = platform.Foundation.NSDate(timeIntervalSince1970 = secondsSince1970)
+    val formatter = platform.Foundation.NSDateFormatter().apply {
+        timeZone = platform.Foundation.NSTimeZone.timeZoneWithName("UTC")
+            ?: platform.Foundation.NSTimeZone.localTimeZone
+        dateFormat = "dd MMM yyyy"
+    }
+    return formatter.stringFromDate(date)
+}
+
+actual fun registerBackHandler(onBack: (() -> Boolean)?) {
+    // iOS uses SwiftUI / Compose navigation back button and swipe gestures.
 }
 
 object IosRazorpayBridge {
@@ -223,6 +263,10 @@ actual fun createRazorpayCheckoutAdapter(): RazorpayCheckoutAdapter = object : R
     ) ?: RazorpayCheckoutResult.Error(-1, "Razorpay checkout is not initialized on iOS.")
 }
 
-actual fun registerBackHandler(onBack: (() -> Boolean)?) {
-    // iOS uses SwiftUI / Compose navigation back button and swipe gestures.
+actual fun areNotificationsEnabled(): Boolean = IosFirebaseBridge.pushAdapter?.isConfigured() ?: false
+
+actual fun openNotificationSettings(): Boolean {
+    val app = UIApplication.sharedApplication
+    val settingsUrl = NSURL(string = platform.UIKit.UIApplicationOpenSettingsURLString) ?: return false
+    return if (app.canOpenURL(settingsUrl)) app.openURL(settingsUrl) else false
 }

@@ -99,26 +99,11 @@ private fun isValidEmailOrPhoneInput(raw: String): Boolean {
 
 @Composable
 internal fun AuthBrandHeader() {
-    Box(
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Surface(
-            color = Color(0xFFFFFBF2),
-            shape = RoundedCornerShape(22.dp),
-            shadowElevation = 2.dp,
-            border = BorderStroke(1.dp, BookAmigoColors.WarmBeigeSurface),
-        ) {
-            Image(
-                painter = painterResource(Res.drawable.bookamigo_logo),
-                contentDescription = "BookAmigo - Book. Relax. We'll Take Care.",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .height(148.dp)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-        }
-    }
+    BookAmigoBrandLockup(
+        logoSize = 104.dp,
+        tagline = null,
+        showAccentBar = false,
+    )
 }
 
 @Composable
@@ -395,6 +380,8 @@ internal fun AuthInputField(
             unfocusedPlaceholderColor = BookAmigoColors.NightNavySecondary,
             focusedBorderColor = BookAmigoColors.NightNavyPrimary,
             unfocusedBorderColor = BookAmigoColors.NightNavySecondary,
+            focusedContainerColor = Color.White,
+            unfocusedContainerColor = Color.White,
             cursorColor = BookAmigoColors.GoldenYellowAccent,
         ),
     )
@@ -441,76 +428,6 @@ internal fun AuthGradientButton(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun WelcomeScreen(
-    onGetStarted: () -> Unit,
-    onLogin: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(BookAmigoColors.WarmBeigeBackground)
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Surface(
-            color = BookAmigoColors.NightNavyPrimary,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                AuthBrandHeader()
-                Text(
-                    text = "NOW SERVING RAJAHMUNDRY",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = BookAmigoColors.GoldenYellowAccent,
-                )
-                Text(
-                    text = "Trusted home care, right at your doorstep.",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = BookAmigoColors.OnDark,
-                )
-                Text(
-                    text = "Book background-verified AC technicians, electricians, plumbers, and home cleaners with transparent pricing.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BookAmigoColors.WarmBeigeSurface,
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf("Verified Pros", "Upfront Rates", "On-Time Slots").forEach { item ->
-                Surface(
-                    color = BookAmigoColors.WarmBeigeSurface,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        text = item,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = BookAmigoColors.NightNavyPrimary,
-                        modifier = Modifier.padding(10.dp),
-                    )
-                }
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            BookAmigoPrimaryButton(text = "Get Started", onClick = onGetStarted)
-            BookAmigoSecondaryButton(text = "Already have an account? Log in", onClick = onLogin)
         }
     }
 }

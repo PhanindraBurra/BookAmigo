@@ -1,50 +1,70 @@
 package com.bookamigo.shared.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.layout.ContentScale
-import bookamigo.shared.generated.resources.Res
-import bookamigo.shared.generated.resources.bookamigo_logo
-import org.jetbrains.compose.resources.painterResource
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.WorkOutline
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.bookamigo.shared.auth.AgentRegistrationSubmission
 import com.bookamigo.shared.model.*
 import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
 import com.bookamigo.shared.platform.AppConfig
+import com.bookamigo.shared.platform.NotificationDeepLinkBus
 import com.bookamigo.shared.platform.createPlatformTokenStorage
 import com.bookamigo.shared.platform.createPushNotificationAdapter
+import com.bookamigo.shared.theme.BookAmigoBrandColors
 import com.bookamigo.shared.theme.BookAmigoColors
 import com.bookamigo.shared.theme.BookAmigoTheme
 import com.bookamigo.shared.ui.components.*
 import com.bookamigo.shared.ui.screens.*
+import com.bookamigo.shared.ui.screens.AgentForgotPasswordScreen
+import com.bookamigo.shared.ui.screens.AgentLegalAcceptanceScreen
+import com.bookamigo.shared.ui.screens.AgentLoginScreen
+import com.bookamigo.shared.ui.screens.AgentMobileOtpScreen
+import com.bookamigo.shared.ui.screens.AgentProfileOnboardingScreen
+import com.bookamigo.shared.ui.screens.AgentRegistrationScreen
+import com.bookamigo.shared.ui.screens.AgentServiceConfigScreen
+import com.bookamigo.shared.ui.screens.AgentVerificationPendingScreen
 import com.bookamigo.shared.ui.screens.PhoneOtpScreen
-import com.bookamigo.shared.ui.screens.TermsConsentRequiredException
 import com.bookamigo.shared.ui.screens.WelcomeScreen
+import com.bookamigo.shared.ui.screens.isSessionFailureCode
 import kotlinx.coroutines.launch
 
 sealed class Screen {
     data object Welcome : Screen()
+    data object AgentLogin : Screen()
+    data object AgentRegister : Screen()
+    data class AgentMobileOtp(
+        val e164Phone: String,
+        val registration: AgentRegistrationSubmission? = null,
+    ) : Screen()
+    data object AgentLegalAcceptance : Screen()
+    data object AgentProfileOnboarding : Screen()
+    data object AgentServiceConfig : Screen()
+    data class AgentVerificationPending(val status: String = "PENDING") : Screen()
+    data class AgentForgotPassword(val initialPhoneDigits: String = "") : Screen()
     data object Login : Screen()
     data class PhoneOtp(val role: String = "CUSTOMER") : Screen()
     data object Register : Screen()
     data object CustomerHome : Screen()
     data object CustomerAddresses : Screen()
     data class CustomerServices(val categoryId: String, val categoryName: String) : Screen()
+    data class CustomerChooseBestAgent(val categoryId: String, val categoryName: String) : Screen()
     data class CustomerProfessionals(val service: ServiceDto) : Screen()
     data class CustomerProfessionalDetail(val service: ServiceDto, val agentId: String) : Screen()
     data class CustomerBook(val service: ServiceDto, val agentId: String? = null) : Screen()
@@ -67,6 +87,17 @@ sealed class Screen {
     data class CustomerTracking(val bookingId: String) : Screen()
     data object AgentDashboard : Screen()
     data object AgentJobs : Screen()
+    data class AgentJobDetails(val bookingId: String) : Screen()
+    data class AgentActiveJob(val bookingId: String) : Screen()
+    data class AgentCustomerLocation(val bookingId: String) : Screen()
+    data object AgentServiceSettings : Screen()
+    data object AgentAvailability : Screen()
+    data object AgentEarnings : Screen()
+    data object AgentRewards : Screen()
+    data object AgentReviews : Screen()
+    data class AgentAdditionalWork(val bookingId: String? = null) : Screen()
+    data object AgentPaymentSupport : Screen()
+    data object AgentProfileSettings : Screen()
     data object Notifications : Screen()
     data object Wallet : Screen()
     data object Favorites : Screen()
@@ -75,6 +106,25 @@ sealed class Screen {
     data object LegacyProfile : Screen()
     data object Support : Screen()
     data object PayoutMethods : Screen()
+}
+
+internal fun resolveAgentPostAuthScreen(onboarding: AgentOnboardingStateDto?): Screen {
+    if (onboarding == null) return Screen.AgentLegalAcceptance
+    return when (onboarding.currentStage) {
+        "LEGAL_ACCEPTANCE" -> Screen.AgentLegalAcceptance
+        "PROFILE_COMPLETION" -> Screen.AgentProfileOnboarding
+        "SERVICE_CONFIGURATION" -> Screen.AgentServiceConfig
+        "DASHBOARD" -> if (onboarding.canAccessDashboard) {
+            Screen.AgentDashboard
+        } else {
+            Screen.AgentVerificationPending(
+                if (onboarding.verificationStatus == "APPROVED") "PENDING" else onboarding.verificationStatus
+            )
+        }
+        "REJECTED" -> Screen.AgentVerificationPending("REJECTED")
+        "IDENTITY_VERIFICATION_PENDING" -> Screen.AgentVerificationPending(onboarding.verificationStatus)
+        else -> Screen.AgentLegalAcceptance
+    }
 }
 
 @Composable
@@ -93,8 +143,8 @@ fun BookAmigoApp(
             )
         }
 
-        val backStack = remember { mutableStateListOf<Screen>(Screen.Login) }
-        val screen = backStack.lastOrNull() ?: Screen.Login
+        val backStack = remember { mutableStateListOf<Screen>(Screen.PhoneOtp("AGENT")) }
+        val screen = backStack.lastOrNull() ?: Screen.PhoneOtp("AGENT")
         fun navigateTo(target: Screen) {
             if (backStack.lastOrNull() != target) backStack.add(target)
         }
@@ -124,39 +174,108 @@ fun BookAmigoApp(
             }
         }
         var currentUser by remember { mutableStateOf<AuthUser?>(null) }
+        var agentOnboardingState by remember { mutableStateOf<AgentOnboardingStateDto?>(null) }
+        var agentDashboardCounts by remember { mutableStateOf(AgentDashboardCountsDto()) }
+        var selectedRequestsTab by remember { mutableStateOf("NEW") }
+        var focusRequestBookingId by remember { mutableStateOf<String?>(null) }
+        var agentRefreshSignal by remember { mutableStateOf(0) }
         var loading by remember { mutableStateOf(false) }
         var errorMessage by remember { mutableStateOf<String?>(null) }
         var sessionReady by remember { mutableStateOf(false) }
+        var pendingCustomerConsent by remember { mutableStateOf<Pair<String, String>?>(null) }
 
-        val pushAdapter = remember { createPushNotificationAdapter() }
-        fun registerDevicePushToken() {
+        fun openAgentRequests(tab: String = "NEW", focusBookingId: String? = null) {
+            selectedRequestsTab = tab
+            focusRequestBookingId = focusBookingId
+            navigateTo(Screen.AgentJobs)
+        }
+
+        fun signOutAgentToLogin() {
             scope.launch {
-                runCatching {
-                    if (pushAdapter.isConfigured()) {
-                        pushAdapter.requestPermission()
-                        val fcmToken = pushAdapter.getFcmToken()
-                        if (!fcmToken.isNullOrBlank()) {
-                            apiClient.registerDeviceToken(fcmToken, platform.lowercase())
-                        }
+                apiClient.logout()
+                currentUser = null
+                agentOnboardingState = null
+                agentDashboardCounts = AgentDashboardCountsDto()
+                replaceRoot(Screen.PhoneOtp("AGENT"))
+            }
+        }
+
+        LaunchedEffect(currentUser?.id, currentUser?.role) {
+            currentUser ?: return@LaunchedEffect
+            runCatching {
+                val push = createPushNotificationAdapter()
+                if (push.isConfigured()) {
+                    push.requestPermission()
+                    val token = push.getFcmToken()
+                    if (!token.isNullOrBlank()) {
+                        apiClient.registerDeviceToken(token = token, platform = platform)
                     }
                 }
+            }
+        }
+
+        val pendingDeepLink by NotificationDeepLinkBus.pendingTarget.collectAsState()
+        LaunchedEffect(pendingDeepLink, currentUser?.id, sessionReady) {
+            val target = pendingDeepLink ?: return@LaunchedEffect
+            val user = currentUser ?: return@LaunchedEffect
+            if (!sessionReady) return@LaunchedEffect
+
+            if (target.openScreen == "BOOKING_CHAT" && !target.bookingId.isNullOrBlank()) {
+                navigateTo(Screen.BookingChat(target.bookingId))
+                NotificationDeepLinkBus.clear()
+            } else if (user.role == UserRole.CUSTOMER && target.openScreen == "CUSTOMER_BOOKINGS") {
+                replaceRoot(Screen.CustomerBookings)
+                NotificationDeepLinkBus.clear()
+            } else if (user.role == UserRole.AGENT && (agentOnboardingState?.canAccessDashboard == true || user.agentStatus == "APPROVED")) {
+                agentRefreshSignal += 1
+                when {
+                    target.openScreen == "AGENT_PAYMENT_SUPPORT" -> navigateTo(Screen.AgentPaymentSupport)
+                    target.openScreen == "AGENT_PROFILE_SETTINGS" -> navigateTo(Screen.AgentProfileSettings)
+                    target.openScreen == "AGENT_EARNINGS" -> navigateTo(Screen.AgentEarnings)
+                    target.openScreen == "AGENT_REWARDS" -> navigateTo(Screen.AgentRewards)
+                    target.openScreen == "AGENT_ADDITIONAL_WORK" -> navigateTo(Screen.AgentAdditionalWork(target.bookingId))
+                    target.openScreen == "AGENT_CUSTOMER_LOCATION" && !target.bookingId.isNullOrBlank() ->
+                        navigateTo(Screen.AgentCustomerLocation(target.bookingId))
+                    target.openScreen == "AGENT_ACTIVE_JOB" && !target.bookingId.isNullOrBlank() ->
+                        navigateTo(Screen.AgentActiveJob(target.bookingId))
+                    target.openScreen == "AGENT_JOB_DETAILS" && !target.bookingId.isNullOrBlank() ->
+                        navigateTo(Screen.AgentJobDetails(target.bookingId))
+                    target.openScreen == "AGENT_JOB_REQUESTS" || !target.bookingId.isNullOrBlank() -> {
+                        openAgentRequests(tab = "NEW", focusBookingId = target.bookingId)
+                    }
+                    else -> replaceRoot(Screen.AgentDashboard)
+                }
+                NotificationDeepLinkBus.clear()
             }
         }
 
         LaunchedEffect(apiClient) {
             when (val restored = apiClient.restoreSession()) {
                 is ApiResult.Success -> {
-                    val resolvedUser = when (val me = apiClient.getMe()) {
-                        is ApiResult.Success -> {
-                            apiClient.updateStoredUser(me.data.user)
-                            me.data.user
+                    val restoredUser = restored.data.user
+                    if (restoredUser != null) {
+                        currentUser = restoredUser
+                        if (restoredUser.role == UserRole.AGENT) {
+                            when (val obRes = apiClient.getAgentOnboardingStatus()) {
+                                is ApiResult.Success -> {
+                                    agentOnboardingState = obRes.data
+                                    replaceRoot(resolveAgentPostAuthScreen(obRes.data))
+                                }
+                                is ApiResult.Error -> {
+                                    if (isSessionFailureCode(obRes.code)) {
+                                        apiClient.logout()
+                                        currentUser = null
+                                        agentOnboardingState = null
+                                        agentDashboardCounts = AgentDashboardCountsDto()
+                                        replaceRoot(Screen.PhoneOtp("AGENT"))
+                                    } else {
+                                        replaceRoot(Screen.AgentVerificationPending(restoredUser.agentStatus ?: "PENDING"))
+                                    }
+                                }
+                            }
+                        } else {
+                            replaceRoot(Screen.CustomerHome)
                         }
-                        is ApiResult.Error -> restored.data.user
-                    }
-                    if (resolvedUser != null) {
-                        currentUser = resolvedUser
-                        registerDevicePushToken()
-                        replaceRoot(if (resolvedUser.role == UserRole.AGENT) Screen.AgentDashboard else Screen.CustomerHome)
                     }
                 }
                 is ApiResult.Error -> Unit
@@ -166,81 +285,145 @@ fun BookAmigoApp(
 
         val isAuthenticated = currentUser != null &&
             screen != Screen.Welcome &&
+            screen != Screen.AgentLogin &&
+            screen != Screen.AgentRegister &&
+            screen !is Screen.AgentMobileOtp &&
+            screen != Screen.AgentLegalAcceptance &&
+            screen != Screen.AgentProfileOnboarding &&
+            screen != Screen.AgentServiceConfig &&
+            screen !is Screen.AgentVerificationPending &&
+            screen !is Screen.AgentForgotPassword &&
             screen != Screen.Login &&
             screen != Screen.Register &&
             screen !is Screen.PhoneOtp
 
         if (!sessionReady) {
-            Box(
-                modifier = Modifier.fillMaxSize().background(BookAmigoColors.WarmBeigeBackground),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Image(
-                        painter = painterResource(Res.drawable.bookamigo_logo),
-                        contentDescription = "BookAmigo",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(190.dp).clip(RoundedCornerShape(24.dp)),
-                    )
-                    CircularProgressIndicator(color = BookAmigoColors.GoldenYellowAccent)
-                }
+            Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                CircularProgressIndicator(color = BookAmigoColors.GoldenYellowAccent)
+                Text("BookAmigo", modifier = Modifier.padding(top = 72.dp), color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.Bold)
             }
         } else Scaffold(
             containerColor = BookAmigoColors.WarmBeigeBackground,
             topBar = {
-                if (isAuthenticated && screen != Screen.CustomerHome && screen != Screen.CustomerBookings && screen != Screen.Notifications && screen != Screen.Profile) {
+                if (isAuthenticated &&
+                    screen != Screen.CustomerHome &&
+                    screen != Screen.CustomerBookings &&
+                    screen != Screen.Notifications &&
+                    screen != Screen.Profile &&
+                    screen != Screen.AgentDashboard &&
+                    screen != Screen.AgentJobs &&
+                    screen !is Screen.AgentJobDetails &&
+                    screen !is Screen.AgentActiveJob &&
+                    screen !is Screen.AgentCustomerLocation &&
+                    screen != Screen.AgentServiceSettings &&
+                    screen != Screen.AgentAvailability &&
+                    screen != Screen.AgentEarnings &&
+                    screen != Screen.PayoutMethods &&
+                    screen != Screen.AgentRewards &&
+                    screen !is Screen.AgentAdditionalWork &&
+                    screen != Screen.AgentPaymentSupport &&
+                    screen != Screen.AgentProfileSettings &&
+                    screen !is Screen.BookingChat
+                ) {
                     val customerPrimary = false
                     val title = when (screen) {
                         Screen.CustomerBookings -> "Bookings"
                         Screen.Notifications -> "Alerts"
                         Screen.Profile -> "Profile"
-                        else -> if (currentUser?.role == UserRole.AGENT) "Professional" else "BookAmigo"
+                        Screen.AgentAvailability -> "Availability"
+                        Screen.AgentEarnings -> "Earnings Summary"
+                        Screen.PayoutMethods -> "Earnings & Payouts"
+                        else -> if (currentUser?.role == UserRole.AGENT) "BookAmigo Partner" else "BookAmigo"
                     }
                     BookAmigoCompactTopBar(title = title, showBack = !customerPrimary && backStack.size > 1, onBack = { navigateBack() })
                 }
             },
             bottomBar = {
-                if (isAuthenticated) {
+                if (isAuthenticated &&
+                    screen !is Screen.AgentJobDetails &&
+                    screen !is Screen.AgentActiveJob &&
+                    screen !is Screen.AgentCustomerLocation &&
+                    screen != Screen.AgentServiceSettings &&
+                    screen != Screen.AgentAvailability &&
+                    screen != Screen.AgentEarnings &&
+                    screen != Screen.PayoutMethods &&
+                    screen != Screen.AgentRewards &&
+                    screen !is Screen.AgentAdditionalWork &&
+                    screen != Screen.AgentPaymentSupport &&
+                    !(screen == Screen.Notifications && currentUser?.role == UserRole.AGENT) &&
+                    screen !is Screen.BookingChat
+                ) {
                     val isAgent = currentUser?.role == UserRole.AGENT
                     if (!isAgent) NavigationBar(
                         containerColor = BookAmigoColors.NightNavyPrimary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).heightIn(min = 68.dp).clip(RoundedCornerShape(24.dp)),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).height(72.dp).clip(RoundedCornerShape(24.dp)),
                     ) {
                         val customerNavColors = NavigationBarItemDefaults.colors(selectedIconColor = BookAmigoColors.GoldenYellowAccent, selectedTextColor = BookAmigoColors.GoldenYellowAccent, unselectedIconColor = BookAmigoColors.WarmBeigeSurface, unselectedTextColor = BookAmigoColors.WarmBeigeSurface, indicatorColor = BookAmigoColors.NightNavyPrimary)
                         NavigationBarItem(selected = screen == Screen.CustomerHome, onClick = { replaceRoot(Screen.CustomerHome) }, label = { Text("Home") }, icon = { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Default.Home, contentDescription = "Home"); if (screen == Screen.CustomerHome) Box(Modifier.width(16.dp).height(2.dp).background(BookAmigoColors.GoldenYellowAccent)) } }, colors = customerNavColors)
                         NavigationBarItem(selected = screen == Screen.CustomerBookings, onClick = { navigateTo(Screen.CustomerBookings) }, label = { Text("Bookings") }, icon = { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Default.CalendarMonth, contentDescription = "Bookings"); if (screen == Screen.CustomerBookings) Box(Modifier.width(16.dp).height(2.dp).background(BookAmigoColors.GoldenYellowAccent)) } }, colors = customerNavColors)
                         NavigationBarItem(selected = screen == Screen.Notifications, onClick = { navigateTo(Screen.Notifications) }, label = { Text("Alerts") }, icon = { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Default.NotificationsNone, contentDescription = "Alerts"); if (screen == Screen.Notifications) Box(Modifier.width(16.dp).height(2.dp).background(BookAmigoColors.GoldenYellowAccent)) } }, colors = customerNavColors)
                         NavigationBarItem(selected = screen == Screen.Profile, onClick = { navigateTo(Screen.Profile) }, label = { Text("Profile") }, icon = { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Default.Person, contentDescription = "Profile"); if (screen == Screen.Profile) Box(Modifier.width(16.dp).height(2.dp).background(BookAmigoColors.GoldenYellowAccent)) } }, colors = customerNavColors)
-                    } else NavigationBar(containerColor = BookAmigoColors.WarmBeigeSurface) {
-                        NavigationBarItem(
-                            selected = screen == Screen.CustomerHome || screen == Screen.AgentDashboard,
-                            onClick = { replaceRoot(if (isAgent) Screen.AgentDashboard else Screen.CustomerHome) },
-                            label = { Text(if (isAgent) "Dashboard" else "Home") },
-                            icon = { Text(if (isAgent) "▣" else "⌂") },
+                    } else NavigationBar(
+                        containerColor = BookAmigoBrandColors.PrimaryNavy,
+                        tonalElevation = 4.dp,
+                    ) {
+                        val agentNavColors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = BookAmigoBrandColors.SecondaryGold,
+                            selectedTextColor = BookAmigoBrandColors.SecondaryGold,
+                            unselectedIconColor = BookAmigoBrandColors.White.copy(alpha = 0.78f),
+                            unselectedTextColor = BookAmigoBrandColors.White.copy(alpha = 0.78f),
+                            indicatorColor = BookAmigoBrandColors.White.copy(alpha = 0.12f),
                         )
                         NavigationBarItem(
-                            selected = screen == Screen.CustomerBookings || screen == Screen.AgentJobs,
-                            onClick = { navigateTo(if (isAgent) Screen.AgentJobs else Screen.CustomerBookings) },
-                            label = { Text(if (isAgent) "Jobs" else "Bookings") },
-                            icon = { Text(if (isAgent) "✓" else "▤") },
+                            selected = screen == Screen.AgentDashboard,
+                            onClick = { replaceRoot(Screen.AgentDashboard) },
+                            label = { Text("Home", maxLines = 1) },
+                            icon = { Icon(Icons.Default.Home, contentDescription = "Home") },
+                            colors = agentNavColors,
                         )
                         NavigationBarItem(
-                            selected = screen == Screen.Profile,
+                            selected = screen == Screen.AgentJobs,
+                            onClick = { openAgentRequests("NEW", null) },
+                            label = { Text("Jobs", maxLines = 1) },
+                            icon = {
+                                BadgedBox(
+                                    badge = {
+                                        if (agentDashboardCounts.newRequests > 0) {
+                                            Badge(
+                                                containerColor = BookAmigoBrandColors.SecondaryGold,
+                                                contentColor = BookAmigoBrandColors.PrimaryNavy,
+                                            ) {
+                                                Text(agentDashboardCounts.newRequests.toString(), fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Icon(Icons.Default.WorkOutline, contentDescription = "Jobs")
+                                }
+                            },
+                            colors = agentNavColors,
+                        )
+                        NavigationBarItem(
+                            selected = screen == Screen.AgentAvailability,
+                            onClick = { navigateTo(Screen.AgentAvailability) },
+                            label = { Text("Availability", maxLines = 1) },
+                            icon = { Icon(Icons.Default.Schedule, contentDescription = "Availability") },
+                            colors = agentNavColors,
+                        )
+                        NavigationBarItem(
+                            selected = screen == Screen.AgentEarnings || screen == Screen.PayoutMethods,
+                            onClick = { navigateTo(Screen.AgentEarnings) },
+                            label = { Text("Earnings", maxLines = 1) },
+                            icon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = "Earnings") },
+                            colors = agentNavColors,
+                        )
+                        NavigationBarItem(
+                            selected = screen == Screen.Profile || screen == Screen.AgentProfileSettings,
                             onClick = { navigateTo(Screen.Profile) },
-                            label = { Text("Profile") },
-                            icon = { Text("◉") },
+                            label = { Text("Profile", maxLines = 1) },
+                            icon = { Icon(Icons.Default.Person, contentDescription = "Profile") },
+                            colors = agentNavColors,
                         )
-                        if (!isAgent) NavigationBarItem(
-                            selected = screen == Screen.Favorites,
-                            onClick = { navigateTo(Screen.Favorites) },
-                            label = { Text("Saved") },
-                            icon = { Text("♡") },
-                        )
-                        NavigationBarItem(selected = screen == Screen.Support, onClick = { navigateTo(Screen.Support) }, label = { Text("Support") }, icon = { Text("?") })
-                        if (isAgent) NavigationBarItem(selected = screen == Screen.PayoutMethods, onClick = { navigateTo(Screen.PayoutMethods) }, label = { Text("Payout") }, icon = {})
                     }
                 }
             },
@@ -248,15 +431,133 @@ fun BookAmigoApp(
             // Auth screens own their safe-area and scroll viewport. Applying the authenticated
             // shell padding here was reserving a second top/bottom region and clipping auth content.
             val contentModifier = if (isAuthenticated) {
-                Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 20.dp)
+                if (screen == Screen.AgentDashboard ||
+                    screen == Screen.AgentJobs ||
+                    screen is Screen.AgentJobDetails ||
+                    screen is Screen.AgentActiveJob ||
+                    screen is Screen.AgentCustomerLocation ||
+                    screen == Screen.AgentPaymentSupport ||
+                    screen == Screen.AgentProfileSettings ||
+                    (screen == Screen.Notifications && currentUser?.role == UserRole.AGENT) ||
+                    (screen == Screen.Profile && currentUser?.role == UserRole.AGENT) ||
+                    screen is Screen.BookingChat
+                ) {
+                    Modifier.fillMaxSize().padding(innerPadding)
+                } else {
+                    Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 20.dp)
+                }
             } else {
                 Modifier.fillMaxSize()
             }
             Box(modifier = contentModifier) {
                 when (val active = screen) {
                     Screen.Welcome -> WelcomeScreen(
-                        onGetStarted = { navigateTo(Screen.Register) },
-                        onLogin = { navigateTo(Screen.Login) },
+                        onSelectCustomer = { navigateTo(Screen.PhoneOtp("CUSTOMER")) },
+                        onSelectAgent = { navigateTo(Screen.PhoneOtp("AGENT")) },
+                    )
+
+                    Screen.AgentLogin -> AgentLoginScreen(
+                        onBack = {
+                            if (backStack.size > 1) navigateBack() else replaceRoot(Screen.PhoneOtp("AGENT"))
+                        },
+                        onNavigateRegister = { navigateTo(Screen.AgentRegister) },
+                        onContinueMobileOtp = { e164Phone ->
+                            navigateTo(Screen.AgentMobileOtp(e164Phone = e164Phone))
+                        },
+                        apiClient = apiClient,
+                    )
+
+                    Screen.AgentRegister -> AgentRegistrationScreen(
+                        apiClient = apiClient,
+                        onBack = { navigateBack() },
+                        onNavigateLogin = { replaceRoot(Screen.PhoneOtp("AGENT")) },
+                        onProceedToMobileOtp = { submission ->
+                            navigateTo(
+                                Screen.AgentMobileOtp(
+                                    e164Phone = submission.e164Phone,
+                                    registration = submission,
+                                )
+                            )
+                        },
+                    )
+
+                    is Screen.AgentMobileOtp -> AgentMobileOtpScreen(
+                        e164Phone = active.e164Phone,
+                        apiClient = apiClient,
+                        registration = active.registration,
+                        onVerifiedApproved = { user ->
+                            currentUser = user
+                            replaceRoot(Screen.AgentDashboard)
+                        },
+                        onOnboardingSessionReady = { user, onboarding ->
+                            currentUser = user
+                            agentOnboardingState = onboarding
+                            replaceRoot(resolveAgentPostAuthScreen(onboarding))
+                        },
+                        onChangeMobileNumber = { navigateBack() },
+                        onBackToWelcome = { replaceRoot(Screen.PhoneOtp("AGENT")) },
+                    )
+
+                    Screen.AgentLegalAcceptance -> AgentLegalAcceptanceScreen(
+                        apiClient = apiClient,
+                        onboarding = agentOnboardingState,
+                        onAccepted = { updatedOnboarding ->
+                            if (updatedOnboarding != null) agentOnboardingState = updatedOnboarding
+                            navigateTo(Screen.AgentProfileOnboarding)
+                        },
+                        onContinueAlreadyAccepted = { navigateTo(Screen.AgentProfileOnboarding) },
+                        onSessionExpired = ::signOutAgentToLogin,
+                        onLogout = ::signOutAgentToLogin,
+                    )
+
+                    Screen.AgentProfileOnboarding -> AgentProfileOnboardingScreen(
+                        apiClient = apiClient,
+                        onboarding = agentOnboardingState,
+                        onBack = { navigateBack() },
+                        onContinueToServices = { updatedOnboarding ->
+                            if (updatedOnboarding != null) agentOnboardingState = updatedOnboarding
+                            navigateTo(Screen.AgentServiceConfig)
+                        },
+                        onSessionExpired = ::signOutAgentToLogin,
+                        onLogout = ::signOutAgentToLogin,
+                    )
+
+                    Screen.AgentServiceConfig -> AgentServiceConfigScreen(
+                        apiClient = apiClient,
+                        onboarding = agentOnboardingState,
+                        onBack = { navigateBack() },
+                        onServicesSaved = { updatedOnboarding ->
+                            if (updatedOnboarding != null) agentOnboardingState = updatedOnboarding
+                            replaceRoot(resolveAgentPostAuthScreen(updatedOnboarding))
+                        },
+                        onSessionExpired = ::signOutAgentToLogin,
+                        onLogout = ::signOutAgentToLogin,
+                    )
+
+                    is Screen.AgentVerificationPending -> AgentVerificationPendingScreen(
+                        apiClient = apiClient,
+                        status = active.status,
+                        onboarding = agentOnboardingState,
+                        onBackToServices = { replaceRoot(Screen.AgentServiceConfig) },
+                        onEnterDashboard = { updatedOnboarding ->
+                            agentOnboardingState = updatedOnboarding
+                            if (updatedOnboarding.canAccessDashboard) {
+                                replaceRoot(Screen.AgentDashboard)
+                            }
+                        },
+                        onSessionExpired = ::signOutAgentToLogin,
+                        onLogout = ::signOutAgentToLogin,
+                    )
+
+                    is Screen.AgentForgotPassword -> AgentForgotPasswordScreen(
+                        apiClient = apiClient,
+                        initialPhoneDigits = active.initialPhoneDigits,
+                        onBack = { navigateBack() },
+                        onPasswordResetSuccess = { user, onboarding ->
+                            currentUser = user
+                            agentOnboardingState = onboarding
+                            replaceRoot(resolveAgentPostAuthScreen(onboarding))
+                        },
                     )
 
                     Screen.Login -> LoginScreen(
@@ -265,84 +566,89 @@ fun BookAmigoApp(
                         tokenStorage = tokenStorage,
                         onLoginSuccess = { user ->
                             currentUser = user
-                            registerDevicePushToken()
                             replaceRoot(if (user.role == UserRole.AGENT) Screen.AgentDashboard else Screen.CustomerHome)
                         },
                         onNavigateRegister = { navigateTo(Screen.Register) },
-                        onNavigatePhoneOtp = { role -> navigateTo(Screen.PhoneOtp(role)) },
+                        onNavigatePhoneOtp = { role -> replaceRoot(Screen.PhoneOtp(role)) },
                     )
 
-                    is Screen.PhoneOtp -> PhoneOtpScreen(
-                        role = active.role,
-                        onVerifiedIdToken = { idToken, role ->
-                            when (val res = apiClient.verifyOtp(idToken, role)) {
-                                is com.bookamigo.shared.network.ApiResult.Success -> {
-                                    if (res.data.requiresTermsConsent) {
-                                        Result.failure(TermsConsentRequiredException(idToken, role))
-                                    } else {
-                                        val user = res.data.user
-                                        if (user != null && res.data.token.isNotBlank()) {
-                                            currentUser = user
-                                            registerDevicePushToken()
-                                            replaceRoot(
-                                                if (user.role == UserRole.AGENT) {
-                                                    Screen.AgentDashboard
-                                                } else {
-                                                    Screen.CustomerHome
+                    is Screen.PhoneOtp -> {
+                        pendingCustomerConsent?.let { (consentIdToken, consentRole) ->
+                            TermsConsentDialog(
+                                requireAcceptance = true,
+                                showOptionalMarketing = true,
+                                onboardingSubtitle = "Almost done! Review and accept the terms below to open your BookAmigo account.",
+                                onAccept = { marketingConsent ->
+                                    pendingCustomerConsent = null
+                                    scope.launch {
+                                        when (val res = apiClient.verifyOtp(consentIdToken, consentRole, termsAccepted = true, marketingConsent = marketingConsent)) {
+                                            is ApiResult.Success -> {
+                                                val user = res.data.user
+                                                if (user != null) {
+                                                    currentUser = user
+                                                    replaceRoot(if (user.role == UserRole.AGENT) Screen.AgentDashboard else Screen.CustomerHome)
                                                 }
-                                            )
-                                            Result.success(Unit)
-                                        } else {
-                                            Result.failure(Exception("Unable to complete OTP sign-in."))
+                                            }
+                                            is ApiResult.Error -> Unit
                                         }
                                     }
-                                }
-                                is com.bookamigo.shared.network.ApiResult.Error -> {
-                                    Result.failure(Exception(res.message))
-                                }
-                            }
-                        },
-                        onCompleteConsent = { idToken, role, marketingConsent ->
-                            when (
-                                val res = apiClient.verifyOtp(
-                                    idToken = idToken,
-                                    role = role,
-                                    termsAccepted = true,
-                                    termsVersion = BOOKAMIGO_LEGAL_VERSION,
-                                    marketingConsent = marketingConsent,
-                                )
-                            ) {
-                                is com.bookamigo.shared.network.ApiResult.Success -> {
-                                    val user = res.data.user
-                                    if (user != null && res.data.token.isNotBlank()) {
-                                        currentUser = user
-                                        registerDevicePushToken()
-                                        replaceRoot(
-                                            if (user.role == UserRole.AGENT) {
-                                                Screen.AgentDashboard
+                                },
+                                onDismiss = { pendingCustomerConsent = null },
+                            )
+                        }
+                        PhoneOtpScreen(
+                            role = active.role,
+                            apiClient = apiClient,
+                            onVerifiedIdToken = { idToken, role ->
+                                when (val res = apiClient.verifyOtp(idToken, role)) {
+                                    is ApiResult.Success -> {
+                                        if (res.data.requiresTermsConsent) {
+                                            pendingCustomerConsent = idToken to role
+                                            Result.success(Unit)
+                                        } else {
+                                            val user = res.data.user
+                                            if (user != null && res.data.token.isNotBlank()) {
+                                                currentUser = user
+                                                replaceRoot(
+                                                    if (user.role == UserRole.AGENT) {
+                                                        Screen.AgentDashboard
+                                                    } else {
+                                                        Screen.CustomerHome
+                                                    }
+                                                )
+                                                Result.success(Unit)
                                             } else {
-                                                Screen.CustomerHome
+                                                Result.failure(Exception(res.data.message ?: "Unable to complete sign-in."))
                                             }
-                                        )
-                                        Result.success(Unit)
-                                    } else {
-                                        Result.failure(Exception("Unable to complete account creation."))
+                                        }
+                                    }
+                                    is ApiResult.Error -> {
+                                        Result.failure(Exception(res.message))
                                     }
                                 }
-                                is com.bookamigo.shared.network.ApiResult.Error -> {
-                                    Result.failure(Exception(res.message))
-                                }
-                            }
-                        },
-                        onFallbackEmailLogin = { navigateBack() },
-                    )
+                            },
+                            onFallbackEmailLogin = { navigateTo(Screen.Login) },
+                            onAgentPasswordLoginSuccess = { user, onboarding ->
+                                currentUser = user
+                                agentOnboardingState = onboarding
+                                replaceRoot(resolveAgentPostAuthScreen(onboarding))
+                            },
+                            onAgentContinueMobileOtp = { e164Phone ->
+                                navigateTo(Screen.AgentMobileOtp(e164Phone = e164Phone))
+                            },
+                            onAgentForgotPassword = { digits ->
+                                navigateTo(Screen.AgentForgotPassword(initialPhoneDigits = digits))
+                            },
+                            onAgentRegister = { navigateTo(Screen.AgentRegister) },
+                            onAgentEmailLogin = { navigateTo(Screen.AgentLogin) },
+                        )
+                    }
 
                     Screen.Register -> RegisterScreen(
                         apiClient = apiClient,
                         tokenStorage = tokenStorage,
                         onRegisterSuccess = { user ->
                             currentUser = user
-                            registerDevicePushToken()
                             replaceRoot(Screen.CustomerHome)
                         },
                         onBackToLogin = { navigateBack() },
@@ -353,7 +659,7 @@ fun BookAmigoApp(
                         apiClient = apiClient,
                         onSelectCategory = { cat -> navigateTo(Screen.CustomerServices(cat.id, cat.name)) },
                         onOpenNotifications = { navigateTo(Screen.Notifications) },
-                        onOpenProfile = { navigateTo(Screen.CustomerAddresses) },
+                        onOpenProfile = { navigateTo(Screen.Profile) },
                         onOpenLocation = { navigateTo(Screen.CustomerAddresses) },
                         onBackHandlerChanged = { customerHomeBackHandler = it },
                     )
@@ -367,6 +673,22 @@ fun BookAmigoApp(
                         onBack = { navigateBack() },
                         onSelectAddress = { navigateTo(Screen.CustomerAddresses) },
                         onSelectService = { svc -> navigateTo(Screen.CustomerBook(svc)) },
+                        onChooseBestAgent = {
+                            navigateTo(Screen.CustomerChooseBestAgent(active.categoryId, active.categoryName))
+                        },
+                    )
+
+                    is Screen.CustomerChooseBestAgent -> CustomerChooseBestAgentScreen(
+                        categoryId = active.categoryId,
+                        categoryName = active.categoryName,
+                        apiClient = apiClient,
+                        onBack = { navigateBack() },
+                        onBookAgentService = { svc, agentId ->
+                            navigateTo(Screen.CustomerBook(svc, agentId))
+                        },
+                        onOrderNowFallback = { svc ->
+                            navigateTo(Screen.CustomerBook(svc, null))
+                        },
                     )
 
                     is Screen.CustomerProfessionals -> CustomerProfessionalsScreen(
@@ -440,8 +762,9 @@ fun BookAmigoApp(
                     Screen.CustomerBookings -> CustomerBookingsScreen(
                         apiClient = apiClient,
                         onTrackBooking = { id -> navigateTo(Screen.CustomerTracking(id)) },
+                        onOpenChat = { id -> navigateTo(Screen.BookingChat(id)) },
                         onBookService = { replaceRoot(Screen.CustomerHome) },
-                        onSessionExpired = { currentUser = null; replaceRoot(Screen.Login) },
+                        onSessionExpired = { currentUser = null; replaceRoot(Screen.PhoneOtp("CUSTOMER")) },
                     )
 
                     is Screen.CustomerTracking -> CustomerTrackingScreen(
@@ -452,16 +775,139 @@ fun BookAmigoApp(
                     )
 
                     Screen.AgentDashboard -> AgentDashboardScreen(
-                        agentStatus = currentUser?.agentStatus,
                         apiClient = apiClient,
+                        fallbackVerificationStatus = currentUser?.agentStatus,
+                        refreshSignal = agentRefreshSignal,
+                        onDashboardCountsUpdated = { counts -> agentDashboardCounts = counts },
+                        onOpenRequests = { tab, focusId -> openAgentRequests(tab, focusId) },
+                        onOpenJobDetail = { id -> navigateTo(Screen.AgentJobDetails(id)) },
+                        onOpenActiveJob = { id -> navigateTo(Screen.AgentActiveJob(id)) },
+                        onOpenAvailability = { navigateTo(Screen.AgentAvailability) },
+                        onOpenServiceSettings = { navigateTo(Screen.AgentServiceSettings) },
+                        onOpenEarnings = { navigateTo(Screen.AgentEarnings) },
+                        onOpenRewards = { navigateTo(Screen.AgentRewards) },
+                        onOpenAdditionalWork = { navigateTo(Screen.AgentAdditionalWork(null)) },
+                        onOpenPaymentSupport = { navigateTo(Screen.AgentPaymentSupport) },
+                        onOpenNotifications = { navigateTo(Screen.Notifications) },
+                        onOpenProfile = { navigateTo(Screen.Profile) },
+                        onOpenReviews = { navigateTo(Screen.AgentReviews) },
+                        onOnlineStatusChanged = { agentRefreshSignal += 1 },
+                        onSessionExpired = { signOutAgentToLogin() },
                     )
 
-                    Screen.AgentJobs -> AgentJobsScreen(
+                    Screen.AgentReviews -> AgentReviewsScreen(
                         apiClient = apiClient,
+                        onBack = { navigateBack() },
+                        onSessionExpired = { signOutAgentToLogin() },
+                    )
+
+                    Screen.AgentJobs -> AgentJobRequestsScreen(
+                        apiClient = apiClient,
+                        initialTab = selectedRequestsTab,
+                        focusBookingId = focusRequestBookingId,
+                        refreshSignal = agentRefreshSignal,
+                        onBack = {
+                            focusRequestBookingId = null
+                            replaceRoot(Screen.AgentDashboard)
+                        },
+                        onOpenJobDetail = { id -> navigateTo(Screen.AgentJobDetails(id)) },
+                        onAcceptedOpenActiveJob = { id ->
+                            agentRefreshSignal += 1
+                            navigateTo(Screen.AgentActiveJob(id))
+                        },
                         onOpenChat = { id -> navigateTo(Screen.BookingChat(id)) },
+                        onTabChanged = { nextTab -> selectedRequestsTab = nextTab },
+                        onRequestsChanged = { agentRefreshSignal += 1 },
+                        onSessionExpired = { signOutAgentToLogin() },
                     )
 
-                    Screen.Notifications -> NotificationsScreen(apiClient = apiClient)
+                    is Screen.AgentJobDetails -> AgentJobDetailsScreen(
+                        bookingId = active.bookingId,
+                        apiClient = apiClient,
+                        onBack = { navigateBack() },
+                        onOpenSupport = { navigateTo(Screen.AgentPaymentSupport) },
+                        onOpenChat = { id -> navigateTo(Screen.BookingChat(id)) },
+                        onOpenLocation = { id -> navigateTo(Screen.AgentCustomerLocation(id)) },
+                        onOpenAdditionalWork = { id -> navigateTo(Screen.AgentAdditionalWork(id)) },
+                        onAcceptedOpenActiveJob = { id ->
+                            agentRefreshSignal += 1
+                            backStack.removeAt(backStack.lastIndex)
+                            navigateTo(Screen.AgentActiveJob(id))
+                        },
+                        onDeclinedReturnToRequests = {
+                            agentRefreshSignal += 1
+                            selectedRequestsTab = "NEW"
+                            focusRequestBookingId = null
+                            navigateBack()
+                        },
+                        onSessionExpired = { signOutAgentToLogin() },
+                    )
+
+                    is Screen.AgentActiveJob -> AgentActiveJobScreen(
+                        bookingId = active.bookingId,
+                        apiClient = apiClient,
+                        onBack = { navigateBack() },
+                        onOpenSupport = { navigateTo(Screen.AgentPaymentSupport) },
+                        onOpenChat = { id -> navigateTo(Screen.BookingChat(id)) },
+                        onOpenLocation = { id -> navigateTo(Screen.AgentCustomerLocation(id)) },
+                        onOpenAdditionalWork = { id -> navigateTo(Screen.AgentAdditionalWork(id)) },
+                        onReturnDashboard = {
+                            agentRefreshSignal += 1
+                            replaceRoot(Screen.AgentDashboard)
+                        },
+                        onOpenEarnings = { navigateTo(Screen.AgentEarnings) },
+                        onLifecycleUpdated = { agentRefreshSignal += 1 },
+                        onSessionExpired = { signOutAgentToLogin() },
+                    )
+
+                    is Screen.AgentCustomerLocation -> AgentCustomerLocationScreen(
+                        bookingId = active.bookingId,
+                        apiClient = apiClient,
+                        onBack = { navigateBack() },
+                        onSessionExpired = { signOutAgentToLogin() },
+                    )
+
+                    Screen.AgentServiceSettings -> AgentServiceSettingsScreen(
+                        apiClient = apiClient,
+                        onBack = { navigateBack() },
+                        onSaved = { agentRefreshSignal += 1 },
+                        onSessionExpired = { signOutAgentToLogin() },
+                    )
+
+                    Screen.AgentAvailability -> AgentAvailabilityScreen(
+                        apiClient = apiClient,
+                        onBack = { navigateBack() },
+                        onScheduleUpdated = { agentRefreshSignal += 1 },
+                        onSessionExpired = { signOutAgentToLogin() },
+                    )
+
+                    Screen.Notifications -> if (currentUser?.role == UserRole.AGENT) {
+                        AgentNotificationsScreen(
+                            apiClient = apiClient,
+                            onBack = { navigateBack() },
+                            onUnreadCountUpdated = { unread ->
+                                agentDashboardCounts = agentDashboardCounts.copy(unreadNotifications = unread)
+                            },
+                            onOpenDeepLink = { targetScreen, bookingId ->
+                                when (targetScreen) {
+                                    "AGENT_DASHBOARD" -> replaceRoot(Screen.AgentDashboard)
+                                    "AGENT_REVIEWS" -> navigateTo(Screen.AgentReviews)
+                                    "AGENT_PAYMENT_SUPPORT" -> navigateTo(Screen.AgentPaymentSupport)
+                                    "AGENT_PROFILE_SETTINGS" -> navigateTo(Screen.AgentProfileSettings)
+                                    "AGENT_EARNINGS" -> navigateTo(Screen.AgentEarnings)
+                                    "AGENT_REWARDS" -> navigateTo(Screen.AgentRewards)
+                                    "AGENT_ADDITIONAL_WORK" -> navigateTo(Screen.AgentAdditionalWork(bookingId))
+                                    "BOOKING_CHAT" -> if (!bookingId.isNullOrBlank()) navigateTo(Screen.BookingChat(bookingId)) else openAgentRequests("ACTIVE", null)
+                                    "AGENT_ACTIVE_JOB" -> if (!bookingId.isNullOrBlank()) navigateTo(Screen.AgentActiveJob(bookingId)) else openAgentRequests("ACTIVE", null)
+                                    "AGENT_JOB_DETAILS" -> if (!bookingId.isNullOrBlank()) navigateTo(Screen.AgentJobDetails(bookingId)) else openAgentRequests("NEW", null)
+                                    else -> openAgentRequests("NEW", bookingId)
+                                }
+                            },
+                            onSessionExpired = { signOutAgentToLogin() },
+                        )
+                    } else {
+                        NotificationsScreen(apiClient = apiClient)
+                    }
 
                     Screen.Wallet -> WalletScreen(apiClient = apiClient)
 
@@ -470,17 +916,78 @@ fun BookAmigoApp(
                     is Screen.BookingChat -> BookingChatScreen(
                         bookingId = active.bookingId,
                         apiClient = apiClient,
+                        currentUserId = currentUser?.id,
+                        onBack = { navigateBack() },
+                        onOpenBookingDetails = if (currentUser?.role == UserRole.AGENT) {
+                            { navigateTo(Screen.AgentJobDetails(active.bookingId)) }
+                        } else null,
                     )
 
-                    Screen.Profile -> CustomerProfileScreen(
-                        user = currentUser,
+                    Screen.Profile -> if (currentUser?.role == UserRole.AGENT) {
+                        AgentProfileSettingsScreen(
+                            apiClient = apiClient,
+                            onBack = { navigateBack() },
+                            onOpenOnboardingProfile = { navigateTo(Screen.AgentProfileOnboarding) },
+                            onOpenVerificationStatus = { status -> navigateTo(Screen.AgentVerificationPending(status)) },
+                            onOpenServiceSettings = { navigateTo(Screen.AgentServiceSettings) },
+                            onOpenAvailability = { navigateTo(Screen.AgentAvailability) },
+                            onOpenEarnings = { navigateTo(Screen.AgentEarnings) },
+                            onOpenRewards = { navigateTo(Screen.AgentRewards) },
+                            onOpenAdditionalWork = { navigateTo(Screen.AgentAdditionalWork(null)) },
+                            onOpenPaymentSupport = { navigateTo(Screen.AgentPaymentSupport) },
+                            onOpenForgotPassword = { navigateTo(Screen.AgentForgotPassword()) },
+                            onLoggedOut = {
+                                currentUser = null
+                                agentOnboardingState = null
+                                agentDashboardCounts = AgentDashboardCountsDto()
+                                replaceRoot(Screen.PhoneOtp("AGENT"))
+                            },
+                            onAccountDeleted = {
+                                currentUser = null
+                                agentOnboardingState = null
+                                agentDashboardCounts = AgentDashboardCountsDto()
+                                replaceRoot(Screen.PhoneOtp("AGENT"))
+                            },
+                            onSessionExpired = { signOutAgentToLogin() },
+                        )
+                    } else {
+                        CustomerProfileScreen(
+                            user = currentUser,
+                            apiClient = apiClient,
+                            onOpenBookings = { navigateTo(Screen.CustomerBookings) },
+                            onOpenAlerts = { navigateTo(Screen.Notifications) },
+                            onOpenWallet = { navigateTo(Screen.Wallet) },
+                            onOpenSupport = { navigateTo(Screen.Support) },
+                            onUserUpdated = { updated -> currentUser = updated },
+                            onLogout = { currentUser = null; replaceRoot(Screen.PhoneOtp("CUSTOMER")) },
+                        )
+                    }
+
+                    Screen.AgentProfileSettings -> AgentProfileSettingsScreen(
                         apiClient = apiClient,
-                        onOpenBookings = { navigateTo(Screen.CustomerBookings) },
-                        onOpenAlerts = { navigateTo(Screen.Notifications) },
-                        onOpenWallet = { navigateTo(Screen.Wallet) },
-                        onOpenSupport = { navigateTo(Screen.Support) },
-                        onUserUpdated = { updated -> currentUser = updated },
-                        onLogout = { currentUser = null; replaceRoot(Screen.Login) },
+                        onBack = { navigateBack() },
+                        onOpenOnboardingProfile = { navigateTo(Screen.AgentProfileOnboarding) },
+                        onOpenVerificationStatus = { status -> navigateTo(Screen.AgentVerificationPending(status)) },
+                        onOpenServiceSettings = { navigateTo(Screen.AgentServiceSettings) },
+                        onOpenAvailability = { navigateTo(Screen.AgentAvailability) },
+                        onOpenEarnings = { navigateTo(Screen.AgentEarnings) },
+                        onOpenRewards = { navigateTo(Screen.AgentRewards) },
+                        onOpenAdditionalWork = { navigateTo(Screen.AgentAdditionalWork(null)) },
+                        onOpenPaymentSupport = { navigateTo(Screen.AgentPaymentSupport) },
+                        onOpenForgotPassword = { navigateTo(Screen.AgentForgotPassword()) },
+                        onLoggedOut = {
+                            currentUser = null
+                            agentOnboardingState = null
+                            agentDashboardCounts = AgentDashboardCountsDto()
+                            replaceRoot(Screen.PhoneOtp("AGENT"))
+                        },
+                        onAccountDeleted = {
+                            currentUser = null
+                            agentOnboardingState = null
+                            agentDashboardCounts = AgentDashboardCountsDto()
+                            replaceRoot(Screen.PhoneOtp("AGENT"))
+                        },
+                        onSessionExpired = { signOutAgentToLogin() },
                     )
 
                     Screen.LegacyProfile -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -691,8 +1198,31 @@ fun BookAmigoApp(
                         )
                     }
 
+                    Screen.AgentEarnings, Screen.PayoutMethods -> AgentEarningsPayoutsScreen(
+                        apiClient = apiClient,
+                        onBack = { navigateBack() },
+                        onOpenSupport = { navigateTo(Screen.AgentPaymentSupport) },
+                        onSessionExpired = { signOutAgentToLogin() },
+                    )
+                    Screen.AgentPaymentSupport -> AgentPaymentSupportScreen(
+                        apiClient = apiClient,
+                        onBack = { navigateBack() },
+                        onOpenBookingDetails = { bid -> navigateTo(Screen.AgentJobDetails(bid)) },
+                        onSessionExpired = { signOutAgentToLogin() },
+                    )
+                    Screen.AgentRewards -> AgentRewardsScreen(
+                        apiClient = apiClient,
+                        onBack = { navigateBack() },
+                        onSessionExpired = { signOutAgentToLogin() },
+                    )
+                    is Screen.AgentAdditionalWork -> AgentAdditionalWorkScreen(
+                        apiClient = apiClient,
+                        initialBookingId = active.bookingId,
+                        onBack = { navigateBack() },
+                        onOpenBookingDetails = { bid -> navigateTo(Screen.AgentJobDetails(bid)) },
+                        onSessionExpired = { signOutAgentToLogin() },
+                    )
                     Screen.Support -> SupportScreen(apiClient)
-                    Screen.PayoutMethods -> AgentPayoutMethodScreen(apiClient)
                 }
             }
         }

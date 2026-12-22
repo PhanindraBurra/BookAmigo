@@ -13,6 +13,8 @@ export const STATUS_META: Record<string, StatusMeta> = {
   REJECTED: { label: 'Rejected', tone: 'danger' },
   CONFIRMED: { label: 'Confirmed', tone: 'info' },
   ASSIGNED: { label: 'Assigned', tone: 'info' },
+  ON_THE_WAY: { label: 'On the Way', tone: 'info' },
+  ARRIVED: { label: 'Arrived', tone: 'info' },
   IN_PROGRESS: { label: 'In Progress', tone: 'info' },
   COMPLETED: { label: 'Completed', tone: 'success' },
   CANCELLED: { label: 'Cancelled', tone: 'neutral' },

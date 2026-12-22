@@ -21,6 +21,8 @@ test('Supabase Edge auth adapter is Deno-safe and verifies Firebase phone tokens
   assert.match(source, /p_ip_key/);
   assert.match(source, /Too many sign-in attempts/);
   assert.match(source, /Too many OTP requests/);
+  assert.match(source, /agent\/mobile\/check-registered/);
+  assert.match(source, /agentMobileCheckRegistered/);
 });
 
 test('Supabase gateway bypass is scoped only to the custom-JWT auth function', () => {

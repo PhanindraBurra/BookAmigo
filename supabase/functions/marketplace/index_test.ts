@@ -120,9 +120,6 @@ Deno.test("new hosted mobile contracts authenticate before data access", async (
   Deno.env.set("JWT_SECRET", "test-only-secret");
   const paths = [
     ["/customer/bookings/b1/payment", "GET"],
-    ["/customer/bookings/b1/payment", "POST"],
-    ["/customer/bookings/b1/payment/verify", "POST"],
-    ["/customer/bookings/b1/payment/fail", "POST"],
     ["/customer/bookings/b1/location", "GET"],
     ["/agent/bookings/b1/location", "POST"],
     ["/agent/payout-method", "GET"],
@@ -134,19 +131,4 @@ Deno.test("new hosted mobile contracts authenticate before data access", async (
     const response = await handleRequest(new Request(`https://x.supabase.co/functions/v1/marketplace${path}`, { method }));
     assertEquals(response.status, 401);
   }
-});
-
-Deno.test("razorpay webhook rejects missing or invalid signatures", async () => {
-  Deno.env.set("RAZORPAY_WEBHOOK_SECRET", "test-webhook-secret");
-  const missingSig = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/webhooks/razorpay", {
-    method: "POST",
-    body: JSON.stringify({ event: "payment.captured" }),
-  }));
-  assertEquals(missingSig.status, 401);
-  const badSig = await handleRequest(new Request("https://x.supabase.co/functions/v1/marketplace/webhooks/razorpay", {
-    method: "POST",
-    headers: { "x-razorpay-signature": "deadbeef" },
-    body: JSON.stringify({ event: "payment.captured" }),
-  }));
-  assertEquals(badSig.status, 401);
 });

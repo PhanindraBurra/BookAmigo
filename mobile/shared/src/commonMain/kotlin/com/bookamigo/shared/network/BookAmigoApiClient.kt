@@ -39,6 +39,7 @@ class BookAmigoApiClient(
                     ignoreUnknownKeys = true
                     isLenient = true
                     encodeDefaults = true
+                    explicitNulls = false
                 }
             )
         }
@@ -84,13 +85,17 @@ class BookAmigoApiClient(
         )
 
     suspend fun getMe(): ApiResult<UserMeResponse> =
-        get("/me")
+        getFrom(config.apiBaseUrl, "/me")
 
     suspend fun switchRole(role: UserRole): ApiResult<RoleSwitchResponse> =
         post("/api/v1/auth/switch-role", RoleSwitchRequest(role))
 
     suspend fun logout(): ApiResult<Unit> {
-        runCatching { postAuthWithToken<Map<String, String>, Map<String, Boolean>>("/logout", emptyMap(), tokenStorage.getRefreshToken() ?: tokenStorage.getToken().orEmpty()) }
+        val currentSession = tokenStorage.getSession()
+        if (currentSession?.user?.role == UserRole.AGENT) {
+            runCatching { updateAgentOnlineStatus(false) }
+        }
+        runCatching { postAuthWithToken<Map<String, String>, Map<String, Boolean>>("/logout", emptyMap(), currentSession?.refreshToken ?: currentSession?.token.orEmpty()) }
         tokenStorage.clearSession()
         return ApiResult.Success(Unit)
     }
@@ -221,11 +226,18 @@ class BookAmigoApiClient(
     suspend fun getWallet(): ApiResult<WalletResponse> =
         getMarketplace("/customer/wallet")
 
-    suspend fun getNotifications(): ApiResult<NotificationsResponse> =
-        getMarketplace("/notifications")
+    suspend fun getNotifications(
+        category: String = "ALL",
+        page: Int = 1,
+        limit: Int = 40,
+    ): ApiResult<NotificationsResponse> =
+        getMarketplace("/notifications?category=${category.trim()}&page=$page&limit=$limit")
 
     suspend fun markNotificationRead(notificationId: String): ApiResult<Map<String, Boolean>> =
         postMarketplace("/notifications/$notificationId/read", emptyMap<String, String>())
+
+    suspend fun markAllNotificationsRead(): ApiResult<MarkAllNotificationsReadResponse> =
+        postMarketplace("/notifications/read-all", emptyMap<String, String>())
 
     suspend fun getNotificationPreferences(): ApiResult<NotificationPreferencesResponse> =
         getMarketplace("/notifications/preferences")
@@ -234,17 +246,54 @@ class BookAmigoApiClient(
         bookingUpdates: Boolean,
         chatMessages: Boolean,
         marketing: Boolean,
+        rewardUpdates: Boolean = true,
+        preferredLanguage: String = "en",
     ): ApiResult<NotificationPreferencesResponse> = patchMarketplace(
         "/notifications/preferences",
-        mapOf("bookingUpdates" to bookingUpdates, "chatMessages" to chatMessages, "marketing" to marketing),
+        UpdateNotificationPreferencesRequest(
+            bookingUpdates = bookingUpdates,
+            chatMessages = chatMessages,
+            rewardUpdates = rewardUpdates,
+            marketing = marketing,
+            preferredLanguage = preferredLanguage,
+        ),
     )
 
     suspend fun getSupportTickets(): ApiResult<SupportTicketsResponse> = getMarketplace("/support/tickets")
 
     suspend fun createSupportTicket(subject: String, message: String, bookingId: String? = null): ApiResult<SupportTicketResponse> = postMarketplace(
         "/support/tickets",
-        mapOf("subject" to subject, "message" to message, "bookingId" to bookingId),
+        CreatePaymentSupportRequest(
+            category = "OTHER_PAYMENT_ISSUE",
+            subject = subject,
+            message = message,
+            bookingId = bookingId,
+        ),
     )
+
+    suspend fun getAgentPaymentSupport(category: String? = null): ApiResult<PaymentSupportOverviewResponse> {
+        val query = if (category.isNullOrBlank()) "" else "?category=${category.trim()}"
+        return getMarketplace("/agent/payment-support$query")
+    }
+
+    suspend fun createSupportEvidenceUploadUrl(
+        fileName: String,
+        mimeType: String,
+        sizeBytes: Int,
+    ): ApiResult<SignedUploadUrlResponse> = postMarketplace(
+        "/agent/payment-support/evidence-upload-url",
+        PaymentSupportEvidenceUploadRequest(fileName = fileName, mimeType = mimeType, sizeBytes = sizeBytes),
+    )
+
+    suspend fun createAgentPaymentSupportCase(
+        request: CreatePaymentSupportRequest,
+    ): ApiResult<SupportTicketResponse> = postMarketplace("/agent/payment-support", request)
+
+    suspend fun getAgentSettings(): ApiResult<AgentSettingsResponse> =
+        getMarketplace("/agent/settings")
+
+    suspend fun updateAgentSettings(request: UpdateAgentSettingsRequest): ApiResult<AgentSettingsResponse> =
+        patchMarketplace("/agent/settings", request)
 
     suspend fun getPayoutMethod(): ApiResult<Map<String, String?>> = getMarketplace("/agent/payout-method")
 
@@ -273,16 +322,7 @@ class BookAmigoApiClient(
         } catch (e: Exception) { ApiResult.Error("NETWORK_ERROR", e.message ?: "Request failed.") }
     }
 
-    private suspend inline fun <reified Req, reified Res> patchTo(baseUrl: String, path: String, body: Req, allowAuthRecovery: Boolean = true): ApiResult<Res> {
-        val result = patchToOnce<Req, Res>(baseUrl, path, body)
-        if (!allowAuthRecovery || result !is ApiResult.Error || result.code !in setOf("HTTP_401", "UNAUTHORIZED", "SESSION_REVOKED")) return result
-        return when (refreshSession()) {
-            is ApiResult.Success -> patchToOnce(baseUrl, path, body)
-            is ApiResult.Error -> ApiResult.Error("SESSION_EXPIRED", "Your session has expired. Please sign in again.")
-        }
-    }
-
-    private suspend inline fun <reified Req, reified Res> patchToOnce(baseUrl: String, path: String, body: Req): ApiResult<Res> {
+    private suspend inline fun <reified Req, reified Res> patchTo(baseUrl: String, path: String, body: Req): ApiResult<Res> {
         return try {
             val token = tokenStorage.getToken()
             val response = client.patch("$baseUrl$path") {
@@ -299,8 +339,15 @@ class BookAmigoApiClient(
     suspend fun getBookingMessages(bookingId: String): ApiResult<MessagesResponse> =
         getMarketplace("/customer/bookings/$bookingId/messages")
 
-    suspend fun sendBookingMessage(bookingId: String, body: String): ApiResult<Unit> =
-        postMarketplace("/customer/bookings/$bookingId/messages", SendMessageRequest(body))
+    suspend fun sendBookingMessage(
+        bookingId: String,
+        body: String,
+        clientMessageId: String? = null,
+    ): ApiResult<SendMessageResponse> =
+        postMarketplace(
+            "/customer/bookings/$bookingId/messages",
+            SendMessageRequest(body = body, clientMessageId = clientMessageId),
+        )
 
     suspend fun rescheduleBooking(bookingId: String, scheduledAt: String): ApiResult<JobActionResponse> =
         postMarketplace("/customer/bookings/$bookingId/reschedule", mapOf("scheduledAt" to scheduledAt))
@@ -356,19 +403,141 @@ class BookAmigoApiClient(
     }
 
     suspend fun getAgentJobs(): ApiResult<JobsResponse> =
-        get("/api/v1/agent/jobs")
+        getMarketplace("/agent/jobs")
+
+    suspend fun getAgentJobDetail(bookingId: String): ApiResult<AgentJobDetailResponse> =
+        getMarketplace("/agent/jobs/$bookingId")
+
+    suspend fun getAgentDashboard(): ApiResult<AgentDashboardResponse> =
+        getMarketplace("/agent/dashboard")
+
+    suspend fun updateAgentOnlineStatus(isOnline: Boolean): ApiResult<AgentOnlineStatusResponse> =
+        putMarketplace("/agent/online-status", AgentOnlineStatusRequest(isOnline = isOnline))
+
+    suspend fun getAgentRequests(
+        tab: String = "NEW",
+        page: Int = 1,
+        limit: Int = 20,
+    ): ApiResult<AgentRequestsResponse> =
+        getMarketplace("/agent/requests?tab=$tab&page=$page&limit=$limit")
 
     suspend fun acceptJob(jobId: String): ApiResult<JobActionResponse> =
         postMarketplace("/agent/jobs/$jobId/accept", emptyMap<String, String>())
 
-    suspend fun rejectJob(jobId: String): ApiResult<JobActionResponse> =
-        postMarketplace("/agent/jobs/$jobId/reject", emptyMap<String, String>())
+    suspend fun rejectJob(jobId: String, reason: String? = null): ApiResult<JobActionResponse> =
+        postMarketplace(
+            "/agent/jobs/$jobId/reject",
+            if (reason.isNullOrBlank()) emptyMap<String, String>() else mapOf("reason" to reason),
+        )
 
     suspend fun updateJobStatus(jobId: String, status: String): ApiResult<JobActionResponse> =
-        post("/api/v1/agent/jobs/$jobId/status", JobStatusRequest(status))
+        postMarketplace("/agent/jobs/$jobId/status", JobStatusRequest(status))
 
-    suspend fun getAgentEarnings(page: Int = 1, limit: Int = 10): ApiResult<EarningsResponse> =
-        getMarketplace("/agent/earnings?page=$page&limit=$limit")
+    suspend fun transitionAgentJob(
+        jobId: String,
+        status: String,
+        note: String? = null,
+    ): ApiResult<JobActionResponse> =
+        postMarketplace("/agent/jobs/$jobId/status", JobStatusRequest(status = status, note = note))
+
+    suspend fun getAgentEarnings(
+        page: Int = 1,
+        limit: Int = 20,
+        period: String = "ALL",
+        from: String? = null,
+        to: String? = null,
+    ): ApiResult<EarningsResponse> {
+        val params = buildList {
+            add("page=$page")
+            add("limit=$limit")
+            add("period=$period")
+            if (!from.isNullOrBlank()) add("from=${from.trim()}")
+            if (!to.isNullOrBlank()) add("to=${to.trim()}")
+        }.joinToString("&")
+        return getMarketplace("/agent/earnings?$params")
+    }
+
+    suspend fun updateAgentUpiPayoutMethod(upiId: String): ApiResult<PayoutMethodMutationResponse> =
+        putMarketplace("/agent/payout-method", mapOf("type" to "UPI", "upiId" to upiId.trim()))
+
+    suspend fun updateAgentBankPayoutMethod(request: UpdatePayoutMethodBankRequest): ApiResult<PayoutMethodMutationResponse> =
+        putMarketplace("/agent/payout-method", request)
+
+    suspend fun getAgentRewards(page: Int = 1, limit: Int = 20): ApiResult<AgentRewardsResponse> =
+        getMarketplace("/agent/rewards?page=$page&limit=$limit")
+
+    suspend fun getAgentAdditionalWork(
+        bookingId: String? = null,
+        status: String? = null,
+    ): ApiResult<AgentAdditionalWorkListResponse> {
+        val params = buildList {
+            if (!bookingId.isNullOrBlank()) add("bookingId=${bookingId.trim()}")
+            if (!status.isNullOrBlank()) add("status=${status.trim()}")
+        }
+        val query = if (params.isEmpty()) "" else "?${params.joinToString("&")}"
+        return getMarketplace("/agent/additional-work$query")
+    }
+
+    suspend fun createAdditionalWorkEvidenceUploadUrl(
+        bookingId: String,
+        fileName: String,
+        mimeType: String,
+        sizeBytes: Int,
+    ): ApiResult<SignedUploadUrlResponse> =
+        postMarketplace(
+            "/agent/additional-work/evidence-upload-url",
+            EvidenceUploadUrlRequest(bookingId = bookingId, fileName = fileName, mimeType = mimeType, sizeBytes = sizeBytes),
+        )
+
+    suspend fun createAgentAdditionalWorkProposal(
+        request: CreateAgentAdditionalWorkRequest,
+    ): ApiResult<AdditionalWorkItemResponse> =
+        postMarketplace("/agent/additional-work", request)
+
+    suspend fun quoteCustomerAdditionalWorkRequest(
+        itemId: String,
+        request: QuoteAdditionalWorkRequest,
+    ): ApiResult<AdditionalWorkItemResponse> =
+        postMarketplace("/agent/additional-work/$itemId/quote", request)
+
+    suspend fun getCustomerBookingAdditionalWork(
+        bookingId: String,
+    ): ApiResult<CustomerAdditionalWorkListResponse> =
+        getMarketplace("/customer/bookings/$bookingId/additional-work")
+
+    suspend fun createCustomerAdditionalWorkRequest(
+        bookingId: String,
+        request: CreateCustomerAdditionalWorkRequest,
+    ): ApiResult<AdditionalWorkItemResponse> =
+        postMarketplace("/customer/bookings/$bookingId/additional-work", request)
+
+    suspend fun decideAdditionalWorkProposal(
+        itemId: String,
+        decision: String,
+        note: String? = null,
+    ): ApiResult<AdditionalWorkItemResponse> =
+        postMarketplace(
+            "/customer/additional-work/$itemId/decision",
+            DecideAdditionalWorkRequest(decision = decision, note = note),
+        )
+
+    suspend fun createAdditionalWorkPaymentOrder(itemId: String): ApiResult<RazorpayOrderResponse> =
+        postMarketplace("/customer/additional-work/$itemId/payment", emptyMap<String, String>())
+
+    suspend fun verifyAdditionalWorkPayment(
+        itemId: String,
+        orderId: String,
+        paymentId: String,
+        signature: String,
+    ): ApiResult<VerifyAdditionalWorkPaymentResponse> =
+        postMarketplace(
+            "/customer/additional-work/$itemId/payment/verify",
+            VerifyRazorpayPaymentRequest(
+                razorpay_order_id = orderId,
+                razorpay_payment_id = paymentId,
+                razorpay_signature = signature,
+            ),
+        )
 
     suspend fun getAgentPayoutDetail(payoutId: String): ApiResult<com.bookamigo.shared.model.PayoutDetailResponse> =
         getMarketplace("/agent/earnings/$payoutId")
@@ -443,6 +612,11 @@ class BookAmigoApiClient(
         }
     }
 
+    suspend fun fetchMediaBytes(url: String): ByteArray? = runCatching {
+        val response = client.get(url)
+        if (response.status.value in 200..299) response.body<ByteArray>() else null
+    }.getOrNull()
+
     private suspend inline fun <reified Res> get(path: String): ApiResult<Res> {
         return getFrom(config.apiBaseUrl, path)
     }
@@ -475,8 +649,6 @@ class BookAmigoApiClient(
                 val code = envelope.error?.code ?: "HTTP_${response.status.value}"
                 ApiResult.Error(code, envelope.error?.message ?: "Request failed.")
             }
-        } catch (e: kotlinx.serialization.SerializationException) {
-            ApiResult.Error("RESPONSE_PARSE_ERROR", e.message ?: "The server returned an unexpected response.")
         } catch (e: io.ktor.client.plugins.ResponseException) {
             ApiResult.Error("HTTP_${e.response.status.value}", "BookAmigo returned HTTP ${e.response.status.value}.")
         } catch (e: Exception) {
@@ -494,13 +666,13 @@ class BookAmigoApiClient(
     private suspend inline fun <reified Req, reified Res> postAuth(
         path: String,
         body: Req,
-    ): ApiResult<Res> = postTo(config.apiBaseUrl, path, body, allowAuthRecovery = false)
+    ): ApiResult<Res> = postTo(config.apiBaseUrl, path, body)
 
     private suspend inline fun <reified Req, reified Res> postAuthWithToken(
         path: String,
         body: Req,
         token: String,
-    ): ApiResult<Res> = postTo(config.apiBaseUrl, path, body, token, allowAuthRecovery = false)
+    ): ApiResult<Res> = postTo(config.apiBaseUrl, path, body, token)
 
     private suspend inline fun <reified Res> delete(path: String): ApiResult<Res> {
         return try {
@@ -543,7 +715,8 @@ class BookAmigoApiClient(
         } catch (e: Exception) { ApiResult.Error("NETWORK_ERROR", e.message ?: "Network error.") }
     }
 
-    private suspend inline fun <reified Req, reified Res> postTo(
+    private suspend inline fun <reified Req, reified Res> sendTo(
+        httpMethod: HttpMethod,
         baseUrl: String,
         path: String,
         body: Req,
@@ -551,15 +724,18 @@ class BookAmigoApiClient(
         allowAuthRecovery: Boolean = true,
         extraHeaders: Map<String, String> = emptyMap(),
     ): ApiResult<Res> {
-        val result = postToOnce<Req, Res>(baseUrl, path, body, overrideToken, extraHeaders)
-        if (!allowAuthRecovery || overrideToken != null || result !is ApiResult.Error || result.code !in setOf("HTTP_401", "UNAUTHORIZED", "SESSION_REVOKED")) return result
+        val first = sendOnce<Req, Res>(httpMethod, baseUrl, path, body, overrideToken, extraHeaders)
+        if (!allowAuthRecovery || overrideToken != null || first !is ApiResult.Error || first.code !in setOf("HTTP_401", "UNAUTHORIZED", "SESSION_REVOKED")) {
+            return first
+        }
         return when (refreshSession()) {
-            is ApiResult.Success -> postToOnce(baseUrl, path, body, null, extraHeaders)
+            is ApiResult.Success -> sendOnce(httpMethod, baseUrl, path, body, null, extraHeaders)
             is ApiResult.Error -> ApiResult.Error("SESSION_EXPIRED", "Your session has expired. Please sign in again.")
         }
     }
 
-    private suspend inline fun <reified Req, reified Res> postToOnce(
+    private suspend inline fun <reified Req, reified Res> sendOnce(
+        httpMethod: HttpMethod,
         baseUrl: String,
         path: String,
         body: Req,
@@ -568,7 +744,8 @@ class BookAmigoApiClient(
     ): ApiResult<Res> {
         return try {
             val token = overrideToken ?: tokenStorage.getToken()
-            val response = client.post("$baseUrl$path") {
+            val response = client.request("$baseUrl$path") {
+                method = httpMethod
                 contentType(ContentType.Application.Json)
                 if (!token.isNullOrBlank()) {
                     header(HttpHeaders.Authorization, "Bearer $token")
@@ -593,6 +770,14 @@ class BookAmigoApiClient(
             ApiResult.Error("NETWORK_ERROR", e.message ?: "Network error.")
         }
     }
+
+    private suspend inline fun <reified Req, reified Res> postTo(
+        baseUrl: String,
+        path: String,
+        body: Req,
+        overrideToken: String? = null,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): ApiResult<Res> = sendTo(HttpMethod.Post, baseUrl, path, body, overrideToken, allowAuthRecovery = overrideToken == null, extraHeaders = extraHeaders)
 
     suspend fun verifyOtp(
         idToken: String,
@@ -620,6 +805,112 @@ class BookAmigoApiClient(
         return result
     }
 
+    suspend fun checkAgentMobileRegistered(phone: String): ApiResult<AgentMobileCheckResponse> =
+        postAuth("/agent/mobile/check-registered", mapOf("phone" to phone))
+
+    suspend fun verifyAgentFirebaseMobile(
+        request: AgentMobileVerifyRequest,
+    ): ApiResult<AgentVerificationStatusResponse> {
+        val result = postAuth<AgentMobileVerifyRequest, AgentVerificationStatusResponse>(
+            "/agent/mobile/verify-firebase",
+            request,
+        )
+        if (result is ApiResult.Success && !result.data.token.isNullOrBlank() && result.data.user != null) {
+            tokenStorage.saveSession(result.data.token, result.data.user, result.data.refreshToken)
+        }
+        return result
+    }
+
+    suspend fun agentPasswordLogin(
+        phone: String,
+        password: String,
+    ): ApiResult<AgentVerificationStatusResponse> {
+        val result = postAuth<AgentPasswordLoginRequest, AgentVerificationStatusResponse>(
+            "/agent/auth/password-login",
+            AgentPasswordLoginRequest(phone = phone, password = password),
+        )
+        if (result is ApiResult.Success && !result.data.token.isNullOrBlank() && result.data.user != null) {
+            tokenStorage.saveSession(result.data.token, result.data.user, result.data.refreshToken)
+        }
+        return result
+    }
+
+    suspend fun resetAgentForgotPassword(
+        request: AgentForgotPasswordResetRequest,
+    ): ApiResult<AgentVerificationStatusResponse> {
+        val result = postAuth<AgentForgotPasswordResetRequest, AgentVerificationStatusResponse>(
+            "/agent/auth/forgot-password/reset",
+            request,
+        )
+        if (result is ApiResult.Success && !result.data.token.isNullOrBlank() && result.data.user != null) {
+            tokenStorage.saveSession(result.data.token, result.data.user, result.data.refreshToken)
+        }
+        return result
+    }
+
+    suspend fun getAgentVerificationStatus(): ApiResult<AgentVerificationStatusResponse> =
+        getFrom(config.apiBaseUrl, "/agent/verification-status")
+
+    suspend fun getAgentOnboardingStatus(): ApiResult<AgentOnboardingStateDto> =
+        getMarketplace("/agent/onboarding/status")
+
+    suspend fun getAgentLegalDocuments(): ApiResult<AgentLegalDocumentsResponse> =
+        getMarketplace("/agent/legal/documents")
+
+    suspend fun acceptAgentLegal(request: AcceptAgentLegalRequest): ApiResult<AcceptAgentLegalResponse> =
+        postMarketplace("/agent/legal/acceptance", request)
+
+    suspend fun getAgentOnboardingProfile(): ApiResult<AgentProfileOnboardingResponse> =
+        getMarketplace("/agent/profile")
+
+    suspend fun updateAgentOnboardingProfile(
+        request: UpdateAgentProfileRequest,
+    ): ApiResult<AgentProfileOnboardingResponse> =
+        patchMarketplace("/agent/profile", request)
+
+    suspend fun requestAgentProfilePhotoUploadUrl(
+        fileName: String,
+        mimeType: String,
+        sizeBytes: Int,
+    ): ApiResult<SignedUploadUrlResponse> =
+        postMarketplace(
+            "/agent/profile/photo-upload-url",
+            SignedPhotoUploadRequest(fileName = fileName, mimeType = mimeType, sizeBytes = sizeBytes),
+        )
+
+    suspend fun getAgentServicesConfig(): ApiResult<AgentServicesConfigResponse> =
+        getMarketplace("/agent/services")
+
+    suspend fun saveAgentServicesConfig(
+        request: SaveAgentServicesRequest,
+    ): ApiResult<AgentServicesConfigResponse> =
+        putMarketplace("/agent/services", request)
+
+    suspend fun updateAgentWeeklySchedule(
+        days: List<UpdateWeeklyHourItemRequest>,
+    ): ApiResult<AgentScheduleResponse> =
+        putMarketplace("/agent/schedule/weekly", UpdateWeeklyScheduleRequest(days))
+
+    suspend fun addScheduleBreak(
+        dayOfWeek: Int,
+        startTime: String,
+        endTime: String,
+    ): ApiResult<AgentScheduleResponse> =
+        postMarketplace(
+            "/agent/schedule/breaks",
+            mapOf("dayOfWeek" to dayOfWeek.toString(), "startTime" to startTime, "endTime" to endTime),
+        )
+
+    suspend fun createAgentTimeOffSchedule(
+        request: CreateTimeOffRequest,
+    ): ApiResult<AgentScheduleResponse> =
+        postMarketplace("/agent/schedule/time-off", request)
+
+    suspend fun deleteAgentTimeOff(
+        timeOffId: String,
+    ): ApiResult<AgentScheduleResponse> =
+        deleteMarketplace("/agent/schedule/time-off/$timeOffId")
+
     suspend fun registerDeviceToken(token: String, platform: String): ApiResult<Map<String, Boolean>> {
         return postMarketplace(
             "/device-tokens",
@@ -628,16 +919,73 @@ class BookAmigoApiClient(
     }
 
     suspend fun authorizeBookingRealtime(bookingId: String): ApiResult<Map<String, String>> =
-        post("/api/v1/realtime/auth", mapOf("bookingId" to bookingId))
+        postMarketplace("/realtime/auth", mapOf("bookingId" to bookingId))
+
+    suspend fun authorizeAgentRealtime(): ApiResult<Map<String, String>> =
+        postMarketplace("/realtime/auth", emptyMap<String, String>())
 
     suspend fun getRealtimeConfig(): ApiResult<RealtimeConfigResponse> =
-        get("/api/v1/realtime/config")
+        getMarketplace("/realtime/config")
+
+    // Feature 1 & 2 — Agent Work Type State & Change Requests
+    suspend fun getAgentWorkType(): ApiResult<AgentWorkTypeStateDto> =
+        getMarketplace("/agent/work-type")
+
+    suspend fun requestAgentWorkTypeChange(
+        requestedWorkType: String,
+        reason: String? = null,
+    ): ApiResult<AgentWorkTypeSubmitResponse> =
+        postMarketplace(
+            "/agent/work-type/change-requests",
+            AgentWorkTypeChangeRequestBody(requestedWorkType = requestedWorkType, reason = reason),
+        )
+
+    suspend fun cancelAgentWorkTypeRequest(
+        requestId: String,
+    ): ApiResult<AgentWorkTypeSubmitResponse> =
+        postMarketplace("/agent/work-type/change-requests/$requestId/cancel", emptyMap<String, String>())
+
+    // Feature 3 — Customer Choose Best Agent (authoritative rating-sorted online query)
+    suspend fun chooseBestAgents(
+        categoryId: String? = null,
+        serviceId: String? = null,
+        addressId: String? = null,
+        lat: Double? = null,
+        lng: Double? = null,
+        scheduledAt: String? = null,
+        durationMins: Int? = null,
+    ): ApiResult<ChooseBestAgentsResponse> {
+        val params = buildList {
+            if (!categoryId.isNullOrBlank()) add("categoryId=${categoryId.encodeURLParameter()}")
+            if (!serviceId.isNullOrBlank()) add("serviceId=${serviceId.encodeURLParameter()}")
+            if (!addressId.isNullOrBlank()) add("addressId=${addressId.encodeURLParameter()}")
+            if (lat != null) add("lat=$lat")
+            if (lng != null) add("lng=$lng")
+            if (!scheduledAt.isNullOrBlank()) add("scheduledAt=${scheduledAt.encodeURLParameter()}")
+            if (durationMins != null) add("durationMins=$durationMins")
+        }
+        val qs = if (params.isEmpty()) "" else "?${params.joinToString("&")}"
+        return getMarketplace("/customer/choose-best-agents$qs")
+    }
+
+    // Feature 4 — Agent Customer Reviews (read-only)
+    suspend fun getAgentReviews(
+        page: Int = 1,
+        limit: Int = 25,
+    ): ApiResult<AgentReviewsResponse> =
+        getMarketplace("/agent/reviews?page=$page&limit=$limit")
+
+    suspend fun getBookingCustomerReview(
+        bookingId: String,
+    ): ApiResult<AgentBookingReviewResponse> =
+        getMarketplace("/agent/bookings/$bookingId/review")
 
     fun observeRealtime(channel: String): Flow<Unit> = flow {
         val config = getRealtimeConfig()
         if (config !is ApiResult.Success) throw IllegalStateException("Realtime configuration unavailable")
         val wsBase = config.data.url.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://")
         val wsUrl = "$wsBase/realtime/v1/websocket?apikey=${config.data.anonKey}&vsn=1.0.0"
+        val wireTopic = if (channel.startsWith("realtime:")) channel else "realtime:$channel"
         client.webSocket(urlString = wsUrl) {
             coroutineScope {
                 val heartbeat = launch {
@@ -647,7 +995,11 @@ class BookAmigoApiClient(
                     }
                 }
                 try {
-                    send(Frame.Text("{\"topic\":\"$channel\",\"event\":\"phx_join\",\"payload\":{\"access_token\":\"${config.data.realtimeToken}\"},\"ref\":\"1\"}"))
+                    send(
+                        Frame.Text(
+                            "{\"topic\":\"$wireTopic\",\"event\":\"phx_join\",\"payload\":{\"config\":{\"broadcast\":{\"self\":true}},\"access_token\":\"${config.data.realtimeToken}\"},\"ref\":\"1\"}"
+                        )
+                    )
                     var joined = false
                     withTimeout(240_000) {
                         for (frame in incoming) {
@@ -657,7 +1009,16 @@ class BookAmigoApiClient(
                                 if (text.contains("phx_error") || (text.contains("phx_reply") && text.contains("\"status\":\"error\""))) {
                                     throw IllegalStateException("Realtime channel rejected")
                                 }
-                                if (text.contains("broadcast") || text.contains("chat.message") || text.contains("booking.status_changed")) emit(Unit)
+                                if (
+                                    text.contains("broadcast") ||
+                                    text.contains("chat.message") ||
+                                    text.contains("booking.status_changed") ||
+                                    text.contains("booking.offer_created") ||
+                                    text.contains("booking.offer_superseded") ||
+                                    text.contains("booking.cancelled")
+                                ) {
+                                    emit(Unit)
+                                }
                             }
                         }
                     }

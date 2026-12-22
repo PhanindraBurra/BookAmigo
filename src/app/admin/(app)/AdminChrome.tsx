@@ -15,6 +15,8 @@ import {
   Image,
   History,
   Activity,
+  Award,
+  Briefcase,
   Menu,
   X,
   ChevronLeft,
@@ -23,23 +25,25 @@ import {
 import { adminLogout } from "./actions";
 
 const NAV_ITEMS = [
-  { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/admin/activity", label: "Activity", icon: Activity },
-  { href: "/admin/customers", label: "Customers", icon: Users },
-  { href: "/admin/agents", label: "Agents", icon: Wrench },
-  { href: "/admin/services", label: "Services", icon: ListChecks },
-  { href: "/admin/bookings", label: "Bookings", icon: CalendarCheck },
-  { href: "/admin/coupons", label: "Coupons", icon: Ticket },
-  { href: "/admin/disputes", label: "Disputes", icon: ShieldAlert },
-  { href: "/admin/payouts", label: "Payouts", icon: Banknote },
-  { href: "/admin/content", label: "Content", icon: Image },
-  { href: "/admin/audit-log", label: "Audit log", icon: History },
+  { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, superAdminOnly: false },
+  { href: "/admin/activity", label: "Activity", icon: Activity, superAdminOnly: false },
+  { href: "/admin/customers", label: "Customers", icon: Users, superAdminOnly: false },
+  { href: "/admin/agents", label: "Agents", icon: Wrench, superAdminOnly: false },
+  { href: "/admin/work-type-requests", label: "Work Types", icon: Briefcase, superAdminOnly: true },
+  { href: "/admin/services", label: "Services", icon: ListChecks, superAdminOnly: false },
+  { href: "/admin/bookings", label: "Bookings", icon: CalendarCheck, superAdminOnly: false },
+  { href: "/admin/coupons", label: "Coupons", icon: Ticket, superAdminOnly: false },
+  { href: "/admin/disputes", label: "Disputes", icon: ShieldAlert, superAdminOnly: false },
+  { href: "/admin/payouts", label: "Payouts", icon: Banknote, superAdminOnly: false },
+  { href: "/admin/rewards", label: "Top-Rated & Rewards", icon: Award, superAdminOnly: true },
+  { href: "/admin/content", label: "Content", icon: Image, superAdminOnly: false },
+  { href: "/admin/audit-log", label: "Audit log", icon: History, superAdminOnly: false },
 ];
 
 const NAV_GROUPS = [
   { label: "Overview", hrefs: ["/admin/dashboard", "/admin/activity"] },
-  { label: "Marketplace", hrefs: ["/admin/customers", "/admin/agents", "/admin/services", "/admin/bookings"] },
-  { label: "Finance & care", hrefs: ["/admin/coupons", "/admin/disputes", "/admin/payouts", "/admin/content", "/admin/audit-log"] },
+  { label: "Marketplace", hrefs: ["/admin/customers", "/admin/agents", "/admin/work-type-requests", "/admin/services", "/admin/bookings"] },
+  { label: "Finance & care", hrefs: ["/admin/coupons", "/admin/disputes", "/admin/payouts", "/admin/rewards", "/admin/content", "/admin/audit-log"] },
 ];
 
 // Reviewers only approve professionals, so they get just that page.
@@ -48,16 +52,20 @@ const REVIEWER_NAV = NAV_ITEMS.filter((i) => i.href === "/admin/agents");
 export function AdminChrome({
   email,
   reviewer = false,
+  superAdmin = false,
   children,
 }: {
   email: string;
   reviewer?: boolean;
+  superAdmin?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const navItems = reviewer ? REVIEWER_NAV : NAV_ITEMS;
+  const navItems = reviewer
+    ? REVIEWER_NAV
+    : NAV_ITEMS.filter((item) => !item.superAdminOnly || superAdmin);
 
   return (
     <div className="flex flex-1 bg-[#FAF6EE]">
@@ -142,7 +150,12 @@ export function AdminChrome({
             <p className="mt-1 text-sm font-semibold text-[#0B1739]">{NAV_ITEMS.find((item) => pathname === item.href || pathname.startsWith(item.href + "/"))?.label ?? "Workspace"}</p>
           </div>
           <div className="flex items-center gap-3 text-right">
-            <div><p className="text-xs font-semibold text-[#0B1739]">{reviewer ? "Reviewer" : "Administrator"}</p><p className="text-[11px] text-slate-500">{email}</p></div>
+            <div>
+              <p className="text-xs font-semibold text-[#0B1739]">
+                {reviewer ? "Reviewer" : superAdmin ? "Super Admin" : "Administrator"}
+              </p>
+              <p className="text-[11px] text-slate-500">{email}</p>
+            </div>
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0B1739] text-sm font-semibold text-[#FFD25A]">{(email[0] ?? "A").toUpperCase()}</div>
           </div>
         </header>

@@ -40,16 +40,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.bookamigo.shared.model.AdditionalWorkItemDto
 import com.bookamigo.shared.model.AuthUser
 import com.bookamigo.shared.model.BookingDetailResponse
 import com.bookamigo.shared.model.BookingLocationDto
 import com.bookamigo.shared.model.BookingStatusEventDto
+import com.bookamigo.shared.model.CreateCustomerAdditionalWorkRequest
 import com.bookamigo.shared.model.PaymentStatusDto
 import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
 import com.bookamigo.shared.platform.AuthorizedMap
 import com.bookamigo.shared.platform.RazorpayCheckoutResult
 import com.bookamigo.shared.platform.createRazorpayCheckoutAdapter
+import com.bookamigo.shared.platform.currentUtcMillis
 import com.bookamigo.shared.platform.openNavigation
 import com.bookamigo.shared.theme.BookAmigoColors
 import com.bookamigo.shared.ui.components.BookAmigoCard
@@ -158,6 +161,18 @@ fun CustomerTrackingScreen(
     var paymentFeedback by remember(bookingId) { mutableStateOf<String?>(null) }
     var paymentError by remember(bookingId) { mutableStateOf<String?>(null) }
 
+    var additionalWorkItems by remember(bookingId) { mutableStateOf<List<AdditionalWorkItemDto>>(emptyList()) }
+    var showRequestAdditionalWork by remember(bookingId) { mutableStateOf(false) }
+    var extraWorkTitle by remember(bookingId) { mutableStateOf("") }
+    var extraWorkDescription by remember(bookingId) { mutableStateOf("") }
+    var awBusyId by remember(bookingId) { mutableStateOf<String?>(null) }
+    var awFeedback by remember(bookingId) { mutableStateOf<String?>(null) }
+    var awError by remember(bookingId) { mutableStateOf<String?>(null) }
+
+    var confirmCancel by remember(bookingId) { mutableStateOf(false) }
+    var cancelBusy by remember(bookingId) { mutableStateOf(false) }
+    var cancelError by remember(bookingId) { mutableStateOf<String?>(null) }
+
     var reviewRating by remember(bookingId) { mutableStateOf(5) }
     var reviewComment by remember(bookingId) { mutableStateOf("") }
     var reviewSaved by remember(bookingId) { mutableStateOf(false) }
@@ -177,10 +192,65 @@ fun CustomerTrackingScreen(
                         if (rev.rating in 1..5) reviewRating = rev.rating
                         if (!rev.comment.isNullOrBlank()) reviewComment = rev.comment
                     }
+                    when (val awRes = apiClient.getCustomerBookingAdditionalWork(bookingId)) {
+                        is ApiResult.Success -> additionalWorkItems = awRes.data.items
+                        is ApiResult.Error -> Unit
+                    }
                 }
                 is ApiResult.Error -> error = res.message
             }
             loading = false
+        }
+    }
+
+    fun launchAdditionalWorkPayment(item: AdditionalWorkItemDto) {
+        scope.launch {
+            awBusyId = item.id
+            awError = null
+            awFeedback = null
+            when (val orderRes = apiClient.createAdditionalWorkPaymentOrder(item.id)) {
+                is ApiResult.Error -> awError = orderRes.message
+                is ApiResult.Success -> {
+                    val order = orderRes.data
+                    if (order.alreadyPaid) {
+                        awFeedback = "Additional work payment is already confirmed."
+                        loadDetail()
+                    } else if (!razorpayAdapter.isConfigured()) {
+                        awError = "Razorpay checkout is unavailable on this device."
+                    } else {
+                        val checkoutRes = razorpayAdapter.openCheckout(
+                            keyId = order.keyId,
+                            orderId = order.orderId,
+                            amountPaise = order.amount,
+                            currency = order.currency,
+                            description = "Extra work: ${item.title}",
+                            customerName = currentUser?.name,
+                            customerEmail = currentUser?.email,
+                            customerPhone = currentUser?.phone,
+                        )
+                        when (checkoutRes) {
+                            is RazorpayCheckoutResult.Success -> {
+                                val resolvedOrderId = checkoutRes.orderId.ifBlank { order.orderId }
+                                when (val verifyRes = apiClient.verifyAdditionalWorkPayment(
+                                    itemId = item.id,
+                                    orderId = resolvedOrderId,
+                                    paymentId = checkoutRes.paymentId,
+                                    signature = checkoutRes.signature,
+                                )) {
+                                    is ApiResult.Success -> {
+                                        awFeedback = "Extra work payment confirmed via Razorpay!"
+                                        loadDetail()
+                                    }
+                                    is ApiResult.Error -> awError = verifyRes.message
+                                }
+                            }
+                            is RazorpayCheckoutResult.Cancelled -> awError = "Extra work payment cancelled. You can retry anytime."
+                            is RazorpayCheckoutResult.Error -> awError = checkoutRes.reason
+                        }
+                    }
+                }
+            }
+            awBusyId = null
         }
     }
 
@@ -363,6 +433,229 @@ fun CustomerTrackingScreen(
                                 modifier = Modifier.weight(1f),
                                 onClick = { loadDetail(); if (!connected) connectRealtime() },
                             )
+                        }
+                        if (booking.status in setOf("PENDING_PAYMENT", "AWAITING_AGENT", "ACCEPTED", "CONFIRMED", "ASSIGNED")) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                BookAmigoSecondaryButton(
+                                    text = if (confirmCancel) "Keep Booking" else "Cancel Booking",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { confirmCancel = !confirmCancel; cancelError = null },
+                                )
+                                if (confirmCancel) {
+                                    BookAmigoPrimaryButton(
+                                        text = if (cancelBusy) "Cancelling..." else "Confirm Cancel",
+                                        loading = cancelBusy,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            scope.launch {
+                                                cancelBusy = true
+                                                cancelError = null
+                                                when (val cRes = apiClient.cancelBooking(bookingId)) {
+                                                    is ApiResult.Success -> {
+                                                        confirmCancel = false
+                                                        loadDetail()
+                                                    }
+                                                    is ApiResult.Error -> cancelError = cRes.message
+                                                }
+                                                cancelBusy = false
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                            cancelError?.let { BookAmigoErrorBanner(it) }
+                        }
+                    }
+                }
+            }
+
+            if (!isCancelled && (additionalWorkItems.isNotEmpty() || booking.status in setOf("ACCEPTED", "CONFIRMED", "ASSIGNED", "ON_THE_WAY", "ARRIVED", "IN_PROGRESS"))) {
+                item {
+                    BookAmigoCard {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Additional Work & Quotes",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = BookAmigoColors.NightNavyPrimary,
+                                )
+                                Text(
+                                    "Request extra work or approve & pay your pro's quote.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = BookAmigoColors.NightNavySecondary,
+                                )
+                            }
+                            if (booking.status != "COMPLETED") {
+                                BookAmigoSecondaryButton(
+                                    text = if (showRequestAdditionalWork) "Close" else "+ Extra Work",
+                                    onClick = {
+                                        showRequestAdditionalWork = !showRequestAdditionalWork
+                                        awError = null
+                                    },
+                                )
+                            }
+                        }
+
+                        awError?.let { BookAmigoErrorBanner(it) }
+                        awFeedback?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.SemiBold)
+                        }
+
+                        if (showRequestAdditionalWork && booking.status != "COMPLETED") {
+                            BookAmigoTextField(
+                                value = extraWorkTitle,
+                                onValueChange = { extraWorkTitle = it.take(120); awError = null },
+                                label = "Extra work title (e.g., Fan Regulator Repair)",
+                            )
+                            BookAmigoTextField(
+                                value = extraWorkDescription,
+                                onValueChange = { extraWorkDescription = it.take(600); awError = null },
+                                label = "Describe the extra work needed",
+                            )
+                            BookAmigoPrimaryButton(
+                                text = if (awBusyId == "CREATE") "Sending Request..." else "Send Request to Pro",
+                                loading = awBusyId == "CREATE",
+                                enabled = awBusyId == null,
+                                onClick = {
+                                    val t = extraWorkTitle.trim()
+                                    val d = extraWorkDescription.trim()
+                                    if (t.length < 3 || d.length < 5) {
+                                        awError = "Enter a clear title (min 3 chars) and description (min 5 chars)."
+                                        return@BookAmigoPrimaryButton
+                                    }
+                                    scope.launch {
+                                        awBusyId = "CREATE"
+                                        awError = null
+                                        awFeedback = null
+                                        when (val createRes = apiClient.createCustomerAdditionalWorkRequest(
+                                            bookingId = bookingId,
+                                            request = CreateCustomerAdditionalWorkRequest(
+                                                title = t,
+                                                description = d,
+                                                idempotencyKey = "cust_aw_${currentUtcMillis()}",
+                                            ),
+                                        )) {
+                                            is ApiResult.Success -> {
+                                                extraWorkTitle = ""
+                                                extraWorkDescription = ""
+                                                showRequestAdditionalWork = false
+                                                awFeedback = "Extra work request sent to your professional."
+                                                loadDetail()
+                                            }
+                                            is ApiResult.Error -> awError = createRes.message
+                                        }
+                                        awBusyId = null
+                                    }
+                                },
+                            )
+                        }
+
+                        if (additionalWorkItems.isEmpty()) {
+                            Text(
+                                "No extra work items yet. Tap + Extra Work if you need anything added during the visit.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = BookAmigoColors.NightNavySecondary,
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                additionalWorkItems.forEach { item ->
+                                    val normalizedStatus = item.status.uppercase()
+                                    val isPaidExtra = item.paymentStatus.equals("PAID", ignoreCase = true) || normalizedStatus == "PAID"
+                                    val pricePaise = item.proposedPricePaise ?: 0
+                                    Surface(
+                                        color = BookAmigoColors.WarmBeigeSurface,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(item.title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                                BookAmigoStatusBadge(
+                                                    label = if (isPaidExtra) "PAID" else normalizedStatus,
+                                                    isPositive = isPaidExtra || normalizedStatus == "APPROVED",
+                                                    isWarning = normalizedStatus == "REJECTED",
+                                                )
+                                            }
+                                            if (item.description.isNotBlank()) {
+                                                Text(item.description, style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+                                            }
+                                            Text(
+                                                buildString {
+                                                    append(if (item.initiatedBy == "CUSTOMER") "Your request" else "Pro quote")
+                                                    if (pricePaise > 0) append(" · Quote: ₹${pricePaise / 100}")
+                                                    if (item.proposedDurationMins != null && item.proposedDurationMins > 0) {
+                                                        append(" · ${formatDurationLabel(item.proposedDurationMins)}")
+                                                    }
+                                                },
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = BookAmigoColors.NightNavyPrimary,
+                                            )
+                                            if (normalizedStatus == "PROPOSED" || (normalizedStatus == "SUBMITTED" && item.initiatedBy == "AGENT" && pricePaise > 0)) {
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    BookAmigoSecondaryButton(
+                                                        text = "Decline",
+                                                        modifier = Modifier.weight(1f),
+                                                        onClick = {
+                                                            if (awBusyId != null) return@BookAmigoSecondaryButton
+                                                            scope.launch {
+                                                                awBusyId = item.id
+                                                                awError = null
+                                                                when (val decRes = apiClient.decideAdditionalWorkProposal(item.id, "REJECT")) {
+                                                                    is ApiResult.Success -> {
+                                                                        awFeedback = "Quote declined."
+                                                                        loadDetail()
+                                                                    }
+                                                                    is ApiResult.Error -> awError = decRes.message
+                                                                }
+                                                                awBusyId = null
+                                                            }
+                                                        },
+                                                    )
+                                                    BookAmigoPrimaryButton(
+                                                        text = if (awBusyId == item.id) "Approving..." else "Approve ₹${pricePaise / 100}",
+                                                        loading = awBusyId == item.id,
+                                                        enabled = awBusyId == null,
+                                                        modifier = Modifier.weight(1f),
+                                                        onClick = {
+                                                            scope.launch {
+                                                                awBusyId = item.id
+                                                                awError = null
+                                                                when (val decRes = apiClient.decideAdditionalWorkProposal(item.id, "APPROVE")) {
+                                                                    is ApiResult.Success -> {
+                                                                        awFeedback = "Additional work quote approved."
+                                                                        loadDetail()
+                                                                    }
+                                                                    is ApiResult.Error -> awError = decRes.message
+                                                                }
+                                                                awBusyId = null
+                                                            }
+                                                        },
+                                                    )
+                                                }
+                                            } else if (normalizedStatus == "APPROVED" && pricePaise > 0 && !isPaidExtra) {
+                                                BookAmigoPrimaryButton(
+                                                    text = if (awBusyId == item.id) "Opening Razorpay..." else "Pay Extra ₹${pricePaise / 100}",
+                                                    loading = awBusyId == item.id,
+                                                    enabled = awBusyId == null,
+                                                    onClick = { launchAdditionalWorkPayment(item) },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

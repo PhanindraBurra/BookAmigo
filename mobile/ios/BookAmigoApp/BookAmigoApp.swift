@@ -1,11 +1,14 @@
 import SwiftUI
+import UIKit
+import PhotosUI
+import AVFoundation
 import UserNotifications
 import UniformTypeIdentifiers
 import FirebaseCore
 import FirebaseAuth
 import FirebaseMessaging
 import CoreLocation
-import BookAmigoShared
+import shared
 
 class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate, MessagingDelegate {
     func application(
@@ -30,15 +33,14 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         IosFirebaseBridge.shared.authAdapter = IosNativeFirebaseAuthAdapter()
         IosFirebaseBridge.shared.pushAdapter = IosNativePushNotificationAdapter(application: application)
         IosFilePickerBridge.shared.pickerAdapter = IosNativeFilePickerAdapter()
+        IosMediaCaptureBridge.shared.captureAdapter = IosNativeMediaCaptureAdapter(documentDelegate: IosNativeFilePickerAdapter())
         IosLocationBridge.shared.provider = IosNativeLocationProvider()
     }
 }
 
 private final class IosNativeLocationProvider: NSObject, LocationProvider, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
-    private let geocoder = CLGeocoder()
     private var callback: ((LocationSample) -> Void)?
-    private var oneShotContinuation: CheckedContinuation<LocationSample?, Never>?
 
     override init() {
         super.init()
@@ -50,77 +52,17 @@ private final class IosNativeLocationProvider: NSObject, LocationProvider, CLLoc
     func isConfigured() -> Bool { CLLocationManager.locationServicesEnabled() }
 
     func requestPermission() async throws -> KotlinBoolean {
-        let status = manager.authorizationStatus
-        if status == .authorizedAlways || status == .authorizedWhenInUse {
+        if manager.authorizationStatus == .authorizedAlways || manager.authorizationStatus == .authorizedWhenInUse {
             return KotlinBoolean(bool: true)
-        }
-        if status == .denied || status == .restricted {
-            return KotlinBoolean(bool: false)
         }
         manager.requestWhenInUseAuthorization()
         for _ in 0..<20 {
             try await Task.sleep(nanoseconds: 250_000_000)
-            let updated = manager.authorizationStatus
-            if updated == .authorizedAlways || updated == .authorizedWhenInUse { return KotlinBoolean(bool: true) }
-            if updated == .denied || updated == .restricted { return KotlinBoolean(bool: false) }
+            let status = manager.authorizationStatus
+            if status == .authorizedAlways || status == .authorizedWhenInUse { return KotlinBoolean(bool: true) }
+            if status == .denied || status == .restricted { return KotlinBoolean(bool: false) }
         }
         return KotlinBoolean(bool: false)
-    }
-
-    func getCurrentLocation() async throws -> LocationSample? {
-        if let last = manager.location, abs(last.timestamp.timeIntervalSinceNow) < 60 {
-            return LocationSample(
-                latitude: last.coordinate.latitude,
-                longitude: last.coordinate.longitude,
-                recordedAt: ISO8601DateFormatter().string(from: last.timestamp)
-            )
-        }
-        return await withCheckedContinuation { continuation in
-            if let existing = self.oneShotContinuation {
-                self.oneShotContinuation = nil
-                existing.resume(returning: nil)
-            }
-            self.oneShotContinuation = continuation
-            DispatchQueue.main.async {
-                self.manager.requestLocation()
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
-                guard let self = self, let pending = self.oneShotContinuation else { return }
-                self.oneShotContinuation = nil
-                pending.resume(returning: nil)
-            }
-        }
-    }
-
-    func reverseGeocode(latitude: Double, longitude: Double) async throws -> GeocodedAddress? {
-        let location = CLLocation(latitude: latitude, longitude: longitude)
-        return await withCheckedContinuation { continuation in
-            geocoder.reverseGeocodeLocation(location) { placemarks, _ in
-                guard let place = placemarks?.first else {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                let streetParts = [place.subThoroughfare, place.thoroughfare, place.subLocality]
-                    .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .filter { !$0.isEmpty }
-                let line1 = streetParts.joined(separator: ", ")
-                let city = (place.locality ?? place.subAdministrativeArea ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                let pincode = (place.postalCode ?? "").filter { $0.isNumber }
-                let landmark = place.areasOfInterest?.first?.trimmingCharacters(in: .whitespacesAndNewlines)
-                if line1.isEmpty && city.isEmpty && pincode.isEmpty {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                continuation.resume(
-                    returning: GeocodedAddress(
-                        line1: line1,
-                        city: city,
-                        pincode: pincode,
-                        landmark: landmark?.isEmpty == false ? landmark : nil
-                    )
-                )
-            }
-        }
     }
 
     func startUpdates(intervalMillis: Int64, onUpdate: @escaping (LocationSample) -> Void) {
@@ -135,23 +77,7 @@ private final class IosNativeLocationProvider: NSObject, LocationProvider, CLLoc
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
-        let sample = LocationSample(
-            latitude: location.coordinate.latitude,
-            longitude: location.coordinate.longitude,
-            recordedAt: ISO8601DateFormatter().string(from: location.timestamp)
-        )
-        if let pending = oneShotContinuation {
-            oneShotContinuation = nil
-            pending.resume(returning: sample)
-        }
-        callback?(sample)
-    }
-
-    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        if let pending = oneShotContinuation {
-            oneShotContinuation = nil
-            pending.resume(returning: nil)
-        }
+        callback?(LocationSample(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, recordedAt: ISO8601DateFormatter().string(from: location.timestamp)))
     }
 }
 
@@ -242,12 +168,10 @@ private final class IosNativeFilePickerAdapter: NSObject, FilePickerAdapter, UID
                 let types: [UTType] = [.pdf, .jpeg, .png]
                 let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
                 picker.delegate = self
-                let scene = UIApplication.shared.connectedScenes
+                UIApplication.shared.connectedScenes
                     .compactMap { $0 as? UIWindowScene }
-                    .first(where: { $0.activationState == .foregroundActive })
-                let root = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController
-                    ?? scene?.windows.first?.rootViewController
-                root?.present(picker, animated: true)
+                    .first?.windows.first?.rootViewController?
+                    .present(picker, animated: true)
             }
         }
     }
@@ -287,6 +211,129 @@ private final class IosNativeFilePickerAdapter: NSObject, FilePickerAdapter, UID
         }
         continuation?.resume(returning: SelectedFile(fileName: url.lastPathComponent, mimeType: mime, bytes: bytes))
         continuation = nil
+    }
+}
+
+private final class IosNativeMediaCaptureAdapter: NSObject, MediaCaptureAdapter, UIImagePickerControllerDelegate, UINavigationControllerDelegate, PHPickerViewControllerDelegate {
+    private let documentDelegate: IosNativeFilePickerAdapter
+    private var continuation: CheckedContinuation<MediaPickResult, Never>?
+
+    init(documentDelegate: IosNativeFilePickerAdapter) {
+        self.documentDelegate = documentDelegate
+    }
+
+    func isCameraSupported() -> Bool {
+        UIImagePickerController.isSourceTypeAvailable(.camera)
+    }
+
+    func capturePhoto() async throws -> MediaPickResult {
+        guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+            return MediaPickResultError(message: "Camera is unavailable on this device.")
+        }
+        let status = AVCaptureDevice.authorizationStatus(for: .video)
+        if status == .denied || status == .restricted {
+            return MediaPickResultPermissionDenied(message: "Camera permission was denied. Enable camera access in Settings or select from library.")
+        }
+        if status == .notDetermined {
+            let granted = await AVCaptureDevice.requestAccess(for: .video)
+            if !granted {
+                return MediaPickResultPermissionDenied(message: "Camera permission was denied. Enable camera access in Settings or select from library.")
+            }
+        }
+        return await withCheckedContinuation { cont in
+            self.continuation = cont
+            DispatchQueue.main.async {
+                let picker = UIImagePickerController()
+                picker.sourceType = .camera
+                picker.delegate = self
+                UIApplication.shared.connectedScenes
+                    .compactMap { $0 as? UIWindowScene }
+                    .first?.windows.first?.rootViewController?
+                    .present(picker, animated: true)
+            }
+        }
+    }
+
+    func pickImageFromGallery() async throws -> MediaPickResult {
+        return await withCheckedContinuation { cont in
+            self.continuation = cont
+            DispatchQueue.main.async {
+                var config = PHPickerConfiguration(photoLibrary: .shared())
+                config.filter = .images
+                config.selectionLimit = 1
+                let picker = PHPickerViewController(configuration: config)
+                picker.delegate = self
+                UIApplication.shared.connectedScenes
+                    .compactMap { $0 as? UIWindowScene }
+                    .first?.windows.first?.rootViewController?
+                    .present(picker, animated: true)
+            }
+        }
+    }
+
+    func pickDocument(allowedMimeTypes: [String]) async throws -> MediaPickResult {
+        if let selected = try await documentDelegate.pickFile(allowedMimeTypes: allowedMimeTypes) {
+            return MediaPickResultSuccess(file: selected)
+        }
+        return MediaPickResultCancelled.shared
+    }
+
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+        picker.dismiss(animated: true)
+        continuation?.resume(returning: MediaPickResultCancelled.shared)
+        continuation = nil
+    }
+
+    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        picker.dismiss(animated: true)
+        guard let image = info[.originalImage] as? UIImage,
+              let data = image.jpegData(compressionQuality: 0.85) else {
+            continuation?.resume(returning: MediaPickResultError(message: "Failed to process captured photo."))
+            continuation = nil
+            return
+        }
+        if data.count > 5 * 1024 * 1024 {
+            continuation?.resume(returning: MediaPickResultError(message: "Selected photo exceeds the 5 MB limit."))
+            continuation = nil
+            return
+        }
+        let bytes = data.withUnsafeBytes { raw -> KotlinByteArray in
+            let ptr = raw.bindMemory(to: Int8.self)
+            let arr = KotlinByteArray(size: Int32(data.count))
+            for i in 0..<data.count { arr.set(index: Int32(i), value: ptr[i]) }
+            return arr
+        }
+        continuation?.resume(returning: MediaPickResultSuccess(file: SelectedFile(fileName: "camera-photo.jpg", mimeType: "image/jpeg", bytes: bytes)))
+        continuation = nil
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let provider = results.first?.itemProvider else {
+            continuation?.resume(returning: MediaPickResultCancelled.shared)
+            continuation = nil
+            return
+        }
+        provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
+            guard let data else {
+                self.continuation?.resume(returning: MediaPickResultError(message: "Could not load selected image."))
+                self.continuation = nil
+                return
+            }
+            if data.count > 5 * 1024 * 1024 {
+                self.continuation?.resume(returning: MediaPickResultError(message: "Selected image exceeds the 5 MB limit."))
+                self.continuation = nil
+                return
+            }
+            let bytes = data.withUnsafeBytes { raw -> KotlinByteArray in
+                let ptr = raw.bindMemory(to: Int8.self)
+                let arr = KotlinByteArray(size: Int32(data.count))
+                for i in 0..<data.count { arr.set(index: Int32(i), value: ptr[i]) }
+                return arr
+            }
+            self.continuation?.resume(returning: MediaPickResultSuccess(file: SelectedFile(fileName: "gallery-image.jpg", mimeType: "image/jpeg", bytes: bytes)))
+            self.continuation = nil
+        }
     }
 }
 

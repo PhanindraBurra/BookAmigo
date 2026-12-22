@@ -1017,6 +1017,7 @@ fun CustomerServicesScreen(
     onBack: () -> Unit,
     onSelectAddress: () -> Unit,
     onSelectService: (ServiceDto) -> Unit,
+    onChooseBestAgent: () -> Unit = {},
 ) {
     var services by remember(categoryId) { mutableStateOf<List<ServiceDto>>(emptyList()) }
     var loading by remember(categoryId) { mutableStateOf(true) }
@@ -1109,6 +1110,46 @@ fun CustomerServicesScreen(
             ) {
                 Text("${visibleServices.size} services", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 if (hasConfiguredPrices) FilterChip(selected = sortByPrice, onClick = { sortByPrice = !sortByPrice }, label = { Text(if (sortByPrice) "Lowest price" else "Sort by price") })
+            }
+        }
+        item {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = BookAmigoColors.NightNavyPrimary,
+                modifier = Modifier.fillMaxWidth().clickable { onChooseBestAgent() },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Choose Best Agent",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = BookAmigoColors.GoldenYellowAccent,
+                        )
+                        Text(
+                            text = "Pick from online ${categoryName.lowercase()} partners ranked highest by customer ratings.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = BookAmigoColors.WarmBeigeSurface,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = BookAmigoColors.GoldenYellowAccent,
+                    ) {
+                        Text(
+                            text = "Choose",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = BookAmigoColors.NightNavyPrimary,
+                        )
+                    }
+                }
             }
         }
         if (loading) {
@@ -1441,6 +1482,7 @@ fun CustomerBookSummaryScreen(
     var notes by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var agentUnavailableError by remember { mutableStateOf(false) }
 
     LaunchedEffect(service.id) {
         when (val pRes = apiClient.getProvidersForService(service.id)) {
@@ -1637,6 +1679,19 @@ fun CustomerBookSummaryScreen(
                 }
                 Text("Server quotation confirmed for the selected slot. You can pay via Razorpay during service or after work is completed.", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
                 error?.let { BookAmigoErrorBanner(it) }
+                if (agentUnavailableError && selectedAgentId != null) {
+                    OutlinedButton(
+                        onClick = {
+                            selectedAgentId = null
+                            agentUnavailableError = false
+                            error = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text("Switch to Auto-Assign (Any Available Agent)", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
+                    }
+                }
                 BookAmigoPrimaryButton(
                     text = "Confirm Booking · ₹${payablePaise / 100}",
                     loading = loading,
@@ -1645,6 +1700,7 @@ fun CustomerBookSummaryScreen(
                         scope.launch {
                             loading = true
                             error = null
+                            agentUnavailableError = false
                             when (val res = apiClient.createBooking(
                                 serviceId = service.id,
                                 addressId = address.id,
@@ -1655,7 +1711,10 @@ fun CustomerBookSummaryScreen(
                                 couponCode = couponCode,
                             )) {
                                 is ApiResult.Success -> onBookingCreated(res.data.booking.id)
-                                is ApiResult.Error -> error = res.message
+                                is ApiResult.Error -> {
+                                    error = res.message
+                                    agentUnavailableError = res.code == "AGENT_UNAVAILABLE" && selectedAgentId != null
+                                }
                             }
                             loading = false
                         }
@@ -1670,6 +1729,7 @@ fun CustomerBookSummaryScreen(
 fun CustomerBookingsScreen(
     apiClient: BookAmigoApiClient,
     onTrackBooking: (String) -> Unit = {},
+    onOpenChat: (String) -> Unit = {},
     onBookService: () -> Unit = {},
     onSessionExpired: () -> Unit = {},
 ) {
@@ -1679,23 +1739,29 @@ fun CustomerBookingsScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var selectedFilter by remember { mutableStateOf("ALL") }
 
-    fun refresh() {
+    fun refresh(silent: Boolean = false) {
         scope.launch {
-            loading = true
+            if (!silent) loading = true
             error = null
             when (val res = apiClient.getCustomerBookings()) {
                 is ApiResult.Success -> bookings = res.data.bookings
-                is ApiResult.Error -> error = bookingsError(res.code, res.message)
+                is ApiResult.Error -> if (!silent) error = bookingsError(res.code, res.message)
             }
-            loading = false
+            if (!silent) loading = false
         }
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(Unit) {
+        refresh()
+        while (true) {
+            kotlinx.coroutines.delay(15_000)
+            refresh(silent = true)
+        }
+    }
 
     val filteredBookings = bookings.filter { booking ->
         when (selectedFilter) {
-            "UPCOMING" -> booking.status in setOf("AWAITING_AGENT", "ASSIGNED", "ACCEPTED")
+            "UPCOMING" -> booking.status in setOf("PENDING_PAYMENT", "AWAITING_AGENT", "CONFIRMED", "ASSIGNED", "ACCEPTED")
             "IN_PROGRESS" -> booking.status in setOf("ON_THE_WAY", "ARRIVED", "IN_PROGRESS")
             "COMPLETED" -> booking.status == "COMPLETED"
             "CANCELLED" -> booking.status in setOf("CANCELLED", "REJECTED")
@@ -1757,21 +1823,24 @@ fun CustomerBookingsScreen(
                 ) { Text("Book a Service", fontWeight = FontWeight.Bold) }
             }
         } else {
-            items(filteredBookings) { b ->
+            items(filteredBookings, key = { it.id }) { b ->
                 BookAmigoCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Booking #${b.id.takeLast(6)}", fontWeight = FontWeight.SemiBold)
-                        BookAmigoStatusBadge(label = b.status, isPositive = b.status == "COMPLETED")
+                        Text("Booking #${b.id.takeLast(6).uppercase()}", fontWeight = FontWeight.SemiBold)
+                        BookAmigoStatusBadge(label = b.status.replace("_", " "), isPositive = b.status == "COMPLETED")
                     }
                     Text("${b.service?.name ?: "Home Service"} · ₹${b.totalAmount / 100}", fontWeight = FontWeight.Medium)
+                    if (b.scheduledAt.isNotBlank()) {
+                        Text("Scheduled: ${formatIstDateTime(b.scheduledAt)}", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+                    }
                     b.agent?.name?.let { pro -> Text("Professional: $pro", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary) }
                     var payment by remember(b.id) { mutableStateOf<PaymentStatusResponse?>(null) }
                     var paymentLoading by remember(b.id) { mutableStateOf(true) }
-                    LaunchedEffect(b.id) {
+                    LaunchedEffect(b.id, b.status) {
                         when (val result = apiClient.getBookingPaymentStatus(b.id)) {
                             is ApiResult.Success -> payment = result.data
                             is ApiResult.Error -> payment = null
@@ -1784,33 +1853,46 @@ fun CustomerBookingsScreen(
                         val paymentLabel = payment?.payment?.status ?: "NOT_STARTED"
                         val paymentCopy = when (paymentLabel) {
                             "PAID" -> "Payment confirmed"
-                            "FAILED" -> "Payment failed — retry is available when the provider is configured."
-                            "PENDING" -> "Payment pending — you can safely return to this booking later."
+                            "FAILED" -> "Payment failed — retry available in Tracking."
+                            "PENDING" -> "Payment pending — pay anytime in Tracking."
                             else -> "Payment not started"
                         }
                         BookAmigoStatusBadge(label = paymentCopy, isPositive = paymentLabel == "PAID", isWarning = paymentLabel == "FAILED")
                         if (paymentLabel == "FAILED") {
-                            Text("Need help? Contact support with booking #${b.id.takeLast(6)}.", style = MaterialTheme.typography.labelSmall)
+                            Text("Need help? Contact support with booking #${b.id.takeLast(6).uppercase()}.", style = MaterialTheme.typography.labelSmall)
                         }
                     }
-                    val timeline = listOf("PENDING_PAYMENT", "AWAITING_AGENT", "ACCEPTED", "IN_PROGRESS", "COMPLETED")
-                    val currentStep = timeline.indexOf(b.status)
+                    val normalizedTimelineStatus = when (b.status.uppercase()) {
+                        "CONFIRMED", "ASSIGNED" -> "ACCEPTED"
+                        else -> b.status.uppercase()
+                    }
+                    val timeline = listOf("PENDING_PAYMENT", "AWAITING_AGENT", "ACCEPTED", "ON_THE_WAY", "ARRIVED", "IN_PROGRESS", "COMPLETED")
+                    val currentStep = timeline.indexOf(normalizedTimelineStatus)
                     if (currentStep >= 0) {
                         Text("Status timeline", fontWeight = FontWeight.SemiBold)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             timeline.forEachIndexed { index, step ->
+                                val shortLabel = when (step) {
+                                    "PENDING_PAYMENT" -> "Placed"
+                                    "AWAITING_AGENT" -> "Requested"
+                                    "ACCEPTED" -> "Accepted"
+                                    "ON_THE_WAY" -> "On way"
+                                    "ARRIVED" -> "Arrived"
+                                    "IN_PROGRESS" -> "Working"
+                                    else -> "Done"
+                                }
                                 Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Surface(
                                         color = if (index <= currentStep) BookAmigoColors.GoldenYellowAccent else BookAmigoColors.WarmBeigeBackground,
                                         shape = androidx.compose.foundation.shape.CircleShape,
-                                        modifier = Modifier.size(12.dp),
+                                        modifier = Modifier.size(10.dp),
                                     ) {}
-                                    Text(step.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall)
+                                    Text(shortLabel, style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, textAlign = TextAlign.Center, maxLines = 1)
                                 }
                             }
                         }
                     }
-                    if (b.status in listOf("PENDING_PAYMENT", "AWAITING_AGENT", "ACCEPTED")) {
+                    if (b.status in listOf("PENDING_PAYMENT", "AWAITING_AGENT", "ACCEPTED", "CONFIRMED", "ASSIGNED")) {
                         var showReschedule by remember(b.id) { mutableStateOf(false) }
                         var confirmCancel by remember(b.id) { mutableStateOf(false) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1844,37 +1926,75 @@ fun CustomerBookingsScreen(
                         if (showReschedule) {
                             val dateOptions = remember { com.bookamigo.shared.platform.upcomingIstDates(4) }
                             var reschedDate by remember(b.id) { mutableStateOf(dateOptions.firstOrNull()?.second ?: "") }
-                            var reschedSlot by remember(b.id) { mutableStateOf("${reschedDate}T04:30:00.000Z") }
+                            var availableSlots by remember(b.id) { mutableStateOf<List<AvailableSlotDto>>(emptyList()) }
+                            var reschedSlot by remember(b.id) { mutableStateOf("") }
+                            var loadingSlots by remember(b.id) { mutableStateOf(false) }
+                            var reschedBusy by remember(b.id) { mutableStateOf(false) }
                             var reschedStatus by remember(b.id) { mutableStateOf<String?>(null) }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                dateOptions.forEach { (label, isoDate) ->
-                                    BookAmigoSecondaryButton(
-                                        text = if (reschedDate == isoDate) "✓ $label" else label,
-                                        onClick = {
-                                            reschedDate = isoDate
-                                            reschedSlot = "${isoDate}T04:30:00.000Z"
-                                            scope.launch {
-                                                when (val sRes = apiClient.getAvailableSlots(b.agentId ?: "", b.serviceId ?: "", isoDate, excludeBookingId = b.id)) {
-                                                    is ApiResult.Success -> reschedStatus = "Slots loaded for $label"
-                                                    is ApiResult.Error -> reschedStatus = sRes.message
-                                                }
-                                            }
-                                        },
+
+                            suspend fun loadSlotsForDate(isoDate: String) {
+                                loadingSlots = true
+                                reschedStatus = null
+                                availableSlots = emptyList()
+                                reschedSlot = ""
+                                when (val sRes = apiClient.getAvailableSlots(b.agentId ?: "", b.serviceId ?: "", isoDate, excludeBookingId = b.id)) {
+                                    is ApiResult.Success -> {
+                                        availableSlots = sRes.data.slots
+                                        reschedSlot = availableSlots.firstOrNull()?.startIso.orEmpty()
+                                        if (availableSlots.isEmpty()) {
+                                            reschedStatus = "No open slots on this date. Pick another date."
+                                        }
+                                    }
+                                    is ApiResult.Error -> reschedStatus = sRes.message
+                                }
+                                loadingSlots = false
+                            }
+
+                            LaunchedEffect(showReschedule, reschedDate) {
+                                if (showReschedule && reschedDate.isNotBlank()) {
+                                    loadSlotsForDate(reschedDate)
+                                }
+                            }
+
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(dateOptions) { (label, isoDate) ->
+                                    SelectableOptionChip(
+                                        label = label,
+                                        selected = reschedDate == isoDate,
+                                        onClick = { reschedDate = isoDate },
                                     )
                                 }
                             }
-                            reschedStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            if (loadingSlots) {
+                                Text("Loading open time slots…", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+                            } else if (availableSlots.isNotEmpty()) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(availableSlots.take(10), key = { it.startIso }) { slot ->
+                                        SelectableOptionChip(
+                                            label = formatIstTime(slot.startIso),
+                                            selected = reschedSlot == slot.startIso,
+                                            onClick = { reschedSlot = slot.startIso },
+                                        )
+                                    }
+                                }
+                            }
+                            reschedStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.ErrorRed) }
                             BookAmigoPrimaryButton(
-                                text = "Confirm Reschedule",
+                                text = if (reschedBusy) "Rescheduling..." else "Confirm Reschedule",
+                                loading = reschedBusy,
+                                enabled = reschedSlot.isNotBlank() && !loadingSlots && !reschedBusy,
                                 onClick = {
                                     scope.launch {
+                                        reschedBusy = true
+                                        reschedStatus = null
                                         when (val res = apiClient.rescheduleBooking(b.id, reschedSlot)) {
                                             is ApiResult.Success -> {
                                                 showReschedule = false
                                                 refresh()
                                             }
-                                            is ApiResult.Error -> error = customerError(res.message)
+                                            is ApiResult.Error -> reschedStatus = res.message
                                         }
+                                        reschedBusy = false
                                     }
                                 },
                             )
@@ -1964,13 +2084,22 @@ fun CustomerBookingsScreen(
                     if (b.status !in listOf("CANCELLED", "REJECTED", "DISPUTED")) {
                         val trackLabel = when {
                             b.status == "PENDING_PAYMENT" -> "Track & Pay (Razorpay)"
-                            b.status in listOf("ASSIGNED", "IN_PROGRESS") -> "Track professional"
+                            b.status in listOf("ASSIGNED", "ACCEPTED", "ON_THE_WAY", "ARRIVED", "IN_PROGRESS") -> "Track & Extra Work"
+                            b.status == "COMPLETED" -> "Pay, Review & Details"
                             else -> "View Order Tracking"
                         }
-                        BookAmigoPrimaryButton(
-                            text = trackLabel,
-                            onClick = { onTrackBooking(b.id) },
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BookAmigoSecondaryButton(
+                                text = "Chat with Pro",
+                                modifier = Modifier.weight(0.9f),
+                                onClick = { onOpenChat(b.id) },
+                            )
+                            BookAmigoPrimaryButton(
+                                text = trackLabel,
+                                modifier = Modifier.weight(1.3f),
+                                onClick = { onTrackBooking(b.id) },
+                            )
+                        }
                     }
                 }
             }
