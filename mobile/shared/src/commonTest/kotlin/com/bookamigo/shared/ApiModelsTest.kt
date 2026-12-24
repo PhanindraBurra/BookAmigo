@@ -4,6 +4,7 @@ import com.bookamigo.shared.model.ApiEnvelope
 import com.bookamigo.shared.model.AuthResponse
 import com.bookamigo.shared.model.AuthUser
 import com.bookamigo.shared.model.BookingDetailResponse
+import com.bookamigo.shared.model.EscrowSplitDto
 import com.bookamigo.shared.model.RegisterRequest
 import com.bookamigo.shared.model.UserRole
 import com.bookamigo.shared.util.formatDurationLabel
@@ -57,7 +58,7 @@ class ApiModelsTest {
         )
         assertTrue(encoded.contains(""""termsAccepted":true"""))
         assertTrue(encoded.contains(""""role":"CUSTOMER""""))
-        assertTrue(encoded.contains(""""termsVersion":"2026-12-02""""))
+        assertTrue(encoded.contains(""""termsVersion":"2027-01-01""""))
     }
 
     @Test
@@ -104,5 +105,69 @@ class ApiModelsTest {
         assertEquals("2 hrs", formatDurationLabel(120))
         assertEquals("1 hr 30 mins", formatDurationLabel(90))
         assertEquals("45 mins", formatDurationLabel(45))
+    }
+
+    @Test
+    fun parsesBookingDetailWithPrepaidEscrowSplitPayload() {
+        val raw = """
+            {
+              "ok": true,
+              "data": {
+                "booking": {
+                  "id": "bk_escrow_1",
+                  "status": "COMPLETED",
+                  "totalAmount": 115000,
+                  "scheduledAt": "2027-01-02T04:30:00.000Z",
+                  "durationMins": 60,
+                  "service": { "id": "svc_1", "name": "Plumbing", "slug": "plumbing", "basePrice": 100000 }
+                },
+                "escrow": {
+                  "id": "esc_1",
+                  "status": "SPLIT_COMPLETED",
+                  "totalPaidPaise": 115000,
+                  "serviceFeePaise": 100000,
+                  "platformFeePaise": 15000,
+                  "paymentMethod": "RAZORPAY_ONLINE"
+                }
+              }
+            }
+        """.trimIndent()
+        val parsed = json.decodeFromString<ApiEnvelope<BookingDetailResponse>>(raw)
+        assertTrue(parsed.ok)
+        val escrow: EscrowSplitDto? = parsed.data?.escrow
+        assertEquals("SPLIT_COMPLETED", escrow?.status)
+        assertEquals(115000, escrow?.totalPaidPaise)
+        assertEquals(100000, escrow?.serviceFeePaise)
+        assertEquals(15000, escrow?.platformFeePaise)
+        assertEquals("RAZORPAY_ONLINE", escrow?.paymentMethod)
+    }
+
+    @Test
+    fun bookingDetailResponseDecodesExtraWorkReport() {
+        val raw = """
+            {
+              "booking": {
+                "id": "bk_extra_1",
+                "status": "COMPLETED",
+                "totalAmount": 115000,
+                "scheduledAt": "2027-01-05T09:00:00Z",
+                "durationMins": 60,
+                "service": { "id": "svc_1", "name": "Electrical Repair", "slug": "electrical-repair", "basePrice": 100000 }
+              },
+              "extraWorkReport": {
+                "id": "ewr_1",
+                "bookingId": "bk_extra_1",
+                "workDescription": "Replaced switchboard socket",
+                "extraPaidPaise": 25000,
+                "status": "PENDING_ADMIN_REVIEW"
+              }
+            }
+        """.trimIndent()
+        val parsed = json.decodeFromString<com.bookamigo.shared.model.BookingDetailResponse>(raw)
+        val report = parsed.extraWorkReport
+        assertEquals("ewr_1", report?.id)
+        assertEquals("Replaced switchboard socket", report?.workDescription)
+        assertEquals(25000, report?.extraPaidPaise)
+        assertEquals("PENDING_ADMIN_REVIEW", report?.status)
     }
 }

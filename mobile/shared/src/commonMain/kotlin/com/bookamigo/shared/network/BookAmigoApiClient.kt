@@ -76,7 +76,7 @@ class BookAmigoApiClient(
         firebaseIdToken: String? = null,
         role: UserRole = UserRole.CUSTOMER,
         termsAccepted: Boolean = true,
-        termsVersion: String = "2026-12-02",
+        termsVersion: String = "2027-01-01",
         marketingConsent: Boolean = false,
     ): ApiResult<AuthResponse> =
         postAuth(
@@ -354,6 +354,19 @@ class BookAmigoApiClient(
 
     suspend fun submitReview(bookingId: String, rating: Int, comment: String): ApiResult<ReviewResponse> =
         postMarketplace("/customer/bookings/$bookingId/review", mapOf("rating" to rating, "comment" to comment))
+
+    suspend fun reportExtraWorkDone(
+        bookingId: String,
+        workDescription: String,
+        extraPaidPaise: Int,
+    ): ApiResult<ExtraWorkReportResponse> =
+        postMarketplace(
+            "/customer/bookings/$bookingId/extra-work-report",
+            mapOf(
+                "workDescription" to workDescription,
+                "extraPaidPaise" to extraPaidPaise,
+            ),
+        )
 
     suspend fun getFavorites(): ApiResult<FavoritesResponse> =
         getMarketplace("/customer/favorites")
@@ -783,7 +796,7 @@ class BookAmigoApiClient(
         idToken: String,
         role: String = "CUSTOMER",
         termsAccepted: Boolean = false,
-        termsVersion: String = "2026-12-02",
+        termsVersion: String = "2027-01-01",
         marketingConsent: Boolean = false,
     ): ApiResult<AuthResponse> {
         val payload = buildMap {
@@ -875,6 +888,16 @@ class BookAmigoApiClient(
     ): ApiResult<SignedUploadUrlResponse> =
         postMarketplace(
             "/agent/profile/photo-upload-url",
+            SignedPhotoUploadRequest(fileName = fileName, mimeType = mimeType, sizeBytes = sizeBytes),
+        )
+
+    suspend fun requestAgentVerificationDocUploadUrl(
+        fileName: String,
+        mimeType: String,
+        sizeBytes: Int,
+    ): ApiResult<SignedUploadUrlResponse> =
+        postMarketplace(
+            "/agent/profile/verification-doc-upload-url",
             SignedPhotoUploadRequest(fileName = fileName, mimeType = mimeType, sizeBytes = sizeBytes),
         )
 

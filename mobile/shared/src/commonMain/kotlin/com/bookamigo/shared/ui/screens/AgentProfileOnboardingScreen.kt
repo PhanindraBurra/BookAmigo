@@ -154,6 +154,11 @@ fun AgentProfileOnboardingScreen(
     var previewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var showPhotoViewer by remember { mutableStateOf(false) }
 
+    var verificationDocPath by remember { mutableStateOf<String?>(null) }
+    var pendingDocFile by remember { mutableStateOf<SelectedFile?>(null) }
+    var docUploadStatus by remember { mutableStateOf(DocumentUploadStatus.NOT_SELECTED) }
+    var docError by remember { mutableStateOf<String?>(null) }
+
     var nameError by remember { mutableStateOf<String?>(null) }
     var bioError by remember { mutableStateOf<String?>(null) }
     var expError by remember { mutableStateOf<String?>(null) }
@@ -205,6 +210,42 @@ fun AgentProfileOnboardingScreen(
         }
     }
 
+    suspend fun uploadSelectedVerificationDoc(file: SelectedFile): String? {
+        docUploadStatus = DocumentUploadStatus.UPLOADING
+        docError = null
+        val safeName = file.fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "verification-doc.pdf" }
+        val signRes = apiClient.requestAgentVerificationDocUploadUrl(
+            fileName = safeName,
+            mimeType = file.mimeType,
+            sizeBytes = file.bytes.size,
+        )
+        return when (signRes) {
+            is ApiResult.Success -> {
+                when (val putRes = apiClient.uploadBytesToSignedUrl(signRes.data.signedUrl, file.mimeType, file.bytes)) {
+                    is ApiResult.Success -> {
+                        docUploadStatus = DocumentUploadStatus.UPLOADED
+                        verificationDocPath = signRes.data.path
+                        signRes.data.path
+                    }
+                    is ApiResult.Error -> {
+                        docUploadStatus = DocumentUploadStatus.FAILED
+                        docError = putRes.message
+                        null
+                    }
+                }
+            }
+            is ApiResult.Error -> {
+                if (isSessionFailureCode(signRes.code)) {
+                    onSessionExpired()
+                } else {
+                    docUploadStatus = DocumentUploadStatus.FAILED
+                    docError = signRes.message
+                }
+                null
+            }
+        }
+    }
+
     suspend fun loadProfile() {
         loading = true
         loadError = null
@@ -220,6 +261,8 @@ fun AgentProfileOnboardingScreen(
                 selectedLanguages = p.languages.toSet()
                 profilePhotoPath = p.profilePhotoPath
                 removePhotoRequested = false
+                verificationDocPath = p.verificationDocPath
+                docUploadStatus = if (!p.verificationDocPath.isNullOrBlank()) DocumentUploadStatus.UPLOADED else DocumentUploadStatus.NOT_SELECTED
                 if (!p.profilePhotoPath.isNullOrBlank()) {
                     photoUploadStatus = DocumentUploadStatus.UPLOADED
                     val url = p.profilePhotoUrl
@@ -321,6 +364,14 @@ fun AgentProfileOnboardingScreen(
                     return@launch
                 }
             }
+            var resolvedDocPath = verificationDocPath
+            if (pendingDocFile != null && docUploadStatus != DocumentUploadStatus.UPLOADED) {
+                resolvedDocPath = uploadSelectedVerificationDoc(pendingDocFile!!)
+                if (resolvedDocPath == null) {
+                    saving = false
+                    return@launch
+                }
+            }
 
             val req = UpdateAgentProfileRequest(
                 fullName = trimmedName,
@@ -330,13 +381,16 @@ fun AgentProfileOnboardingScreen(
                 languages = selectedLanguages.toList(),
                 profilePhotoPath = if (removePhotoRequested) null else resolvedPhotoPath,
                 removeProfilePhoto = removePhotoRequested,
+                verificationDocPath = resolvedDocPath,
             )
 
             when (val res = apiClient.updateAgentOnboardingProfile(req)) {
                 is ApiResult.Success -> {
                     loadedResponse = res.data
                     profilePhotoPath = res.data.profile.profilePhotoPath
+                    verificationDocPath = res.data.profile.verificationDocPath
                     pendingPhotoFile = null
+                    pendingDocFile = null
                     saveSuccess = "Professional profile saved successfully."
                     saving = false
                     if (continueNext) {
@@ -730,11 +784,57 @@ fun AgentProfileOnboardingScreen(
                     langError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = BookAmigoBrandColors.Error) }
                 }
 
+                // VERIFICATION DOCUMENT – Sent to Admin Panel for approval
+                ProfileSectionCard(
+                    title = "Verification Document (Admin Review)",
+                    subtitle = "Upload your Aadhaar or Government ID proof. Admin must approve your document before your agent dashboard unlocks.",
+                ) {
+                    Text(
+                        text = when {
+                            docUploadStatus == DocumentUploadStatus.UPLOADING -> "Uploading document securely to Admin review…"
+                            docUploadStatus == DocumentUploadStatus.UPLOADED && !verificationDocPath.isNullOrBlank() -> "Uploaded and sent for Admin review"
+                            docUploadStatus == DocumentUploadStatus.FAILED -> "Upload failed — please retry"
+                            else -> "No verification document uploaded yet (PDF, JPEG, PNG or WEBP • Max 5 MB)"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (docUploadStatus == DocumentUploadStatus.UPLOADED) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (docUploadStatus == DocumentUploadStatus.FAILED) BookAmigoBrandColors.Error else BookAmigoBrandColors.PrimaryText,
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                docError = null
+                                when (val picked = mediaCapture.pickDocument(listOf("image/jpeg", "image/png", "image/webp", "application/pdf"))) {
+                                    is MediaPickResult.Success -> {
+                                        val err = AgentRegistrationValidator.validateAttachment(picked.file, config.aadhaarDocRule)
+                                        if (err != null) {
+                                            docUploadStatus = DocumentUploadStatus.FAILED
+                                            docError = err
+                                        } else {
+                                            pendingDocFile = picked.file
+                                            uploadSelectedVerificationDoc(picked.file)
+                                        }
+                                    }
+                                    is MediaPickResult.PermissionDenied -> docError = picked.message
+                                    is MediaPickResult.Error -> docError = picked.message
+                                    MediaPickResult.Cancelled -> Unit
+                                }
+                            }
+                        },
+                        enabled = docUploadStatus != DocumentUploadStatus.UPLOADING,
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Text(if (verificationDocPath.isNullOrBlank()) "Upload ID Document" else "Replace ID Document")
+                    }
+                    docError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = BookAmigoBrandColors.Error) }
+                }
+
                 // SECTION F – PROFILE REVIEW & ACTIONS
                 val selectedExpLabel = experienceOptions.firstOrNull { it.id == selectedExperienceId }?.label ?: "Not selected"
                 ProfileSectionCard(title = "Section F • Profile Review", subtitle = "Verify details before continuing to service configuration.") {
                     ReviewSummaryRow("Name", fullName.trim().ifBlank { "Missing" })
                     ReviewSummaryRow("Photo", if (!removePhotoRequested && !profilePhotoPath.isNullOrBlank()) "Uploaded" else "Required")
+                    ReviewSummaryRow("ID Document", if (!verificationDocPath.isNullOrBlank()) "Sent to Admin" else "Recommended")
                     ReviewSummaryRow("Experience", selectedExpLabel)
                     ReviewSummaryRow("Languages", selectedLanguages.joinToString(", ").ifBlank { "None selected" })
                     ReviewSummaryRow("Biography", bio.trim().take(90).ifBlank { "Missing" })

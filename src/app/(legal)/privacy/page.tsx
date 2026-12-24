@@ -8,7 +8,9 @@ export default function PrivacyPage() {
   return (
     <>
       <h1>Privacy Policy</h1>
-      <p className="text-xs text-slate-400">Last updated: {BUSINESS.lastUpdated}</p>
+      <p className="text-xs text-slate-400">
+        Operated by {BUSINESS.legalName} &middot; Effective Date: {BUSINESS.effectiveDateLabel}
+      </p>
 
       <p>
         This policy explains
@@ -107,9 +109,12 @@ export default function PrivacyPage() {
         <br />
         {BUSINESS.legalName}, {BUSINESS.address}
         <br />
-        Email: {BUSINESS.supportEmail}
+        Grievance Email: {BUSINESS.grievanceEmail}
         <br />
-        We acknowledge grievances within 48 hours and resolve them within 30 days.
+        Support Email: {BUSINESS.supportEmail} &middot; Phone: {BUSINESS.supportPhone}
+        <br />
+        We acknowledge grievances within {BUSINESS.grievanceAckHours} hours with a tracking reference and redress them
+        within {BUSINESS.grievanceResolution} of receipt.
       </p>
 
       <h2>Changes</h2>

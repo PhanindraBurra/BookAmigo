@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db';
 import { apiError, apiOk, parseJsonBody, parsePagination, requireApiAuth } from '@/lib/api/v1';
+import { calculatePlatformFeePaise } from '@/lib/pricing';
 
 const createBookingSchema = z.object({
   serviceId: z.string().min(1),
@@ -10,6 +11,7 @@ const createBookingSchema = z.object({
   scheduledAt: z.string().datetime(),
   durationMins: z.number().int().min(30).max(480).default(60),
   notes: z.string().max(500).optional(),
+  paymentMode: z.enum(['PREPAID_ONLINE']).optional(),
   idempotencyKey: z.string().trim().min(16).max(128).optional(),
 });
 
@@ -57,7 +59,9 @@ export async function POST(req: NextRequest) {
     return apiError('FORBIDDEN', 'Invalid address.', 403);
   }
 
-  const totalAmount = Math.round((service.basePrice * body.data.durationMins) / 60);
+  const serviceSubtotal = Math.round((service.basePrice * body.data.durationMins) / 60);
+  const platformFeePaise = calculatePlatformFeePaise(serviceSubtotal);
+  const totalAmount = serviceSubtotal + platformFeePaise;
   const idempotencyKey = body.data.idempotencyKey ?? req.headers.get('idempotency-key') ?? null;
   try {
     const booking = await db.$transaction(async (tx) => {

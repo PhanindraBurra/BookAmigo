@@ -167,6 +167,11 @@ fun AgentMobileOtpScreen(
                 categorySlugs = it.categorySlugs,
                 termsAccepted = it.termsAccepted,
                 privacyAccepted = it.privacyAccepted,
+                payoutType = it.payoutType,
+                upiId = it.upiId,
+                bankName = it.bankName,
+                accountNumber = it.accountNumber,
+                ifsc = it.ifsc,
             )
         }
         val req = AgentMobileVerifyRequest(

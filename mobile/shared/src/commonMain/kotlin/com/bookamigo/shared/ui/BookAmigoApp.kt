@@ -143,8 +143,8 @@ fun BookAmigoApp(
             )
         }
 
-        val backStack = remember { mutableStateListOf<Screen>(Screen.PhoneOtp("AGENT")) }
-        val screen = backStack.lastOrNull() ?: Screen.PhoneOtp("AGENT")
+        val backStack = remember { mutableStateListOf<Screen>(Screen.Login) }
+        val screen = backStack.lastOrNull() ?: Screen.Login
         fun navigateTo(target: Screen) {
             if (backStack.lastOrNull() != target) backStack.add(target)
         }
@@ -749,6 +749,7 @@ fun BookAmigoApp(
                         discountPaise = active.discountPaise,
                         address = active.address,
                         apiClient = apiClient,
+                        currentUser = currentUser,
                         initialAgentId = active.agentId,
                         onBrowseProfessionals = { navigateTo(Screen.CustomerProfessionals(active.service)) },
                         onBookingCreated = { bookingId ->
@@ -764,7 +765,7 @@ fun BookAmigoApp(
                         onTrackBooking = { id -> navigateTo(Screen.CustomerTracking(id)) },
                         onOpenChat = { id -> navigateTo(Screen.BookingChat(id)) },
                         onBookService = { replaceRoot(Screen.CustomerHome) },
-                        onSessionExpired = { currentUser = null; replaceRoot(Screen.PhoneOtp("CUSTOMER")) },
+                        onSessionExpired = { currentUser = null; replaceRoot(Screen.Login) },
                     )
 
                     is Screen.CustomerTracking -> CustomerTrackingScreen(
@@ -959,7 +960,7 @@ fun BookAmigoApp(
                             onOpenWallet = { navigateTo(Screen.Wallet) },
                             onOpenSupport = { navigateTo(Screen.Support) },
                             onUserUpdated = { updated -> currentUser = updated },
-                            onLogout = { currentUser = null; replaceRoot(Screen.PhoneOtp("CUSTOMER")) },
+                            onLogout = { currentUser = null; replaceRoot(Screen.Login) },
                         )
                     }
 

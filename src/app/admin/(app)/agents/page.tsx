@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { isInternalTestAgent } from "@/lib/agents";
 import { formatRsShort } from "@/lib/money";
+import { payoutDestination } from "@/lib/payouts";
 import { workTypeDisplayLabel } from "@/lib/workTypes";
 import { setAgentVerification, toggleAgentSuspension } from "./actions";
 
@@ -44,6 +45,7 @@ export default async function AdminAgentsPage({
         experienceYears: true,
         workType: true,
         verificationStatus: true,
+        payoutAccount: true,
         user: { select: { phone: true, email: true, name: true, createdAt: true, isSuspended: true } },
         services: { select: { service: { select: { name: true, basePrice: true } } } },
         availability: { where: { active: true }, select: { id: true } },
@@ -52,6 +54,30 @@ export default async function AdminAgentsPage({
       take: 100,
     })
   ).filter((a) => !reviewer || !isInternalTestAgent(a.user.phone));
+
+  const agentIds = agents.map((a) => a.id);
+  const [reviewStats, docRows] = await Promise.all([
+    agentIds.length > 0
+      ? db.review.groupBy({
+          by: ["agentId"],
+          where: { agentId: { in: agentIds } },
+          _avg: { rating: true },
+          _count: { _all: true },
+        })
+      : Promise.resolve([]),
+    agentIds.length > 0
+      ? db
+          .$queryRawUnsafe<Array<{ id: string; verificationDocPath: string | null }>>(
+            `SELECT id, "verificationDocPath" FROM public."AgentProfile" WHERE id = ANY($1::text[])`,
+            agentIds,
+          )
+          .catch(() => [])
+      : Promise.resolve([]),
+  ]);
+  const ratingMap = new Map(
+    reviewStats.map((r) => [r.agentId, { avg: r._avg.rating ?? 0, count: r._count._all }]),
+  );
+  const docMap = new Map(docRows.map((d) => [d.id, d.verificationDocPath]));
 
   return (
     <div className="flex flex-col gap-6">
@@ -127,12 +153,34 @@ export default async function AdminAgentsPage({
                   )}
                 </td>
                 <td className="px-4 py-2.5">
-                  —
+                  {(() => {
+                    const stats = ratingMap.get(a.id);
+                    if (!stats || stats.count === 0) return <span className="text-xs text-slate-400">No reviews</span>;
+                    return (
+                      <div>
+                        <p className="font-semibold text-[#0B1739]">★ {stats.avg.toFixed(1)}</p>
+                        <p className="text-xs text-slate-500">{stats.count} {stats.count === 1 ? "review" : "reviews"}</p>
+                      </div>
+                    );
+                  })()}
                 </td>
                 <td className="px-4 py-2.5">
                   <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[a.verificationStatus]}`}>
                     {a.verificationStatus}
                   </span>
+                  {(() => {
+                    const docPath = docMap.get(a.id);
+                    return (
+                      <p className={`mt-1 text-xs ${docPath ? "font-medium text-emerald-700" : "text-slate-400"}`}>
+                        {docPath ? "ID doc uploaded" : "ID doc pending"}
+                      </p>
+                    );
+                  })()}
+                  {a.payoutAccount && (
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Payout: {payoutDestination(a.payoutAccount)}
+                    </p>
+                  )}
                 </td>
                 <td className="px-4 py-2.5">
                   <span

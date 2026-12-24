@@ -521,13 +521,13 @@ fun AgentEarningsPayoutsScreen(
                                 color = BookAmigoBrandColors.PrimaryNavy,
                             )
                             Text(
-                                text = summary?.policyNote ?: "Your manager is reviewing your work and payment will be distributed to your bank account within your payout tenure.",
+                                text = summary?.policyNote ?: "BookAmigo charges 0% commission on provider payouts (the 15% platform fee is charged to customers). Eligible completed bookings are settled every Saturday to your registered bank account or UPI.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = BookAmigoBrandColors.PrimaryText,
                             )
                             if (summary?.commissionConfigured == false) {
                                 Text(
-                                    text = "Note: Amounts reflect recorded job totals. Any platform deduction policy configured by management appears separately per transaction.",
+                                    text = "Note: Weekly Saturday settlement statements show completed bookings, taxes and any approved adjustments. Any future provider fee requires prior disclosure and agreement.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = BookAmigoBrandColors.SecondaryText,
                                 )

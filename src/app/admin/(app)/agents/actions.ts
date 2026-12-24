@@ -11,6 +11,8 @@ export async function setAgentVerification(agentId: string, status: 'APPROVED' |
     data: { status, verificationStatus: status },
   });
   revalidatePath('/admin/agents');
+  revalidatePath('/admin/dashboard');
+  revalidatePath('/admin/payouts');
 }
 
 export async function toggleAgentSuspension(userId: string, _formData?: FormData): Promise<void> {
@@ -22,4 +24,5 @@ export async function toggleAgentSuspension(userId: string, _formData?: FormData
     data: { isSuspended: !user.isSuspended },
   });
   revalidatePath('/admin/agents');
+  revalidatePath('/admin/dashboard');
 }

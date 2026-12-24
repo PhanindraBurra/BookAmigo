@@ -48,7 +48,7 @@ data class RegisterRequest(
     val firebaseIdToken: String? = null,
     val role: UserRole = UserRole.CUSTOMER,
     val termsAccepted: Boolean = true,
-    val termsVersion: String = "2026-12-02",
+    val termsVersion: String = "2027-01-01",
     val marketingConsent: Boolean = false,
 )
 
@@ -128,6 +128,9 @@ data class AvailableSlotDto(
 @Serializable
 data class QuotationDto(
     val hourlyRate: Int = 0,
+    val serviceAmount: Int = 0,
+    val platformFeeRate: Double = 0.15,
+    val platformFeeAmount: Int = 0,
     val totalAmount: Int = 0,
 )
 
@@ -257,12 +260,45 @@ data class PaymentStatusResponse(
 )
 
 @Serializable
+data class EscrowSplitDto(
+    val id: String? = null,
+    val status: String = "NOT_PAID",
+    val totalPaidPaise: Int = 0,
+    val serviceFeePaise: Int = 0,
+    val platformFeePaise: Int = 0,
+    val currency: String = "INR",
+    val paymentMethod: String = "RAZORPAY_ONLINE",
+    val heldAt: String? = null,
+    val splitAt: String? = null,
+    val refundedAt: String? = null,
+    val adminWalletNote: String? = null,
+)
+
+@Serializable
+data class ExtraWorkReportDto(
+    val id: String = "",
+    val bookingId: String = "",
+    val workDescription: String = "",
+    val extraPaidPaise: Int = 0,
+    val status: String = "PENDING_ADMIN_REVIEW",
+    val adminNote: String? = null,
+    val createdAt: String? = null,
+)
+
+@Serializable
+data class ExtraWorkReportResponse(
+    val report: ExtraWorkReportDto? = null,
+)
+
+@Serializable
 data class BookingDetailResponse(
     val booking: BookingSummaryDto,
     val statusHistory: List<BookingStatusEventDto> = emptyList(),
     val payment: PaymentStatusDto? = null,
     val review: ReviewDto? = null,
     val location: BookingLocationDto? = null,
+    val escrow: EscrowSplitDto? = null,
+    val extraWorkReport: ExtraWorkReportDto? = null,
 )
 
 @Serializable
@@ -562,6 +598,9 @@ data class CreateBookingRequest(
 @Serializable
 data class CreateBookingResponse(
     val booking: BookingSummaryDto,
+    val paymentRequired: Boolean = false,
+    val paymentMode: String = "PREPAID_ONLINE",
+    val escrow: EscrowSplitDto? = null,
 )
 
 @Serializable
@@ -729,6 +768,11 @@ data class AgentRegistrationPayloadDto(
     val categorySlugs: List<String> = emptyList(),
     val termsAccepted: Boolean = false,
     val privacyAccepted: Boolean = false,
+    val payoutType: String? = null,
+    val upiId: String? = null,
+    val bankName: String? = null,
+    val accountNumber: String? = null,
+    val ifsc: String? = null,
 )
 
 @Serializable
@@ -771,8 +815,8 @@ data class AgentOnboardingStateDto(
     val acceptedTermsVersion: String? = null,
     val acceptedPrivacyVersion: String? = null,
     val acceptedAt: String? = null,
-    val requiredTermsVersion: String = "2026-12-02",
-    val requiredPrivacyVersion: String = "2026-12-02",
+    val requiredTermsVersion: String = "2027-01-01",
+    val requiredPrivacyVersion: String = "2027-01-01",
     val profileCompleted: Boolean = false,
     val profileCompletion: ProfileCompletionSummaryDto = ProfileCompletionSummaryDto(),
     val servicesConfigured: Boolean = false,
@@ -868,6 +912,7 @@ data class AgentProfileDetailDto(
     val languages: List<String> = emptyList(),
     val profilePhotoPath: String? = null,
     val profilePhotoUrl: String? = null,
+    val verificationDocPath: String? = null,
     val coverageRadius: Int = 10,
     val hourlyRateInr: Int? = null,
     val verificationStatus: String = "PENDING",
@@ -898,6 +943,7 @@ data class UpdateAgentProfileRequest(
     val languages: List<String> = emptyList(),
     val profilePhotoPath: String? = null,
     val removeProfilePhoto: Boolean = false,
+    val verificationDocPath: String? = null,
 )
 
 @Serializable

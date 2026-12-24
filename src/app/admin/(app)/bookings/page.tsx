@@ -26,6 +26,8 @@ export default async function AdminBookingsPage({
       service: { select: { name: true } },
       agent: { select: { name: true } },
       customer: { select: { customerProfile: { select: { name: true } } } },
+      review: { select: { rating: true, comment: true } },
+      payments: { select: { status: true }, orderBy: { createdAt: "desc" }, take: 1 },
     },
     orderBy: { createdAt: "desc" },
     skip: (page - 1) * pageSize,
@@ -89,6 +91,7 @@ export default async function AdminBookingsPage({
               <th className="px-4 py-2.5">Agent</th>
               <th className="px-4 py-2.5">Scheduled</th>
               <th className="px-4 py-2.5">Amount</th>
+              <th className="px-4 py-2.5">Payment &amp; Review</th>
               <th className="px-4 py-2.5">Status</th>
               <th className="px-4 py-2.5"></th>
             </tr>
@@ -105,6 +108,18 @@ export default async function AdminBookingsPage({
                 <td className="px-4 py-2.5 text-slate-500">{format(b.scheduledAt, "d MMM, h:mm a")}</td>
                 <td className="px-4 py-2.5">{formatRs(b.totalAmount)}</td>
                 <td className="px-4 py-2.5">
+                  <p className="text-xs font-medium text-[#0B1739]">
+                    {b.payments[0]?.status ?? "UNPAID"}
+                  </p>
+                  {b.review ? (
+                    <p className="mt-0.5 text-xs text-amber-700" title={b.review.comment ?? undefined}>
+                      ★ {b.review.rating}/5
+                    </p>
+                  ) : (
+                    <p className="mt-0.5 text-[11px] text-slate-400">No review</p>
+                  )}
+                </td>
+                <td className="px-4 py-2.5">
                   <StatusBadge status={b.status} />
                 </td>
                 <td className="px-4 py-2.5">
@@ -114,7 +129,7 @@ export default async function AdminBookingsPage({
             ))}
             {bookings.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-slate-400">
+                <td colSpan={8} className="px-4 py-6 text-center text-slate-400">
                   No bookings found.
                 </td>
               </tr>

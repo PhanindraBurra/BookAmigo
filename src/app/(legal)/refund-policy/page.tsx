@@ -12,7 +12,9 @@ export default function RefundPolicyPage() {
   return (
     <>
       <h1>Refund &amp; Cancellation Policy</h1>
-      <p className="text-xs text-slate-400">Last updated: {BUSINESS.lastUpdated}</p>
+      <p className="text-xs text-slate-400">
+        Operated by {BUSINESS.legalName} &middot; Effective Date: {BUSINESS.effectiveDateLabel}
+      </p>
 
       <h2>Cancelling a booking</h2>
       <p>
@@ -46,14 +48,22 @@ export default function RefundPolicyPage() {
         <li>Once the professional has arrived or the service has started, the booking can no longer be cancelled.</li>
       </ul>
 
-      <h2>If the professional declines</h2>
-      <p>If a professional declines your booking, you receive a full refund automatically.</p>
+      <h2>If BookAmigo cannot arrange the service</h2>
+      <p>
+        If an assigned provider cancels or becomes unavailable and BookAmigo cannot arrange the booked service or a
+        replacement acceptable to you, BookAmigo will cancel the booking and refund the full amount paid, including the
+        15% platform fee.
+      </p>
 
       <h2>How refunds are paid</h2>
       <ul>
         <li>
-          Refunds for online payments go back to the original payment method (UPI, card, net banking or wallet) through
-          our payment partner Razorpay. Banks usually credit them within 5–7 working days.
+          BookAmigo initiates approved refunds within <strong>{BUSINESS.refundInitiationHours} hours</strong>.
+        </li>
+        <li>
+          Refunds for online payments go back to the original payment method (UPI, card, net banking or wallet) where
+          supported, through our payment partner Razorpay. The actual credit time depends on your bank or payment
+          gateway.
         </li>
         <li>Any {BUSINESS.brand} wallet balance used on the booking is returned to your wallet immediately.</li>
         <li>

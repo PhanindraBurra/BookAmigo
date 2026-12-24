@@ -24,8 +24,8 @@ class AgentOnboardingScreensTest {
     @Test
     fun legalCheckboxStaysDisabledUntilBothDocumentsScrolledOrAlreadyAccepted() {
         val docs = AgentLegalDocumentsResponse(
-            terms = LegalDocumentContentDto("TERMS", "2026-12-02", "Terms of Service", "2026-12-02", listOf("Clause 1")),
-            privacy = LegalDocumentContentDto("PRIVACY", "2026-12-02", "Privacy Policy", "2026-12-02", listOf("Clause 1")),
+            terms = LegalDocumentContentDto("TERMS", "2027-01-01", "Service Provider Terms & Conditions", "2027-01-01", listOf("Clause 1")),
+            privacy = LegalDocumentContentDto("PRIVACY", "2027-01-01", "Privacy Policy", "2027-01-01", listOf("Clause 1")),
             acceptance = LegalAcceptanceRecordDto(accepted = false),
         )
         assertFalse(isLegalAcceptanceCheckboxEnabled(null, true, true))
@@ -144,9 +144,9 @@ class AgentOnboardingScreensTest {
             explicitNulls = false
         }
         val encoded = strictClientJson.encodeToString(
-            AcceptAgentLegalRequest(termsVersion = "2026-12-02", privacyVersion = "2026-12-02"),
+            AcceptAgentLegalRequest(termsVersion = "2027-01-01", privacyVersion = "2027-01-01"),
         )
         assertTrue(encoded.contains("\"accepted\":true"))
-        assertTrue(encoded.contains("\"termsVersion\":\"2026-12-02\""))
+        assertTrue(encoded.contains("\"termsVersion\":\"2027-01-01\""))
     }
 }

@@ -80,61 +80,86 @@ private fun buildTrackingMilestones(
     bookingStatus: String,
     payment: PaymentStatusDto?,
     history: List<BookingStatusEventDto>,
+    escrow: com.bookamigo.shared.model.EscrowSplitDto? = null,
 ): List<TrackingMilestone> {
     val normalized = bookingStatus.uppercase()
     val paid = payment?.status == "PAID"
+    val splitDone = escrow?.status == "SPLIT_COMPLETED" || (normalized == "COMPLETED" && paid)
     val cancelled = normalized in setOf("CANCELLED", "REJECTED", "DISPUTED")
     val stageRank = when (normalized) {
         "PENDING", "PENDING_PAYMENT" -> 1
-        "AWAITING_AGENT" -> 2
-        "ACCEPTED", "CONFIRMED", "ASSIGNED", "ON_THE_WAY", "ARRIVED", "IN_PROGRESS" -> 3
-        "COMPLETED" -> 4
+        "AWAITING_AGENT" -> 3
+        "ACCEPTED", "CONFIRMED", "ASSIGNED", "ON_THE_WAY", "ARRIVED", "IN_PROGRESS" -> 4
+        "COMPLETED" -> 5
         else -> 1
     }
     fun timeFor(vararg statuses: String): String? =
         history.lastOrNull { it.status.uppercase() in statuses }?.createdAt?.let { formatIstDateTime(it, includeZone = false) }
 
+    val paidAmountRs = (escrow?.totalPaidPaise?.takeIf { it > 0 } ?: payment?.amount ?: 0) / 100
+    val platformFeeRs = (escrow?.platformFeePaise ?: 0) / 100
+    val serviceFeeRs = (escrow?.serviceFeePaise ?: 0) / 100
+
     return listOf(
         TrackingMilestone(
-            title = "1. Order Placed",
-            subtitle = "Service booking registered on BookAmigo.",
-            reached = stageRank >= 1 || cancelled,
-            active = stageRank == 1 && !cancelled,
+            title = "1. Order Placed (Prepaid Only)",
+            subtitle = "Booking registered on BookAmigo. Online payment required (no Cash on Delivery).",
+            reached = true,
+            active = !paid && !cancelled,
             timestamp = timeFor("PENDING_PAYMENT", "PENDING") ?: history.firstOrNull()?.createdAt?.let { formatIstDateTime(it, includeZone = false) },
         ),
         TrackingMilestone(
-            title = "2. Agent Requested",
-            subtitle = if (cancelled) "Booking ended ($normalized)." else "Request dispatched to verified BookAmigo professionals.",
-            reached = stageRank >= 2,
-            active = stageRank == 2 && !cancelled,
+            title = "2. Payment Confirmed (Admin Wallet)",
+            subtitle = if (paid) {
+                "Paid ₹$paidAmountRs via Razorpay. Held securely in BookAmigo Admin escrow wallet until service completion."
+            } else if (cancelled) {
+                "Payment not completed before booking ended ($normalized)."
+            } else {
+                "Complete online payment via Razorpay to notify and assign a verified professional."
+            },
+            reached = paid,
+            active = !paid && !cancelled,
+            timestamp = payment?.createdAt?.let { formatIstDateTime(it, includeZone = false) },
+        ),
+        TrackingMilestone(
+            title = "3. Agent Requested",
+            subtitle = if (cancelled) {
+                "Booking ended ($normalized)."
+            } else if (paid) {
+                "Payment verified! Request dispatched to verified BookAmigo professionals."
+            } else {
+                "Professionals will be notified immediately after online payment succeeds."
+            },
+            reached = paid && stageRank >= 3,
+            active = paid && stageRank == 3 && !cancelled,
             timestamp = timeFor("AWAITING_AGENT"),
         ),
         TrackingMilestone(
-            title = "3. Agent Visiting & Service",
+            title = "4. Agent Visiting & Service",
             subtitle = when (normalized) {
                 "ON_THE_WAY" -> "Professional is on the way to your address."
                 "ARRIVED" -> "Professional has arrived at your address."
                 "IN_PROGRESS" -> "Professional arrived and service work is in progress."
                 "ACCEPTED", "CONFIRMED", "ASSIGNED" -> "Professional accepted and is visiting your location."
-                else -> "Professional assigned and heading to your address."
+                else -> "Assigned professional visits your address and completes the service."
             },
-            reached = stageRank >= 3,
-            active = stageRank == 3 && !cancelled,
+            reached = stageRank >= 4,
+            active = stageRank == 4 && !cancelled,
             timestamp = timeFor("ACCEPTED", "CONFIRMED", "ASSIGNED", "ON_THE_WAY", "ARRIVED", "IN_PROGRESS"),
         ),
         TrackingMilestone(
-            title = "4. Service Completed",
-            subtitle = "Work completed at your service address.",
-            reached = stageRank >= 4,
-            active = stageRank == 4 && !paid,
-            timestamp = timeFor("COMPLETED"),
-        ),
-        TrackingMilestone(
-            title = "5. Payment Confirmed (Razorpay)",
-            subtitle = if (paid) "Paid ₹${(payment?.amount ?: 0) / 100} via Razorpay." else "Pay via UPI, Card, or Netbanking right below.",
-            reached = paid,
-            active = !paid && !cancelled && (stageRank >= 4 || stageRank == 1),
-            timestamp = payment?.createdAt?.let { formatIstDateTime(it, includeZone = false) },
+            title = "5. Work Completed & Split Settled",
+            subtitle = when {
+                splitDone && platformFeeRs > 0 && serviceFeeRs > 0 ->
+                    "Service complete! ₹$platformFeeRs (15% platform fee) moved to Admin account & ₹$serviceFeeRs service fee credited to Agent for Saturday payout."
+                splitDone ->
+                    "Service complete! 15% platform fee routed to Admin account & service fee credited to Agent for Saturday payout."
+                else ->
+                    "Once work completes, 15% platform fee moves to Admin account and the full service fee moves to the Agent."
+            },
+            reached = splitDone,
+            active = normalized == "COMPLETED" && !splitDone && !cancelled,
+            timestamp = escrow?.splitAt?.let { formatIstDateTime(it, includeZone = false) } ?: timeFor("COMPLETED"),
         ),
     )
 }
@@ -173,6 +198,13 @@ fun CustomerTrackingScreen(
     var cancelBusy by remember(bookingId) { mutableStateOf(false) }
     var cancelError by remember(bookingId) { mutableStateOf<String?>(null) }
 
+    var extraWorkAnswer by remember(bookingId) { mutableStateOf<String?>(null) }
+    var reportedWorkText by remember(bookingId) { mutableStateOf("") }
+    var reportedExtraAmountRupees by remember(bookingId) { mutableStateOf("") }
+    var extraReportBusy by remember(bookingId) { mutableStateOf(false) }
+    var extraReportMessage by remember(bookingId) { mutableStateOf<String?>(null) }
+    var extraReportError by remember(bookingId) { mutableStateOf<String?>(null) }
+
     var reviewRating by remember(bookingId) { mutableStateOf(5) }
     var reviewComment by remember(bookingId) { mutableStateOf("") }
     var reviewSaved by remember(bookingId) { mutableStateOf(false) }
@@ -187,6 +219,11 @@ fun CustomerTrackingScreen(
                 is ApiResult.Success -> {
                     detail = res.data
                     res.data.location?.let { location = it }
+                    res.data.extraWorkReport?.let { rep ->
+                        extraWorkAnswer = "YES"
+                        if (rep.workDescription.isNotBlank()) reportedWorkText = rep.workDescription
+                        if (rep.extraPaidPaise > 0) reportedExtraAmountRupees = (rep.extraPaidPaise / 100).toString()
+                    }
                     res.data.review?.let { rev ->
                         reviewSaved = true
                         if (rev.rating in 1..5) reviewRating = rev.rating
@@ -662,47 +699,53 @@ fun CustomerTrackingScreen(
             }
 
             if (!isCancelled) {
+                val escrow = currentDetail.escrow
                 val workCompleted = booking.status == "COMPLETED"
+                val splitDone = escrow?.status == "SPLIT_COMPLETED" || (workCompleted && isPaid)
                 item {
                     BookAmigoCard {
                         Text(
                             when {
-                                isPaid -> "Razorpay Payment Confirmed"
-                                workCompleted -> "Work Completed · Completion Payment"
-                                else -> "Payment (Pay After Completion or Now)"
+                                splitDone -> "Payment Split Completed"
+                                isPaid -> "Held Safely in Admin Escrow Wallet"
+                                else -> "Prepaid Payment Required (No COD)"
                             },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = BookAmigoColors.NightNavyPrimary,
                         )
                         if (isPaid) {
+                            val totalPaise = escrow?.totalPaidPaise?.takeIf { it > 0 } ?: payment?.amount ?: booking.totalAmount
+                            val svcPaise = escrow?.serviceFeePaise ?: kotlin.math.round(totalPaise / 1.15).toInt()
+                            val feePaise = escrow?.platformFeePaise ?: (totalPaise - svcPaise)
                             BookAmigoStatusBadge(
-                                label = "Paid ₹${(payment?.amount ?: booking.totalAmount) / 100}${payment?.providerPaymentId?.let { " · ${it.takeLast(8)}" } ?: ""}",
+                                label = if (splitDone) {
+                                    "Split Settled · ₹${totalPaise / 100}"
+                                } else {
+                                    "In Admin Escrow · ₹${totalPaise / 100}"
+                                },
                                 isPositive = true,
                             )
-                        } else if (workCompleted) {
                             Text(
-                                "Your service is completed! Please pay ₹${booking.totalAmount / 100} securely via Razorpay (UPI, Cards, Netbanking, Wallets) and submit your rating below.",
+                                if (splitDone) {
+                                    "Work completed! Your payment of ₹${totalPaise / 100} has been split: ₹${feePaise / 100} (15% platform fee) to Admin account and ₹${svcPaise / 100} service fee to your professional for weekly Saturday payout."
+                                } else {
+                                    "Paid via Razorpay (online only). ₹${totalPaise / 100} is held safely in the BookAmigo Admin wallet. Once work is completed, ₹${feePaise / 100} (15% platform fee) goes to Admin and ₹${svcPaise / 100} goes to your professional."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = BookAmigoColors.NightNavySecondary,
+                            )
+                        } else {
+                            Text(
+                                "Online payment via Razorpay (UPI, Cards, Netbanking) is required before we assign a professional. Cash on Delivery is not available. Your payment is held safely in the BookAmigo Admin wallet until work is completed.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = BookAmigoColors.NightNavyPrimary,
                             )
                             paymentError?.let { BookAmigoErrorBanner(it) }
                             paymentFeedback?.let { Text(it, color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall) }
                             BookAmigoPrimaryButton(
-                                text = if (paymentBusy) "Opening Razorpay..." else "Pay Completion Amount ₹${booking.totalAmount / 100}",
+                                text = if (paymentBusy) "Opening Razorpay..." else "Pay Now via Razorpay · ₹${booking.totalAmount / 100}",
                                 loading = paymentBusy,
-                                onClick = { launchRazorpayPayment() },
-                            )
-                        } else {
-                            Text(
-                                "You will be prompted for payment after work completion — or if you wish to pay now in the middle via Razorpay (₹${booking.totalAmount / 100}), tap below.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = BookAmigoColors.NightNavySecondary,
-                            )
-                            paymentError?.let { BookAmigoErrorBanner(it) }
-                            paymentFeedback?.let { Text(it, color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall) }
-                            BookAmigoSecondaryButton(
-                                text = if (paymentBusy) "Opening Razorpay..." else "Pay Early via Razorpay (₹${booking.totalAmount / 100})",
                                 onClick = { if (!paymentBusy) launchRazorpayPayment() },
                             )
                         }
@@ -711,7 +754,7 @@ fun CustomerTrackingScreen(
             }
 
             item {
-                val milestones = buildTrackingMilestones(booking.status, payment, currentDetail.statusHistory)
+                val milestones = buildTrackingMilestones(booking.status, payment, currentDetail.statusHistory, currentDetail.escrow)
                 BookAmigoCard {
                     Text("Order Journey", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -801,6 +844,146 @@ fun CustomerTrackingScreen(
             }
 
             if (booking.status == "COMPLETED") {
+                val existingReport = detail?.extraWorkReport
+                item {
+                    BookAmigoCard {
+                        Text(
+                            "Was any extra work done outside this booking?",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = BookAmigoColors.NightNavyPrimary,
+                        )
+                        Text(
+                            "If extra work was performed and paid directly, report it here so Admin can review it and deduct that extra amount from the professional's next payout.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = BookAmigoColors.NightNavySecondary,
+                        )
+                        if (existingReport != null) {
+                            Surface(
+                                color = BookAmigoColors.WarmBeigeSurface,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        "Extra work reported to Admin",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = BookAmigoColors.NightNavyPrimary,
+                                    )
+                                    Text(
+                                        "Work: ${existingReport.workDescription}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = BookAmigoColors.NightNavyPrimary,
+                                    )
+                                    Text(
+                                        "Extra paid: ₹${existingReport.extraPaidPaise / 100}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = BookAmigoColors.NightNavyPrimary,
+                                    )
+                                    Text(
+                                        "Status: ${existingReport.status.replace('_', ' ')}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = BookAmigoColors.NightNavySecondary,
+                                    )
+                                    Text(
+                                        "Queued for Admin verification and deduction from the agent's next work payout.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = BookAmigoColors.NightNavySecondary,
+                                    )
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                listOf("NO" to "No extra work", "YES" to "Yes, extra work done").forEach { (key, label) ->
+                                    val selected = extraWorkAnswer == key
+                                    Surface(
+                                        onClick = {
+                                            extraWorkAnswer = key
+                                            extraReportError = null
+                                            extraReportMessage = null
+                                        },
+                                        color = if (selected) BookAmigoColors.NightNavyPrimary else BookAmigoColors.WarmBeigeSurface,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (selected) Color.White else BookAmigoColors.NightNavyPrimary,
+                                        )
+                                    }
+                                }
+                            }
+                            if (extraWorkAnswer == "NO") {
+                                Text(
+                                    "Got it — no extra work reported. Please leave your rating & review below.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = BookAmigoColors.NightNavySecondary,
+                                )
+                            } else if (extraWorkAnswer == "YES") {
+                                BookAmigoTextField(
+                                    value = reportedWorkText,
+                                    onValueChange = { reportedWorkText = it.take(500); extraReportError = null },
+                                    label = "What extra work was done?",
+                                )
+                                BookAmigoTextField(
+                                    value = reportedExtraAmountRupees,
+                                    onValueChange = { input ->
+                                        reportedExtraAmountRupees = input.filter { it.isDigit() || it == '.' }.take(10)
+                                        extraReportError = null
+                                    },
+                                    label = "How much extra did you pay (₹)?",
+                                )
+                                extraReportError?.let { BookAmigoErrorBanner(it) }
+                                extraReportMessage?.let { msg ->
+                                    Text(msg, style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.SemiBold)
+                                }
+                                BookAmigoPrimaryButton(
+                                    text = if (extraReportBusy) "Submitting to Admin..." else "Submit Extra Work Report",
+                                    loading = extraReportBusy,
+                                    enabled = !extraReportBusy,
+                                    onClick = {
+                                        val work = reportedWorkText.trim()
+                                        val amountRupees = reportedExtraAmountRupees.toDoubleOrNull() ?: 0.0
+                                        val amountPaise = (amountRupees * 100.0).toInt()
+                                        if (work.length < 2) {
+                                            extraReportError = "Please describe what extra work was done."
+                                            return@BookAmigoPrimaryButton
+                                        }
+                                        if (amountPaise <= 0) {
+                                            extraReportError = "Please enter a valid extra amount paid in ₹."
+                                            return@BookAmigoPrimaryButton
+                                        }
+                                        scope.launch {
+                                            extraReportBusy = true
+                                            extraReportError = null
+                                            extraReportMessage = null
+                                            when (val res = apiClient.reportExtraWorkDone(bookingId, work, amountPaise)) {
+                                                is ApiResult.Success -> {
+                                                    extraReportMessage = "Submitted to Admin. This extra amount is queued to be deducted from the professional's next work."
+                                                    loadDetail()
+                                                }
+                                                is ApiResult.Error -> extraReportError = res.message
+                                            }
+                                            extraReportBusy = false
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
                 item {
                     BookAmigoCard {
                         Text(

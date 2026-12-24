@@ -202,6 +202,11 @@ fun AgentRegistrationScreen(
             termsAccepted = formState.termsAccepted,
             privacyAccepted = formState.privacyAccepted,
             idempotencyKey = idempotencyKey,
+            payoutType = formState.payoutType.takeIf { it.isNotBlank() },
+            upiId = formState.payoutUpiId.trim().takeIf { formState.payoutType == "UPI" && it.isNotBlank() },
+            bankName = formState.payoutBankName.trim().takeIf { formState.payoutType == "BANK" && it.isNotBlank() },
+            accountNumber = formState.payoutAccountNumber.filter { it.isDigit() }.takeIf { formState.payoutType == "BANK" && it.isNotBlank() },
+            ifsc = formState.payoutIfsc.trim().uppercase().takeIf { formState.payoutType == "BANK" && it.isNotBlank() },
         )
     }
 
@@ -256,6 +261,11 @@ fun AgentRegistrationScreen(
             termsAccepted = formState.termsAccepted,
             privacyAccepted = formState.privacyAccepted,
             idempotencyKey = idempotencyKey,
+            payoutType = formState.payoutType.takeIf { it.isNotBlank() },
+            upiId = formState.payoutUpiId.trim().takeIf { formState.payoutType == "UPI" && it.isNotBlank() },
+            bankName = formState.payoutBankName.trim().takeIf { formState.payoutType == "BANK" && it.isNotBlank() },
+            accountNumber = formState.payoutAccountNumber.filter { it.isDigit() }.takeIf { formState.payoutType == "BANK" && it.isNotBlank() },
+            ifsc = formState.payoutIfsc.trim().uppercase().takeIf { formState.payoutType == "BANK" && it.isNotBlank() },
         )
         scope.launch {
             draftMessage = when (val res = registrationGateway.saveDraft(payload)) {
@@ -568,6 +578,26 @@ fun AgentRegistrationScreen(
                         onTogglePrivacyAccepted = { checked ->
                             formState = formState.copy(privacyAccepted = checked)
                             fieldErrors = fieldErrors.copy(legalAcceptance = null)
+                        },
+                        onPayoutTypeChange = { type ->
+                            formState = formState.copy(payoutType = type)
+                            fieldErrors = fieldErrors.copy(payoutDetails = null)
+                        },
+                        onPayoutUpiChange = { v ->
+                            formState = formState.copy(payoutUpiId = v)
+                            fieldErrors = fieldErrors.copy(payoutDetails = null)
+                        },
+                        onPayoutBankNameChange = { v ->
+                            formState = formState.copy(payoutBankName = v)
+                            fieldErrors = fieldErrors.copy(payoutDetails = null)
+                        },
+                        onPayoutAccountNumberChange = { v ->
+                            formState = formState.copy(payoutAccountNumber = v.filter { it.isDigit() }.take(18))
+                            fieldErrors = fieldErrors.copy(payoutDetails = null)
+                        },
+                        onPayoutIfscChange = { v ->
+                            formState = formState.copy(payoutIfsc = v.uppercase().take(11))
+                            fieldErrors = fieldErrors.copy(payoutDetails = null)
                         },
                     )
 

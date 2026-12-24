@@ -292,7 +292,7 @@ data class AgentRegistrationConfig(
     ),
     val radiusOptionsKm: List<Int> = listOf(5, 10, 15, 25, 50),
     val defaultRadiusKm: Int = 10,
-    val termsVersion: String = "2026-12-02",
+    val termsVersion: String = "2027-01-01",
 )
 
 data class RegistrationAttachment(
@@ -325,6 +325,11 @@ data class AgentRegistrationFormState(
     val aadhaarDocument: RegistrationAttachment? = null,
     val verificationStatus: AgentVerificationStatus = AgentVerificationStatus.NOT_SUBMITTED,
     val rejectionReason: String? = null,
+    val payoutType: String = "",
+    val payoutUpiId: String = "",
+    val payoutBankName: String = "",
+    val payoutAccountNumber: String = "",
+    val payoutIfsc: String = "",
     val hasScrolledTermsToEnd: Boolean = false,
     val hasScrolledPrivacyToEnd: Boolean = false,
     val termsAccepted: Boolean = false,
@@ -347,6 +352,7 @@ data class AgentRegistrationFieldErrors(
     val hourlyRate: String? = null,
     val serviceRadius: String? = null,
     val aadhaarDocument: String? = null,
+    val payoutDetails: String? = null,
     val legalAcceptance: String? = null,
 ) {
     val hasAny: Boolean
@@ -366,6 +372,7 @@ data class AgentRegistrationFieldErrors(
             hourlyRate,
             serviceRadius,
             aadhaarDocument,
+            payoutDetails,
             legalAcceptance,
         ).isNotEmpty()
 
@@ -374,7 +381,7 @@ data class AgentRegistrationFieldErrors(
         mobileNumber != null || email != null || password != null || confirmPassword != null -> AgentRegistrationStep.CONTACT
         bio != null || experience != null || languages != null || workType != null -> AgentRegistrationStep.PROFESSIONAL
         categories != null || hourlyRate != null || serviceRadius != null -> AgentRegistrationStep.SERVICES
-        aadhaarDocument != null || legalAcceptance != null -> AgentRegistrationStep.IDENTITY
+        aadhaarDocument != null || payoutDetails != null || legalAcceptance != null -> AgentRegistrationStep.IDENTITY
         else -> null
     }
 }
@@ -483,6 +490,28 @@ object AgentRegistrationValidator {
             else -> null
         }
 
+        val payoutErr = when (state.payoutType.trim().uppercase()) {
+            "" -> null
+            "UPI" -> {
+                val upi = state.payoutUpiId.trim()
+                if (!Regex("""^[\w.-]{2,64}@[\w.-]{2,64}$""").matches(upi)) {
+                    "Enter a valid UPI ID (e.g., name@upi)."
+                } else null
+            }
+            "BANK" -> {
+                val bank = state.payoutBankName.trim()
+                val acc = state.payoutAccountNumber.filter { it.isDigit() }
+                val ifsc = state.payoutIfsc.trim().uppercase()
+                when {
+                    bank.isEmpty() -> "Enter your bank name."
+                    acc.length !in 9..18 -> "Enter a valid 9–18 digit bank account number."
+                    !Regex("""^[A-Z]{4}0[A-Z0-9]{6}$""").matches(ifsc) -> "Enter a valid 11-character IFSC code."
+                    else -> null
+                }
+            }
+            else -> "Choose UPI or Bank Account."
+        }
+
         val legalErr = if (!state.termsAccepted || !state.privacyAccepted) {
             "Please read and accept both Terms & Conditions and Privacy Policy before submitting."
         } else null
@@ -503,6 +532,7 @@ object AgentRegistrationValidator {
             hourlyRate = rateErr,
             serviceRadius = radiusErr,
             aadhaarDocument = aadhaarErr,
+            payoutDetails = payoutErr,
             legalAcceptance = legalErr,
         )
     }
@@ -533,6 +563,11 @@ data class AgentRegistrationSubmission(
     val termsAccepted: Boolean,
     val privacyAccepted: Boolean,
     val idempotencyKey: String,
+    val payoutType: String? = null,
+    val upiId: String? = null,
+    val bankName: String? = null,
+    val accountNumber: String? = null,
+    val ifsc: String? = null,
 )
 
 sealed interface AgentRegistrationSubmitResult {

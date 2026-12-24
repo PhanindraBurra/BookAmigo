@@ -1230,7 +1230,9 @@ fun CustomerBookScreen(
     onBack: () -> Unit = {},
 ) {
     var durationMins by remember { mutableStateOf(60) }
-    val payablePaise = maxOf(100, service.basePrice * durationMins / 60)
+    val serviceSubtotalPaise = service.basePrice * durationMins / 60
+    val platformFeePaise = kotlin.math.round(serviceSubtotalPaise * 0.15).toInt()
+    val payablePaise = maxOf(100, serviceSubtotalPaise + platformFeePaise)
 
     LazyColumn(
         contentPadding = PaddingValues(bottom = 28.dp),
@@ -1292,9 +1294,30 @@ fun CustomerBookScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Text("Service Price", style = MaterialTheme.typography.bodyMedium, color = BookAmigoColors.NightNavySecondary)
+                    Text("₹${serviceSubtotalPaise / 100}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = BookAmigoColors.NightNavyPrimary)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Platform Fee (15%)", style = MaterialTheme.typography.bodyMedium, color = BookAmigoColors.NightNavySecondary)
+                    Text("₹${platformFeePaise / 100}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = BookAmigoColors.NightNavyPrimary)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text("Estimated Payable", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
                     Text("₹${payablePaise / 100}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
                 }
+                Text(
+                    "15% platform fee applies to the service price only (excludes spare parts, materials & applicable taxes).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BookAmigoColors.NightNavySecondary,
+                )
                 BookAmigoPrimaryButton(
                     text = "Next: Address & Location →",
                     onClick = { onNextAddress(durationMins, null, 0) },
@@ -1462,12 +1485,14 @@ fun CustomerBookSummaryScreen(
     discountPaise: Int,
     address: AddressDto,
     apiClient: BookAmigoApiClient,
+    currentUser: AuthUser? = null,
     initialAgentId: String? = null,
     onBrowseProfessionals: () -> Unit = {},
     onBookingCreated: (String) -> Unit,
     onBack: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    val razorpayAdapter = remember { com.bookamigo.shared.platform.createRazorpayCheckoutAdapter() }
     var providers by remember { mutableStateOf<List<ProviderDto>>(emptyList()) }
     var selectedAgentId by remember { mutableStateOf(initialAgentId) }
 
@@ -1483,6 +1508,15 @@ fun CustomerBookSummaryScreen(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var agentUnavailableError by remember { mutableStateOf(false) }
+    var termsAccepted by remember { mutableStateOf(false) }
+    var showTermsDialog by remember { mutableStateOf(false) }
+
+    if (showTermsDialog) {
+        TermsConsentDialog(
+            requireAcceptance = false,
+            onDismiss = { showTermsDialog = false },
+        )
+    }
 
     LaunchedEffect(service.id) {
         when (val pRes = apiClient.getProvidersForService(service.id)) {
@@ -1516,7 +1550,9 @@ fun CustomerBookSummaryScreen(
         }
     }
 
-    val baseTotalPaise = serverQuotation?.totalAmount ?: (service.basePrice * durationMins / 60)
+    val serviceSubtotalPaise = serverQuotation?.serviceAmount?.takeIf { it > 0 } ?: (service.basePrice * durationMins / 60)
+    val platformFeePaise = serverQuotation?.platformFeeAmount?.takeIf { it > 0 } ?: kotlin.math.round(serviceSubtotalPaise * 0.15).toInt()
+    val baseTotalPaise = serverQuotation?.totalAmount?.takeIf { it > 0 } ?: (serviceSubtotalPaise + platformFeePaise)
     val payablePaise = maxOf(100, baseTotalPaise - discountPaise)
 
     LazyColumn(
@@ -1673,11 +1709,54 @@ fun CustomerBookSummaryScreen(
                         Text("-₹${discountPaise / 100}", fontWeight = FontWeight.SemiBold)
                     }
                 }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Service Price", color = BookAmigoColors.NightNavySecondary)
+                    Text("₹${serviceSubtotalPaise / 100}", fontWeight = FontWeight.Medium)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Platform Fee (15%)", color = BookAmigoColors.NightNavySecondary)
+                    Text("₹${platformFeePaise / 100}", fontWeight = FontWeight.Medium)
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Total Payable", fontWeight = FontWeight.Bold)
                     Text("₹${payablePaise / 100}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
                 }
-                Text("Server quotation confirmed for the selected slot. You can pay via Razorpay during service or after work is completed.", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+                Text(
+                    "15% platform fee is calculated on service price only, excluding spare parts, materials & applicable taxes. Approved refunds are initiated within 48 hours. Additional work requires your approval through BookAmigo.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BookAmigoColors.NightNavySecondary,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { termsAccepted = !termsAccepted },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = termsAccepted,
+                        onCheckedChange = { termsAccepted = it },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = BookAmigoColors.NightNavyPrimary,
+                            checkmarkColor = BookAmigoColors.GoldenYellowAccent,
+                        ),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "I accept the Customer Terms & Conditions and Cancellation & Refund Policy.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = BookAmigoColors.NightNavyPrimary,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = "Read full Terms & Conditions (Effective 1 Jan 2027)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BookAmigoColors.NightNavyPrimary,
+                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                            modifier = Modifier.clickable { showTermsDialog = true },
+                        )
+                    }
+                }
+                Text("Prepaid online payment only (UPI, cards, net banking via Razorpay). No Cash on Delivery. Payment is held securely in the BookAmigo Admin escrow wallet until work completes, then split automatically (15% platform fee to Admin, service fee to professional).", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
                 error?.let { BookAmigoErrorBanner(it) }
                 if (agentUnavailableError && selectedAgentId != null) {
                     OutlinedButton(
@@ -1693,9 +1772,9 @@ fun CustomerBookSummaryScreen(
                     }
                 }
                 BookAmigoPrimaryButton(
-                    text = "Confirm Booking · ₹${payablePaise / 100}",
+                    text = if (loading) "Processing payment…" else "Confirm Booking & Pay · ₹${payablePaise / 100}",
                     loading = loading,
-                    enabled = selectedSlotIso.isNotBlank() && !loading,
+                    enabled = selectedSlotIso.isNotBlank() && termsAccepted && !loading,
                     onClick = {
                         scope.launch {
                             loading = true
@@ -1710,7 +1789,61 @@ fun CustomerBookSummaryScreen(
                                 notes = notes.trim().takeIf { it.isNotEmpty() },
                                 couponCode = couponCode,
                             )) {
-                                is ApiResult.Success -> onBookingCreated(res.data.booking.id)
+                                is ApiResult.Success -> {
+                                    val bookingId = res.data.booking.id
+                                    when (val orderRes = apiClient.createRazorpayOrder(bookingId)) {
+                                        is ApiResult.Error -> {
+                                            error = "${orderRes.message} Your booking is saved as unpaid — complete payment to send it to professionals."
+                                            onBookingCreated(bookingId)
+                                        }
+                                        is ApiResult.Success -> {
+                                            val order = orderRes.data
+                                            if (order.alreadyPaid) {
+                                                onBookingCreated(bookingId)
+                                            } else if (!razorpayAdapter.isConfigured()) {
+                                                error = "Online payment gateway is unavailable on this device. No Cash on Delivery is available."
+                                                onBookingCreated(bookingId)
+                                            } else {
+                                                val checkoutRes = razorpayAdapter.openCheckout(
+                                                    keyId = order.keyId,
+                                                    orderId = order.orderId,
+                                                    amountPaise = order.amount,
+                                                    currency = order.currency,
+                                                    description = "${service.name} (Prepaid Escrow)",
+                                                    customerName = currentUser?.name,
+                                                    customerEmail = currentUser?.email,
+                                                    customerPhone = currentUser?.phone,
+                                                )
+                                                when (checkoutRes) {
+                                                    is com.bookamigo.shared.platform.RazorpayCheckoutResult.Success -> {
+                                                        val resolvedOrderId = checkoutRes.orderId.ifBlank { order.orderId }
+                                                        when (val verifyRes = apiClient.verifyRazorpayPayment(
+                                                            bookingId = bookingId,
+                                                            orderId = resolvedOrderId,
+                                                            paymentId = checkoutRes.paymentId,
+                                                            signature = checkoutRes.signature,
+                                                        )) {
+                                                            is ApiResult.Success -> onBookingCreated(bookingId)
+                                                            is ApiResult.Error -> {
+                                                                error = verifyRes.message
+                                                                onBookingCreated(bookingId)
+                                                            }
+                                                        }
+                                                    }
+                                                    is com.bookamigo.shared.platform.RazorpayCheckoutResult.Cancelled -> {
+                                                        error = "Payment cancelled. Professionals are notified only after online payment is completed."
+                                                        onBookingCreated(bookingId)
+                                                    }
+                                                    is com.bookamigo.shared.platform.RazorpayCheckoutResult.Error -> {
+                                                        apiClient.markRazorpayPaymentFailed(bookingId, order.orderId)
+                                                        error = checkoutRes.reason
+                                                        onBookingCreated(bookingId)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 is ApiResult.Error -> {
                                     error = res.message
                                     agentUnavailableError = res.code == "AGENT_UNAVAILABLE" && selectedAgentId != null

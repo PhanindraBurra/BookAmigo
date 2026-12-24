@@ -5,8 +5,8 @@ import { createRemoteJWKSet, SignJWT, jwtVerify } from "https://esm.sh/jose@6.2.
 
 type Role = "CUSTOMER" | "AGENT";
 // Bump this release identifier whenever the auth function source changes.
-export const AUTH_BUILD_ID = "auth-route-v12-customer-and-agent-complete";
-const CURRENT_LEGAL_VERSION = "2026-12-02";
+export const AUTH_BUILD_ID = "auth-route-v14-agent-payout-registration";
+const CURRENT_LEGAL_VERSION = "2027-01-01";
 function validateStrongPasswordPolicy(password: unknown): string | null {
   if (typeof password !== "string" || password.length < 8 || password.length > 128) {
     return "Password must be 8–128 characters long.";
@@ -29,7 +29,7 @@ type User = {
   AgentProfile?: { status: string } | { status: string }[] | null;
 };
 
-const DEFAULT_TERMS_VERSION = "2026-12-02";
+const DEFAULT_TERMS_VERSION = "2027-01-01";
 const USER_SELECT = "id,email,phone,firebaseUid,passwordHash,name,role,isSuspended,isDeleted,AgentProfile(status)";
 
 const json = (body: Record<string, unknown>, status = 200) =>
@@ -1128,6 +1128,42 @@ async function agentMobileVerifyFirebase(body: Record<string, unknown>, request:
   if (reg && (!regName || !regEmail || reg.termsAccepted !== true || reg.privacyAccepted !== true)) {
     return json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Complete registration details and policy acceptance are required." } }, 400);
   }
+  // Optional/required accounting & payout details captured during Agent registration (strictly masked!).
+  let regPayoutFields: { payoutAccount: string; payoutAccountType: string; payoutAccountMask: string; payoutVerificationStatus: string } | null = null;
+  if (reg && typeof reg.payoutType === "string" && reg.payoutType.trim()) {
+    const pType = reg.payoutType.trim().toUpperCase();
+    if (pType === "UPI") {
+      const upiId = typeof reg.upiId === "string" ? reg.upiId.trim().toLowerCase() : "";
+      if (!/^[\w.-]{2,64}@[\w.-]{2,64}$/.test(upiId)) {
+        return json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Please enter a valid UPI ID (e.g., name@upi)." } }, 400);
+      }
+      const [localPart, domainPart] = upiId.split("@");
+      const maskedLocal = localPart.length <= 2 ? `${localPart[0] ?? "*"}*` : `${localPart.slice(0, 2)}***${localPart.slice(-1)}`;
+      regPayoutFields = {
+        payoutAccount: `UPI:${upiId}`,
+        payoutAccountType: "UPI",
+        payoutAccountMask: `${maskedLocal}@${domainPart}`,
+        payoutVerificationStatus: "PENDING_ADMIN_REVIEW",
+      };
+    } else if (pType === "BANK") {
+      const bankName = typeof reg.bankName === "string" ? reg.bankName.trim().slice(0, 80) : "";
+      const ifsc = typeof reg.ifsc === "string" ? reg.ifsc.trim().toUpperCase() : "";
+      const accountNumber = typeof reg.accountNumber === "string" ? reg.accountNumber.replace(/\s+/g, "") : "";
+      if (!bankName || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc) || !/^\d{9,18}$/.test(accountNumber)) {
+        return json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Please enter a valid bank name, 11-character IFSC code, and 9–18 digit account number." } }, 400);
+      }
+      const last4 = accountNumber.slice(-4);
+      // Never persist plaintext full bank account numbers; keep only masked representation.
+      regPayoutFields = {
+        payoutAccount: `BANK:${bankName}:${ifsc}:****${last4}`,
+        payoutAccountType: "BANK",
+        payoutAccountMask: `${bankName} • ****${last4}`,
+        payoutVerificationStatus: "PENDING_ADMIN_REVIEW",
+      };
+    } else {
+      return json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Payout method must be UPI or BANK." } }, 400);
+    }
+  }
   const regWorkType = reg ? normalizeAgentWorkType(reg.workType) : null;
   if (reg && reg.workType !== undefined && reg.workType !== null && !regWorkType) {
     return json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Please select a valid BookAmigo work type." } }, 400);
@@ -1211,6 +1247,7 @@ async function agentMobileVerifyFirebase(body: Record<string, unknown>, request:
         coverageRadius: radius,
         workType: regWorkType,
         workTypeUpdatedAt: nowIso,
+        ...(regPayoutFields ?? {}),
         status: "PENDING",
         verificationStatus: "PENDING",
         updatedAt: nowIso,
@@ -1260,6 +1297,7 @@ async function agentMobileVerifyFirebase(body: Record<string, unknown>, request:
           coverageRadius: radius,
           workType: regWorkType,
           workTypeUpdatedAt: nowIso,
+          ...(regPayoutFields ?? {}),
           status: "PENDING",
           verificationStatus: "PENDING",
           updatedAt: nowIso,

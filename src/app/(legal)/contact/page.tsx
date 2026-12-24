@@ -30,7 +30,11 @@ export default function ContactPage() {
 
       <h2>Grievance officer</h2>
       <p>
-        {BUSINESS.grievanceOfficer} &middot; {BUSINESS.supportEmail}
+        {BUSINESS.grievanceOfficer} &middot;{" "}
+        <a href={`mailto:${BUSINESS.grievanceEmail}`}>{BUSINESS.grievanceEmail}</a>
+        <br />
+        Complaints are acknowledged within {BUSINESS.grievanceAckHours} hours with a tracking reference and redressed
+        within {BUSINESS.grievanceResolution} of receipt.
       </p>
     </>
   );

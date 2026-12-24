@@ -8,17 +8,49 @@ import FirebaseCore
 import FirebaseAuth
 import FirebaseMessaging
 import CoreLocation
-import shared
+import BookAmigoShared
+#if canImport(Razorpay)
+import Razorpay
+#endif
+
+private func topMostViewController() -> UIViewController? {
+    let scene = UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .first { $0.activationState == .foregroundActive }
+        ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+    var top = scene?.windows.first { $0.isKeyWindow }?.rootViewController
+        ?? scene?.windows.first?.rootViewController
+    while let presented = top?.presentedViewController {
+        top = presented
+    }
+    return top
+}
+
+private func toKotlinByteArray(_ data: Data) -> KotlinByteArray {
+    let arr = KotlinByteArray(size: Int32(data.count))
+    data.withUnsafeBytes { raw in
+        guard let ptr = raw.bindMemory(to: Int8.self).baseAddress else { return }
+        for i in 0..<data.count {
+            arr.set(index: Int32(i), value: ptr[i])
+        }
+    }
+    return arr
+}
 
 class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate, MessagingDelegate {
+    private let filePickerAdapter = IosNativeFilePickerAdapter()
+
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
-        FirebaseApp.configure()
+        if FirebaseApp.app() == nil,
+           Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil {
+            FirebaseApp.configure()
+        }
         UNUserNotificationCenter.current().delegate = self
         Messaging.messaging().delegate = self
-        wireIosFirebaseBridge(application: application)
+        wireIosBridges(application: application)
         return true
     }
 
@@ -29,18 +61,33 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         Messaging.messaging().apnsToken = deviceToken
     }
 
-    private func wireIosFirebaseBridge(application: UIApplication) {
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .badge, .sound])
+    }
+
+    func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
+        // Token is fetched on demand via PushNotificationAdapter.getFcmToken().
+    }
+
+    private func wireIosBridges(application: UIApplication) {
         IosFirebaseBridge.shared.authAdapter = IosNativeFirebaseAuthAdapter()
         IosFirebaseBridge.shared.pushAdapter = IosNativePushNotificationAdapter(application: application)
-        IosFilePickerBridge.shared.pickerAdapter = IosNativeFilePickerAdapter()
-        IosMediaCaptureBridge.shared.captureAdapter = IosNativeMediaCaptureAdapter(documentDelegate: IosNativeFilePickerAdapter())
+        IosFilePickerBridge.shared.pickerAdapter = filePickerAdapter
+        IosMediaCaptureBridge.shared.captureAdapter = IosNativeMediaCaptureAdapter(documentDelegate: filePickerAdapter)
         IosLocationBridge.shared.provider = IosNativeLocationProvider()
+        IosRazorpayBridge.shared.adapter = IosNativeRazorpayAdapter()
     }
 }
 
 private final class IosNativeLocationProvider: NSObject, LocationProvider, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
+    private let geocoder = CLGeocoder()
     private var callback: ((LocationSample) -> Void)?
+    private var oneShotContinuation: CheckedContinuation<LocationSample?, Never>?
 
     override init() {
         super.init()
@@ -49,45 +96,217 @@ private final class IosNativeLocationProvider: NSObject, LocationProvider, CLLoc
         manager.distanceFilter = 25
     }
 
-    func isConfigured() -> Bool { CLLocationManager.locationServicesEnabled() }
+    func isConfigured() -> Bool {
+        CLLocationManager.locationServicesEnabled()
+    }
 
     func requestPermission() async throws -> KotlinBoolean {
-        if manager.authorizationStatus == .authorizedAlways || manager.authorizationStatus == .authorizedWhenInUse {
+        let current = manager.authorizationStatus
+        if current == .authorizedAlways || current == .authorizedWhenInUse {
             return KotlinBoolean(bool: true)
         }
-        manager.requestWhenInUseAuthorization()
-        for _ in 0..<20 {
+        if current == .denied || current == .restricted {
+            return KotlinBoolean(bool: false)
+        }
+        DispatchQueue.main.async {
+            self.manager.requestWhenInUseAuthorization()
+        }
+        for _ in 0..<40 {
             try await Task.sleep(nanoseconds: 250_000_000)
             let status = manager.authorizationStatus
-            if status == .authorizedAlways || status == .authorizedWhenInUse { return KotlinBoolean(bool: true) }
-            if status == .denied || status == .restricted { return KotlinBoolean(bool: false) }
+            if status == .authorizedAlways || status == .authorizedWhenInUse {
+                return KotlinBoolean(bool: true)
+            }
+            if status == .denied || status == .restricted {
+                return KotlinBoolean(bool: false)
+            }
         }
         return KotlinBoolean(bool: false)
     }
 
+    func getCurrentLocation() async throws -> LocationSample? {
+        guard CLLocationManager.locationServicesEnabled() else { return nil }
+        let status = manager.authorizationStatus
+        guard status == .authorizedAlways || status == .authorizedWhenInUse else { return nil }
+        return await withCheckedContinuation { continuation in
+            if let existing = oneShotContinuation {
+                existing.resume(returning: nil)
+            }
+            oneShotContinuation = continuation
+            DispatchQueue.main.async {
+                self.manager.requestLocation()
+            }
+        }
+    }
+
+    func reverseGeocode(latitude: Double, longitude: Double) async throws -> GeocodedAddress? {
+        let location = CLLocation(latitude: latitude, longitude: longitude)
+        return await withCheckedContinuation { continuation in
+            geocoder.reverseGeocodeLocation(location) { placemarks, _ in
+                guard let placemark = placemarks?.first else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                let streetParts = [
+                    placemark.subThoroughfare,
+                    placemark.thoroughfare,
+                    placemark.subLocality,
+                ].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                let line1 = streetParts.joined(separator: ", ")
+                let city = (placemark.locality ?? placemark.subAdministrativeArea ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let pincode = (placemark.postalCode ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let landmark = placemark.areasOfInterest?.first?.trimmingCharacters(in: .whitespacesAndNewlines)
+                if line1.isEmpty && city.isEmpty && pincode.isEmpty {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                continuation.resume(
+                    returning: GeocodedAddress(
+                        line1: line1.isEmpty ? city : line1,
+                        city: city,
+                        pincode: pincode,
+                        landmark: landmark?.isEmpty == true ? nil : landmark
+                    )
+                )
+            }
+        }
+    }
+
     func startUpdates(intervalMillis: Int64, onUpdate: @escaping (LocationSample) -> Void) {
         callback = onUpdate
-        manager.startUpdatingLocation()
+        DispatchQueue.main.async {
+            self.manager.startUpdatingLocation()
+        }
     }
 
     func stopUpdates() {
-        manager.stopUpdatingLocation()
+        DispatchQueue.main.async {
+            self.manager.stopUpdatingLocation()
+        }
         callback = nil
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
-        callback?(LocationSample(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, recordedAt: ISO8601DateFormatter().string(from: location.timestamp)))
+        let sample = LocationSample(
+            latitude: location.coordinate.latitude,
+            longitude: location.coordinate.longitude,
+            recordedAt: ISO8601DateFormatter().string(from: location.timestamp)
+        )
+        if let cont = oneShotContinuation {
+            oneShotContinuation = nil
+            cont.resume(returning: sample)
+        }
+        callback?(sample)
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        if let cont = oneShotContinuation {
+            oneShotContinuation = nil
+            cont.resume(returning: nil)
+        }
     }
 }
 
+private final class IosNativeRazorpayAdapter: NSObject, RazorpayCheckoutAdapter {
+    #if canImport(Razorpay)
+    private var razorpay: RazorpayCheckout?
+    private var continuation: CheckedContinuation<RazorpayCheckoutResult, Never>?
+    private var pendingOrderId: String = ""
+    #endif
+
+    func isConfigured() -> Bool {
+        #if canImport(Razorpay)
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    func openCheckout(
+        keyId: String,
+        orderId: String,
+        amountPaise: Int32,
+        currency: String,
+        description: String,
+        customerName: String?,
+        customerEmail: String?,
+        customerPhone: String?
+    ) async throws -> RazorpayCheckoutResult {
+        #if canImport(Razorpay)
+        return await withCheckedContinuation { cont in
+            DispatchQueue.main.async {
+                guard let presenter = topMostViewController() else {
+                    cont.resume(returning: RazorpayCheckoutResultError(
+                        code: -1,
+                        message: "Unable to open Razorpay checkout screen.",
+                        reason: "Unable to open Razorpay checkout screen."
+                    ))
+                    return
+                }
+                if let existing = self.continuation {
+                    existing.resume(returning: RazorpayCheckoutResultCancelled(reason: "Replaced by a new checkout request."))
+                }
+                self.continuation = cont
+                self.pendingOrderId = orderId
+                let checkout = RazorpayCheckout.initWithKey(keyId, andDelegateWithData: self)
+                self.razorpay = checkout
+                var prefill: [String: Any] = [:]
+                if let name = customerName, !name.isEmpty { prefill["name"] = name }
+                if let email = customerEmail, !email.isEmpty { prefill["email"] = email }
+                if let phone = customerPhone, !phone.isEmpty { prefill["contact"] = phone }
+                let options: [String: Any] = [
+                    "order_id": orderId,
+                    "amount": amountPaise,
+                    "currency": currency,
+                    "name": "BookAmigo",
+                    "description": description,
+                    "prefill": prefill,
+                    "theme": ["color": "#0B1739"],
+                ]
+                checkout.open(options, displayController: presenter)
+            }
+        }
+        #else
+        let msg = "Razorpay iOS SDK is not linked in this Xcode build yet. Add razorpay-pod via CocoaPods or SPM."
+        return RazorpayCheckoutResultError(code: -1, message: msg, reason: msg)
+        #endif
+    }
+}
+
+#if canImport(Razorpay)
+extension IosNativeRazorpayAdapter: RazorpayPaymentCompletionProtocolWithData {
+    func onPaymentSuccess(_ payment_id: String, andData response: [AnyHashable: Any]?) {
+        let resolvedOrderId = (response?["razorpay_order_id"] as? String) ?? pendingOrderId
+        let signature = (response?["razorpay_signature"] as? String) ?? ""
+        continuation?.resume(returning: RazorpayCheckoutResultSuccess(
+            orderId: resolvedOrderId,
+            paymentId: payment_id,
+            signature: signature
+        ))
+        continuation = nil
+        razorpay = nil
+    }
+
+    func onPaymentError(_ code: Int32, description str: String, andData response: [AnyHashable: Any]?) {
+        if code == 0 || str.lowercased().contains("cancel") {
+            continuation?.resume(returning: RazorpayCheckoutResultCancelled(reason: str))
+        } else {
+            continuation?.resume(returning: RazorpayCheckoutResultError(code: code, message: str, reason: str))
+        }
+        continuation = nil
+        razorpay = nil
+    }
+}
+#endif
+
 private final class IosNativeFirebaseAuthAdapter: FirebaseAuthAdapter {
     func isConfigured() -> Bool {
-        return FirebaseApp.app() != nil
+        FirebaseApp.app() != nil
     }
 
     func sendOtp(phoneNumber: String) async throws -> FirebasePhoneAuthResult {
-        return try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { continuation in
             PhoneAuthProvider.provider().verifyPhoneNumber(phoneNumber, uiDelegate: nil) { verificationID, error in
                 if let error = error {
                     continuation.resume(returning: FirebasePhoneAuthResultError(message: error.localizedDescription))
@@ -132,7 +351,7 @@ private final class IosNativePushNotificationAdapter: PushNotificationAdapter {
     }
 
     func isConfigured() -> Bool {
-        return FirebaseApp.app() != nil
+        FirebaseApp.app() != nil
     }
 
     func requestPermission() async throws -> KotlinBoolean {
@@ -146,7 +365,7 @@ private final class IosNativePushNotificationAdapter: PushNotificationAdapter {
     }
 
     func getFcmToken() async throws -> String? {
-        return try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { continuation in
             Messaging.messaging().token { token, _ in
                 continuation.resume(returning: token)
             }
@@ -158,20 +377,20 @@ private final class IosNativeFilePickerAdapter: NSObject, FilePickerAdapter, UID
     private var continuation: CheckedContinuation<SelectedFile?, Never>?
 
     func isConfigured() -> Bool {
-        return true
+        true
     }
 
     func pickFile(allowedMimeTypes: [String]) async throws -> SelectedFile? {
-        return await withCheckedContinuation { cont in
+        await withCheckedContinuation { cont in
             self.continuation = cont
             DispatchQueue.main.async {
-                let types: [UTType] = [.pdf, .jpeg, .png]
+                var types: [UTType] = [.pdf, .jpeg, .png]
+                if #available(iOS 14.0, *) {
+                    types.append(.webP)
+                }
                 let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
                 picker.delegate = self
-                UIApplication.shared.connectedScenes
-                    .compactMap { $0 as? UIWindowScene }
-                    .first?.windows.first?.rootViewController?
-                    .present(picker, animated: true)
+                topMostViewController()?.present(picker, animated: true)
             }
         }
     }
@@ -202,14 +421,14 @@ private final class IosNativeFilePickerAdapter: NSObject, FilePickerAdapter, UID
             return
         }
         let ext = url.pathExtension.lowercased()
-        let mime = ext == "pdf" ? "application/pdf" : (ext == "png" ? "image/png" : "image/jpeg")
-        let bytes = data.withUnsafeBytes { raw -> KotlinByteArray in
-            let ptr = raw.bindMemory(to: Int8.self)
-            let arr = KotlinByteArray(size: Int32(data.count))
-            for i in 0..<data.count { arr.set(index: Int32(i), value: ptr[i]) }
-            return arr
+        let mime: String
+        switch ext {
+        case "pdf": mime = "application/pdf"
+        case "png": mime = "image/png"
+        case "webp": mime = "image/webp"
+        default: mime = "image/jpeg"
         }
-        continuation?.resume(returning: SelectedFile(fileName: url.lastPathComponent, mimeType: mime, bytes: bytes))
+        continuation?.resume(returning: SelectedFile(fileName: url.lastPathComponent, mimeType: mime, bytes: toKotlinByteArray(data)))
         continuation = nil
     }
 }
@@ -246,16 +465,13 @@ private final class IosNativeMediaCaptureAdapter: NSObject, MediaCaptureAdapter,
                 let picker = UIImagePickerController()
                 picker.sourceType = .camera
                 picker.delegate = self
-                UIApplication.shared.connectedScenes
-                    .compactMap { $0 as? UIWindowScene }
-                    .first?.windows.first?.rootViewController?
-                    .present(picker, animated: true)
+                topMostViewController()?.present(picker, animated: true)
             }
         }
     }
 
     func pickImageFromGallery() async throws -> MediaPickResult {
-        return await withCheckedContinuation { cont in
+        await withCheckedContinuation { cont in
             self.continuation = cont
             DispatchQueue.main.async {
                 var config = PHPickerConfiguration(photoLibrary: .shared())
@@ -263,10 +479,7 @@ private final class IosNativeMediaCaptureAdapter: NSObject, MediaCaptureAdapter,
                 config.selectionLimit = 1
                 let picker = PHPickerViewController(configuration: config)
                 picker.delegate = self
-                UIApplication.shared.connectedScenes
-                    .compactMap { $0 as? UIWindowScene }
-                    .first?.windows.first?.rootViewController?
-                    .present(picker, animated: true)
+                topMostViewController()?.present(picker, animated: true)
             }
         }
     }
@@ -297,13 +510,7 @@ private final class IosNativeMediaCaptureAdapter: NSObject, MediaCaptureAdapter,
             continuation = nil
             return
         }
-        let bytes = data.withUnsafeBytes { raw -> KotlinByteArray in
-            let ptr = raw.bindMemory(to: Int8.self)
-            let arr = KotlinByteArray(size: Int32(data.count))
-            for i in 0..<data.count { arr.set(index: Int32(i), value: ptr[i]) }
-            return arr
-        }
-        continuation?.resume(returning: MediaPickResultSuccess(file: SelectedFile(fileName: "camera-photo.jpg", mimeType: "image/jpeg", bytes: bytes)))
+        continuation?.resume(returning: MediaPickResultSuccess(file: SelectedFile(fileName: "camera-photo.jpg", mimeType: "image/jpeg", bytes: toKotlinByteArray(data))))
         continuation = nil
     }
 
@@ -325,13 +532,7 @@ private final class IosNativeMediaCaptureAdapter: NSObject, MediaCaptureAdapter,
                 self.continuation = nil
                 return
             }
-            let bytes = data.withUnsafeBytes { raw -> KotlinByteArray in
-                let ptr = raw.bindMemory(to: Int8.self)
-                let arr = KotlinByteArray(size: Int32(data.count))
-                for i in 0..<data.count { arr.set(index: Int32(i), value: ptr[i]) }
-                return arr
-            }
-            self.continuation?.resume(returning: MediaPickResultSuccess(file: SelectedFile(fileName: "gallery-image.jpg", mimeType: "image/jpeg", bytes: bytes)))
+            self.continuation?.resume(returning: MediaPickResultSuccess(file: SelectedFile(fileName: "gallery-image.jpg", mimeType: "image/jpeg", bytes: toKotlinByteArray(data))))
             self.continuation = nil
         }
     }

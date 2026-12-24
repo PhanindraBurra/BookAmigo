@@ -27,7 +27,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.bookamigo.shared.theme.BookAmigoColors
 import kotlinx.coroutines.launch
 
-const val BOOKAMIGO_LEGAL_VERSION = "2026-12-02"
+const val BOOKAMIGO_LEGAL_VERSION = "2027-01-01"
 
 @Composable
 fun TermsConsentDialog(
@@ -75,7 +75,7 @@ fun TermsConsentDialog(
                         color = BookAmigoColors.NightNavyPrimary,
                     )
                     Text(
-                        text = onboardingSubtitle ?: "Version $BOOKAMIGO_LEGAL_VERSION · BookAmigo Home Services",
+                        text = onboardingSubtitle ?: "Effective 1 January 2027 · SAAWIKA TECHNOLOGIES PRIVATE LIMITED",
                         style = MaterialTheme.typography.labelSmall,
                         color = BookAmigoColors.NightNavySecondary,
                     )
@@ -94,25 +94,27 @@ fun TermsConsentDialog(
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        LegalSectionHeading("1. Terms of Service")
-                        LegalBodyText("These terms govern your use of the BookAmigo mobile app and services. By creating an account or making a booking, you agree to these terms.")
-                        LegalSubHeading("What BookAmigo is")
-                        LegalBodyText("BookAmigo is an online marketplace connecting customers with independent service professionals for home and lifestyle services booked by the hour. Service professionals are independent providers, not BookAmigo employees. We verify professionals before listing, while the service itself is performed by the professional.")
-                        LegalSubHeading("Accounts & Eligibility")
-                        LegalBodyText("• You must be at least 18 years old and provide accurate information.\n• Keep access to your phone number and email secure; you are responsible for activity on your account.\n• We may suspend accounts involved in fraud, abuse, or breach of these terms.")
-                        LegalSubHeading("Bookings, Pricing & Payments")
-                        LegalBodyText("• Prices shown before confirmation include the service rate for your selected duration, platform fees, and applicable taxes, less eligible coupons or wallet credits.\n• Online payments are processed securely by Razorpay (UPI, cards, net banking, and wallets). Bookings are dispatched after payment succeeds. If a professional declines or an approved cancellation applies, refunds follow our Refund & Cancellation Policy.")
-                        LegalSubHeading("Conduct, Disputes & Governing Law")
-                        LegalBodyText("• Treat customers and professionals respectfully and do not arrange off-platform bookings.\n• Disputes can be raised through in-app Support or support@bookamigo.in.\n• Governed by the laws of India with exclusive jurisdiction of courts at Rajahmundry, Andhra Pradesh.")
+                        LegalSectionHeading("1. Customer Terms & Conditions")
+                        LegalBodyText("Operated by SAAWIKA TECHNOLOGIES PRIVATE LIMITED. Effective Date: 1 January 2027. Registered Office: 1-206/4, Saduvupeta, Aryapuram bank road, Diwancheruvu, Rajanagaram, East Godavari district, Andhra Pradesh – 533296. You must accept these terms before registering or placing a booking.")
+                        LegalSubHeading("About BookAmigo & Accounts")
+                        LegalBodyText("• BookAmigo connects customers with independent service providers (not BookAmigo employees).\n• Provide accurate registration details and a valid mobile number. Keep credentials and OTPs confidential.\n• Accounts involved in fraud, abuse or prohibited activities may be restricted or suspended.")
+                        LegalSubHeading("Booking, 15% Platform Fee & Prepaid Escrow (No COD)")
+                        LegalBodyText("• A customer-facing platform fee of 15% is calculated on the service price only, excluding spare parts, materials and taxes. Applicable taxes are shown separately at checkout.\n• Online payment via Razorpay (UPI, cards, net banking) is required when confirming a booking. Cash on Delivery is not available.\n• Payments are held securely in the BookAmigo Admin escrow wallet until service completion, then automatically split: 15% platform fee to BookAmigo and the full service fee to the service provider.\n• If BookAmigo cannot arrange the booked service or an acceptable replacement, it cancels the booking and refunds the full amount paid including the platform fee.")
+                        LegalSubHeading("Cancellations & 48-Hour Refund Policy")
+                        LegalBodyText("• Review the Cancellation & Refund Policy before confirming a booking. If customer cancellation charges apply, similar charges are borne by BookAmigo when it unilaterally cancels a confirmed booking.\n• BookAmigo initiates approved refunds within 48 hours, generally to the original payment method where supported.")
+                        LegalSubHeading("Additional Work, Off-Platform & Conduct")
+                        LegalBodyText("• Additional work, spare parts or materials must be approved through BookAmigo before work begins. Separate off-platform arrangements paid directly outside BookAmigo are outside BookAmigo's responsibility, subject to applicable law.\n• Treat providers respectfully; fake reviews, manipulation, harassment or off-platform solicitation are prohibited.")
+                        LegalSubHeading("Liability, Governing Law & Grievance Redressal")
+                        LegalBodyText("• Governed by the laws of India; disputes are subject to competent courts in Andhra Pradesh.\n• Customer Support: bookamigo.Support@gmail.com · Phone: 7989322332.\n• Grievance Officer: Amarnath Padala (Padalaamar@gmail.com). Complaints are acknowledged within 48 hours with a tracking reference and redressed within one month of receipt.")
 
                         Box(Modifier.fillMaxWidth().height(1.dp).background(BookAmigoColors.NightNavySecondary.copy(alpha = 0.2f)))
 
                         LegalSectionHeading("2. Privacy Policy (DPDP Act, 2023)")
-                        LegalBodyText("Published under the Information Technology Act, 2000 and the Digital Personal Data Protection Act, 2023.")
+                        LegalBodyText("Published under the Information Technology Act, 2000 and the Digital Personal Data Protection Act, 2023 by SAAWIKA TECHNOLOGIES PRIVATE LIMITED.")
                         LegalSubHeading("Data We Collect & Why")
-                        LegalBodyText("• Account details: mobile number, email address, and full name to create and secure your account.\n• Saved addresses & location: coordinates you save or share when selecting an address so nearby professionals can serve you. Professionals share active-job location only while en route.\n• Bookings, chat & payments: service records, chat messages, Razorpay payment references, and wallet ledger entries (we never store your card number, CVV, or UPI PIN).")
+                        LegalBodyText("• Account details: mobile number, email address, and full name to create and secure your account.\n• Saved addresses & location: coordinates you save or share when selecting an address so nearby professionals can serve you. Professionals share active-job location only while en route.\n• Bookings, chat & payments: service records, chat messages, Razorpay payment references, and wallet ledger entries (we never store card numbers, CVVs, or UPI PINs).")
                         LegalSubHeading("Data Sharing, Retention & Rights")
-                        LegalBodyText("• We do not sell your personal data. Necessary details are shared only with your assigned professional, Razorpay for payment processing, and hosting providers.\n• When you delete your account in-app, personal data is erased or anonymised within 30 days, except tax/accounting records retained for up to 8 years under Indian law.\n• Grievance Officer: BookAmigo Home Services, Rajahmundry, Andhra Pradesh, India (support@bookamigo.in). Grievances are acknowledged within 48 hours and resolved within 30 days.")
+                        LegalBodyText("• We do not sell your personal data. Necessary details are shared only with your assigned professional, Razorpay for payment processing, and hosting providers.\n• When you delete your account in-app, personal data is erased or anonymised within 30 days, except tax/accounting records retained for up to 8 years under Indian law.\n• Grievance Officer: Amarnath Padala (Padalaamar@gmail.com) · Support: bookamigo.Support@gmail.com / 7989322332. Registered Office: 1-206/4, Saduvupeta, Aryapuram bank road, Diwancheruvu, Rajanagaram, East Godavari district, Andhra Pradesh – 533296.")
                     }
                 }
 

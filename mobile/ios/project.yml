@@ -1,0 +1,56 @@
+name: BookAmigoApp
+options:
+  bundleIdPrefix: com.bookamigo
+  deploymentTarget:
+    iOS: "15.0"
+  xcodeVersion: "16.0"
+
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    from: 11.0.0
+  # Optional: uncomment after verifying Xcode version / SPM availability,
+  # or add via CocoaPods (`pod 'razorpay-pod'`) to enable live Razorpay Checkout on iOS.
+  # Razorpay:
+  #   url: https://github.com/razorpay/razorpay-pod
+  #   from: 1.3.0
+
+targets:
+  BookAmigoApp:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: BookAmigoApp
+        excludes:
+          - Info.plist
+    info:
+      path: BookAmigoApp/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bookamigo.app
+        MARKETING_VERSION: 1.0.0
+        CURRENT_PROJECT_VERSION: 1
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1"
+        FRAMEWORK_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-ObjC"
+    preBuildScripts:
+      - name: Compile BookAmigoShared Kotlin Framework
+        script: |
+          cd "$SRCROOT/.."
+          ./gradlew :shared:embedAndSignAppleFrameworkForXcode
+        basedOnDependencyAnalysis: false
+    dependencies:
+      - package: Firebase
+        product: FirebaseCore
+      - package: Firebase
+        product: FirebaseAuth
+      - package: Firebase
+        product: FirebaseMessaging
+      - framework: ../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)/BookAmigoShared.framework
+        embed: false

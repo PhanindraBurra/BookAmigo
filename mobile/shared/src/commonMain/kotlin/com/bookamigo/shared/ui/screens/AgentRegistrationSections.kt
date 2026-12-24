@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -1089,6 +1090,11 @@ internal fun IdentityAndLegalSection(
     onScrolledPrivacyToEnd: () -> Unit,
     onToggleTermsAccepted: (Boolean) -> Unit,
     onTogglePrivacyAccepted: (Boolean) -> Unit,
+    onPayoutTypeChange: (String) -> Unit = {},
+    onPayoutUpiChange: (String) -> Unit = {},
+    onPayoutBankNameChange: (String) -> Unit = {},
+    onPayoutAccountNumberChange: (String) -> Unit = {},
+    onPayoutIfscChange: (String) -> Unit = {},
 ) {
     var activeLegalDoc by remember { mutableStateOf<BookAmigoLegalDocument?>(null) }
 
@@ -1177,6 +1183,87 @@ internal fun IdentityAndLegalSection(
                     )
                 }
             }
+        }
+
+        // Section F2: Accounting & Payout Details (Bank / UPI for weekly Saturday settlements)
+        RegistrationSectionCard(
+            title = "Accounting & Payout Details",
+            subtitle = "Add your UPI ID or Bank Account for weekly Saturday payouts (0% provider commission). Stored masked after verification.",
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf("UPI" to "UPI ID", "BANK" to "Bank Account").forEach { (code, label) ->
+                    val selected = state.payoutType == code
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onPayoutTypeChange(if (selected) "" else code) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) BookAmigoBrandColors.PrimaryNavy else BookAmigoBrandColors.LightBackground,
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) BookAmigoBrandColors.PrimaryNavy else BookAmigoBrandColors.BorderSubtle,
+                        ),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selected) BookAmigoBrandColors.White else BookAmigoBrandColors.PrimaryText,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+                    }
+                }
+            }
+            if (state.payoutType == "UPI") {
+                OutlinedTextField(
+                    value = state.payoutUpiId,
+                    onValueChange = onPayoutUpiChange,
+                    label = { Text("UPI ID (e.g., name@upi)") },
+                    singleLine = true,
+                    colors = registrationFieldColors(),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else if (state.payoutType == "BANK") {
+                OutlinedTextField(
+                    value = state.payoutBankName,
+                    onValueChange = onPayoutBankNameChange,
+                    label = { Text("Bank Name") },
+                    singleLine = true,
+                    colors = registrationFieldColors(),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = state.payoutAccountNumber,
+                    onValueChange = onPayoutAccountNumberChange,
+                    label = { Text("Account Number (9–18 digits)") },
+                    singleLine = true,
+                    colors = registrationFieldColors(),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = state.payoutIfsc,
+                    onValueChange = onPayoutIfscChange,
+                    label = { Text("IFSC Code (11 characters)") },
+                    singleLine = true,
+                    colors = registrationFieldColors(),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Text(
+                text = "Security: Only masked account details (e.g., ****1234) are stored on your profile for admin approval and weekly Saturday payouts.",
+                style = MaterialTheme.typography.labelSmall,
+                color = BookAmigoBrandColors.SecondaryText,
+            )
+            RegistrationFieldError(errors.payoutDetails)
         }
 
         // Section G: Scroll-to-end Terms and Privacy
@@ -1305,6 +1392,17 @@ internal fun ReviewBeforeSubmissionSection(
             ReviewLine(
                 "Aadhaar Evidence",
                 AgentRegistrationValidator.maskAadhaarDocumentLabel(state.aadhaarDocument?.file?.fileName),
+            )
+            ReviewLine(
+                "Payout Account",
+                when (state.payoutType) {
+                    "UPI" -> state.payoutUpiId.ifBlank { "Missing UPI ID" }
+                    "BANK" -> {
+                        val last4 = state.payoutAccountNumber.takeLast(4).ifBlank { "••••" }
+                        "${state.payoutBankName.ifBlank { "Bank" }} • ****$last4"
+                    }
+                    else -> "Not added yet (can add in Earnings)"
+                },
             )
             ReviewLine("Verification Status", state.verificationStatus.label)
             ReviewLine(

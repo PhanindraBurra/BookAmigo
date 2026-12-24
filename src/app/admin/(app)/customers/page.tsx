@@ -42,6 +42,30 @@ export default async function AdminCustomersPage({
     db.user.count({ where }),
   ]);
 
+  const customerIds = customers.map((c) => c.id);
+  const customerReviews =
+    customerIds.length > 0
+      ? await db.review.findMany({
+          where: { userId: { in: customerIds } },
+          select: { userId: true, rating: true, comment: true, createdAt: true },
+          orderBy: { createdAt: "desc" },
+        })
+      : [];
+  const reviewMap = new Map<string, { count: number; avg: number; latestComment: string | null }>();
+  for (const r of customerReviews) {
+    const existing = reviewMap.get(r.userId);
+    if (!existing) {
+      reviewMap.set(r.userId, { count: 1, avg: r.rating, latestComment: r.comment || null });
+    } else {
+      const nextCount = existing.count + 1;
+      reviewMap.set(r.userId, {
+        count: nextCount,
+        avg: (existing.avg * existing.count + r.rating) / nextCount,
+        latestComment: existing.latestComment ?? (r.comment || null),
+      });
+    }
+  }
+
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
@@ -72,6 +96,7 @@ export default async function AdminCustomersPage({
               <th className="px-4 py-2.5">Name</th>
               <th className="px-4 py-2.5">Contact</th>
               <th className="px-4 py-2.5">Bookings</th>
+              <th className="px-4 py-2.5">Ratings Given</th>
               <th className="px-4 py-2.5">Status</th>
               <th className="px-4 py-2.5"></th>
             </tr>
@@ -87,6 +112,22 @@ export default async function AdminCustomersPage({
                 </td>
                 <td className="px-4 py-2.5 text-slate-500">{c.phone ?? c.email}</td>
                 <td className="px-4 py-2.5">{c._count.bookingsAsCustomer}</td>
+                <td className="px-4 py-2.5">
+                  {(() => {
+                    const stats = reviewMap.get(c.id);
+                    if (!stats) return <span className="text-xs text-slate-400">No ratings yet</span>;
+                    return (
+                      <div className="max-w-xs">
+                        <p className="text-xs font-semibold text-[#0B1739]">
+                          ★ {stats.avg.toFixed(1)} ({stats.count} {stats.count === 1 ? "review" : "reviews"})
+                        </p>
+                        {stats.latestComment && (
+                          <p className="truncate text-[11px] italic text-slate-500">“{stats.latestComment}”</p>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </td>
                 <td className="px-4 py-2.5">
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs ${
@@ -107,7 +148,7 @@ export default async function AdminCustomersPage({
             ))}
             {customers.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-slate-400">
+                <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
                   No customers found.
                 </td>
               </tr>

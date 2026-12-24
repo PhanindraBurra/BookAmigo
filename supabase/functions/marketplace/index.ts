@@ -54,8 +54,22 @@ import {
 } from "../_shared/fourFeatures.ts";
 import { importPKCS8, SignJWT } from "https://esm.sh/jose@6.2.4";
 
-export const MARKETPLACE_BUILD_ID = "marketplace-security-v18-final-support-notif-profile";
-const CURRENT_LEGAL_VERSION = "2026-12-02";
+export const MARKETPLACE_BUILD_ID = "marketplace-security-v21-extra-work-and-docs";
+const CURRENT_LEGAL_VERSION = "2027-01-01";
+const CUSTOMER_PLATFORM_FEE_RATE = 0.15;
+
+function buildCustomerQuotation(hourlyRate: number, durationMins: number) {
+  const serviceAmount = Math.round((hourlyRate * durationMins) / 60);
+  const platformFeeAmount = Math.round(serviceAmount * CUSTOMER_PLATFORM_FEE_RATE);
+  return {
+    hourlyRate,
+    serviceAmount,
+    platformFeeRate: CUSTOMER_PLATFORM_FEE_RATE,
+    platformFeeAmount,
+    totalAmount: serviceAmount + platformFeeAmount,
+  };
+}
+
 const ONBOARDING_LANGUAGE_OPTIONS = ["English", "Telugu", "Hindi", "Tamil", "Kannada", "Urdu"];
 const ONBOARDING_EXPERIENCE_OPTIONS = [
   { id: "LESS_THAN_1", label: "Less than 1 year", approxYears: 0 },
@@ -68,17 +82,24 @@ const ONBOARDING_LEGAL_DOCS = {
   terms: {
     id: "TERMS",
     version: CURRENT_LEGAL_VERSION,
-    title: "Terms of Service",
+    title: "Service Provider Terms & Conditions",
     lastUpdated: CURRENT_LEGAL_VERSION,
     paragraphs: [
-      `Last updated: ${CURRENT_LEGAL_VERSION}. These terms govern your use of the BookAmigo website and Android app. By creating an account or making a booking you agree to them.`,
-      "What BookAmigo is: BookAmigo is an online marketplace that connects customers with independent service professionals for home and lifestyle services, booked by the hour. The professionals are independent providers, not our employees. We verify them before they are listed, but the service itself is performed by the professional.",
-      "Accounts: You must be at least 18 years old and give accurate information. You are responsible for activity on your account. Keep access to your phone or email secure. We may suspend accounts involved in fraud, abuse, or breach of these terms.",
-      "Bookings and pricing: The price shown before a booking is confirmed includes the professional's hourly rate for the chosen duration, a platform fee, and applicable taxes, less any coupon or wallet credit.",
-      "Payments: Online payments are processed securely by Razorpay (UPI, cards, net banking and wallets). Cancellations and refunds follow our Refund & Cancellation Policy.",
-      "Conduct: Treat professionals and customers with respect; harassment or unsafe behaviour leads to removal. Reviews must be honest and about a real booking.",
-      "Governing law: These terms are governed by the laws of India. Courts at Rajahmundry, Andhra Pradesh, India have exclusive jurisdiction.",
-      "Contact: BookAmigo Home Services, Rajahmundry, Andhra Pradesh, India. Email: support@bookamigo.in.",
+      "Operated by: SAAWIKA TECHNOLOGIES PRIVATE LIMITED. Effective Date: 1 January 2027. Registered Office: 1-206/4, Saduvupeta, Aryapuram bank road, Diwancheruvu, Rajanagaram, East Godavari district, Andhra Pradesh – 533296. You must accept these Terms & Conditions before completing provider registration or accepting bookings.",
+      "1. About BookAmigo: BookAmigo is an online service-booking platform operated by SAAWIKA TECHNOLOGIES PRIVATE LIMITED connecting customers with independent service providers for cleaning, plumbing, electrical work, appliance repair and other listed services.",
+      "2. Service Provider Registration: Submit accurate personal, business, identity, address, bank/UPI, photo and qualification details. Documents must be genuine and valid. Notify BookAmigo of changes. Approval does not guarantee minimum bookings or income. Never share credentials or allow unauthorised persons to use your account.",
+      "3. Independent Service Provider Relationship: Providers use BookAmigo as independent service providers — not employees, partners, joint venturers or agents. Providers remain responsible for applicable taxes, licences, registrations and statutory obligations.",
+      "4. Booking Assignment and Acceptance: Review category, location, time and scope before accepting. Attend confirmed bookings on time and promptly notify BookAmigo if unable to attend. Repeated cancellations, unjustified refusals or no-shows may result in restrictions.",
+      "5. Service Standards and Responsibilities: Perform services with reasonable care, skill and diligence; arrive within the confirmed slot; perform only booked or separately approved work; use safe tools; follow safety standards; protect customer property; and report incidents promptly.",
+      "6. Pricing and Additional Charges: Follow BookAmigo pricing. Never increase agreed prices independently. Additional work, spare parts or materials must be disclosed and approved by the customer through BookAmigo before starting. Do not demand unauthorised tips or cash payments.",
+      "7. Platform Fee, Commission and Deductions: BookAmigo currently charges its platform fee to customers and does not deduct any commission from provider payouts (0% provider commission). Any future provider commission or fee must be disclosed and agreed in advance. Only agreed fees, statutory taxes, verified provider-related refunds/reversals or genuine overpayment recoveries may adjust payouts.",
+      "8. Provider Payments and Weekly Settlements: Customer online payments are processed securely through authorised payment gateways such as Razorpay. Eligible completed bookings are settled every Saturday via the provider's registered bank account or UPI details. Disputed amounts may be temporarily held with notice of reason and review date; undisputed amounts remain payable in the normal weekly settlement.",
+      "9–10. Cancellations, No-Shows, Property Damage & Complaints: Do not cancel accepted bookings without valid reason or ask customers to cancel to arrange direct work. Report pre-existing damage before starting and report accidental damage immediately. Cooperate with investigations.",
+      "11. Additional Services and Off-Platform Transactions: Do not divert customers to personal phone numbers, private accounts or off-platform arrangements to avoid BookAmigo bookings or fees. Additional work must be amended/booked through BookAmigo with customer approval. Violations may result in warnings, suspension or removal.",
+      "12. Customer Information and Confidentiality: Use customer contact details and addresses solely to perform accepted BookAmigo bookings. Never sell, share, retain or use customer data to solicit private bookings. Confidentiality continues after leaving the platform.",
+      "13–17. Safety, Tools, Reviews, Verification & Suspension: Harassment, theft, fraud, impairment, fake completion records, unauthorised helpers, review manipulation or false documents are prohibited and may lead to warnings, restriction, suspension or termination.",
+      "18–20. Liability, Changes & Governing Law: Providers remain responsible for their own service performance, conduct and legal compliance, without excluding BookAmigo's own negligence, fraud, wilful misconduct or non-excludable legal obligations. Governed by the laws of India with jurisdiction of competent courts in Andhra Pradesh.",
+      "21. Provider Support & Grievance Redressal: SAAWIKA TECHNOLOGIES PRIVATE LIMITED · Support Email: bookamigo.Support@gmail.com · Phone: 7989322332 · Grievance Officer: Amarnath Padala (Padalaamar@gmail.com) · Address: 1-206/4, Saduvupeta, Aryapuram bank road, Diwancheruvu, Rajanagaram, East Godavari district, Andhra Pradesh – 533296. Complaints are acknowledged within 48 hours with a reference number and aimed to be resolved within one month.",
     ],
   },
   privacy: {
@@ -87,11 +108,11 @@ const ONBOARDING_LEGAL_DOCS = {
     title: "Privacy Policy",
     lastUpdated: CURRENT_LEGAL_VERSION,
     paragraphs: [
-      `Last updated: ${CURRENT_LEGAL_VERSION}. This policy explains what personal data we collect when you use the BookAmigo website and Android app, why we collect it, and the choices you have under the Information Technology Act, 2000 and the Digital Personal Data Protection Act, 2023.`,
-      "Account details: Your mobile number or email address, and your name. Service professionals also provide a bio, experience, languages spoken and service area.",
-      "Addresses and location: The service addresses you save, including map coordinates, so we can dispatch nearby professionals and reach your location accurately.",
+      "Operated by: SAAWIKA TECHNOLOGIES PRIVATE LIMITED. Effective Date: 1 January 2027. This policy explains what personal data we collect when you use the BookAmigo website and mobile apps, why we collect it, and your rights under the Information Technology Act, 2000 and the Digital Personal Data Protection Act, 2023.",
+      "Account details: Your mobile number or email address, and your name. Service professionals also provide a bio, experience, languages spoken, service area, bank/UPI settlement details and verification documents.",
+      "Addresses and location: Service addresses and map coordinates are used to dispatch nearby professionals and reach your location accurately. Professionals' live location is shared with an active job's customer while en route and stops once marked arrived or completed.",
       "Payments: Payments are processed by Razorpay. We store payment reference IDs and amounts and never store card numbers, CVV, or UPI PINs.",
-      "Contact & Grievance: support@bookamigo.in.",
+      "Grievance Officer: Amarnath Padala (Padalaamar@gmail.com) · Support: bookamigo.Support@gmail.com / 7989322332 · Registered Office: 1-206/4, Saduvupeta, Aryapuram bank road, Diwancheruvu, Rajanagaram, East Godavari district, Andhra Pradesh – 533296. We acknowledge grievances within 48 hours and redress them within one month.",
     ],
   },
 };
@@ -358,6 +379,10 @@ async function getAgentOnboardingProfile(claims: Awaited<ReturnType<typeof verif
       profilePhotoUrl = null;
     }
   }
+  const docRes = await postgrest("AgentProfile", `select=verificationDocPath&userId=eq.${encodeURIComponent(claims.userId)}&limit=1`).catch(() => ({ data: [] }));
+  const verificationDocPath = typeof (docRes.data?.[0] as Record<string, unknown> | undefined)?.verificationDocPath === "string"
+    ? String((docRes.data?.[0] as Record<string, unknown>).verificationDocPath)
+    : null;
   const completion = computeCompletionSummary({
     fullName: (prof.name ?? user.name) as string | null,
     profilePhotoPath: prof.profilePhotoPath as string | null,
@@ -381,6 +406,7 @@ async function getAgentOnboardingProfile(claims: Awaited<ReturnType<typeof verif
       languages: Array.isArray(prof.languages) ? prof.languages : [],
       profilePhotoPath: prof.profilePhotoPath ?? null,
       profilePhotoUrl,
+      verificationDocPath,
       coverageRadius: typeof prof.coverageRadius === "number" ? prof.coverageRadius : 10,
       hourlyRateInr: typeof prof.hourlyRateInr === "number" ? prof.hourlyRateInr : null,
       verificationStatus: String(prof.verificationStatus ?? "PENDING"),
@@ -427,6 +453,13 @@ async function patchAgentOnboardingProfile(request: Request, claims: Awaited<Ret
     }
     patchPayload.profilePhotoPath = cleanPath;
   }
+  if (typeof body.verificationDocPath === "string" && body.verificationDocPath.trim()) {
+    const cleanDocPath = body.verificationDocPath.trim();
+    if (!cleanDocPath.startsWith(`${claims.userId}/`) || cleanDocPath.includes("..")) {
+      return errorResponse("FORBIDDEN", "Invalid verification document ownership path.", 403);
+    }
+    patchPayload.verificationDocPath = cleanDocPath;
+  }
   await Promise.all([
     postgrest("AgentProfile", `userId=eq.${encodeURIComponent(claims.userId)}`, "PATCH", patchPayload),
     postgrest("User", `id=eq.${encodeURIComponent(claims.userId)}`, "PATCH", { name: fullName, updatedAt: new Date().toISOString() }),
@@ -454,6 +487,45 @@ async function createProfilePhotoUploadUrl(request: Request, claims: Awaited<Ret
   if (!Number.isInteger(sizeBytes) || sizeBytes <= 0 || sizeBytes > 5 * 1024 * 1024) return errorResponse("VALIDATION_ERROR", "Profile photo must be between 1 byte and 5 MB.", 400);
   const objectPath = `${claims.userId}/${Date.now()}-${fileName}`;
   return await signStorageObject("upload/sign", "profile-photos", objectPath, 300);
+}
+
+async function createVerificationDocUploadUrl(request: Request, claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) {
+  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+  const fileName = typeof body?.fileName === "string" ? body.fileName.trim() : "";
+  const mimeType = typeof body?.mimeType === "string" ? body.mimeType.trim().toLowerCase() : "";
+  const sizeBytes = typeof body?.sizeBytes === "number" ? body.sizeBytes : 0;
+  if (!fileName || fileName.length > 128 || !/^[a-zA-Z0-9._-]+$/.test(fileName)) return errorResponse("VALIDATION_ERROR", "Valid file name is required.", 400);
+  if (!["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(mimeType)) return errorResponse("VALIDATION_ERROR", "Verification document must be JPEG, PNG, WEBP, or PDF.", 400);
+  if (!Number.isInteger(sizeBytes) || sizeBytes <= 0 || sizeBytes > 5 * 1024 * 1024) return errorResponse("VALIDATION_ERROR", "Verification document must be between 1 byte and 5 MB.", 400);
+  const objectPath = `${claims.userId}/${Date.now()}-${fileName}`;
+  return await signStorageObject("upload/sign", "verification-docs", objectPath, 300);
+}
+
+async function reportExtraWorkDone(request: Request, claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>, bookingId: string) {
+  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+  const workDescription = typeof body?.workDescription === "string" ? body.workDescription.trim() : "";
+  const extraPaidPaise = typeof body?.extraPaidPaise === "number" ? Math.round(body.extraPaidPaise) : 0;
+  if (workDescription.length < 2 || workDescription.length > 500) {
+    return errorResponse("VALIDATION_ERROR", "Please describe the extra work done (2-500 characters).", 400);
+  }
+  if (!Number.isInteger(extraPaidPaise) || extraPaidPaise <= 0 || extraPaidPaise > 50_000_000) {
+    return errorResponse("VALIDATION_ERROR", "Please enter a valid extra amount paid.", 400);
+  }
+  try {
+    const report = await rpc("bookamigo_report_extra_work", {
+      p_customer_id: claims.userId,
+      p_booking_id: bookingId,
+      p_work_description: workDescription,
+      p_extra_paid_paise: extraPaidPaise,
+    });
+    return { report };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Could not record extra work report.";
+    if (msg.includes("BOOKING_NOT_OWNED") || msg.includes("BOOKING_NOT_FOUND")) return errorResponse("NOT_FOUND", "Booking not found.", 404);
+    if (msg.includes("BOOKING_NOT_COMPLETED")) return errorResponse("INVALID_STATE", "Extra work can be reported only after the booking is completed.", 409);
+    if (msg.includes("AGENT_NOT_ASSIGNED")) return errorResponse("INVALID_STATE", "No professional is assigned to this booking.", 409);
+    return errorResponse("EXTRA_WORK_REPORT_ERROR", "Could not submit extra work report right now.", 400);
+  }
 }
 
 async function getAgentServicesConfig(claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) {
@@ -749,7 +821,7 @@ async function bookings(claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>, 
   const { page, limit, offset } = pagination(request.url);
   const result = await postgrest(
     "Booking",
-    `select=id,status,totalAmount,scheduledAt,durationMins,agentId,serviceId,addressId,notes,createdAt,service:Service(id,name,basePrice),agent:AgentProfile(id,name),address:Address(id,label,line1,city,pincode,lat,lng),payments:Payment(id,status,amount,providerOrderId,createdAt),review:Review(id,rating,comment,createdAt)&customerId=eq.${encodeURIComponent(claims.userId)}&offset=${offset}&limit=${limit}&order=createdAt.desc`,
+    `select=id,status,totalAmount,scheduledAt,durationMins,agentId,serviceId,addressId,notes,createdAt,service:Service(id,name,slug,basePrice),agent:AgentProfile(id,name),address:Address(id,label,line1,city,pincode,lat,lng),payments:Payment(id,status,amount,providerOrderId,createdAt),review:Review(id,rating,comment,createdAt)&customerId=eq.${encodeURIComponent(claims.userId)}&offset=${offset}&limit=${limit}&order=createdAt.desc`,
   );
   const normalized = ((result.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
     ...row,
@@ -762,20 +834,24 @@ async function bookings(claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>, 
 async function bookingDetails(claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>, bookingId: string) {
   const result = await postgrest(
     "Booking",
-    `select=id,status,totalAmount,hourlyRate,scheduledAt,durationMins,agentId,serviceId,addressId,notes,createdAt,updatedAt,service:Service(id,name,description,basePrice),agent:AgentProfile(id,name,bio,experienceYears),address:Address(id,label,line1,landmark,city,pincode,lat,lng)&id=eq.${encodeURIComponent(bookingId)}&customerId=eq.${encodeURIComponent(claims.userId)}&limit=1`,
+    `select=id,status,totalAmount,hourlyRate,scheduledAt,durationMins,agentId,serviceId,addressId,notes,createdAt,updatedAt,service:Service(id,name,slug,description,basePrice),agent:AgentProfile(id,name,bio,experienceYears),address:Address(id,label,line1,landmark,city,pincode,lat,lng)&id=eq.${encodeURIComponent(bookingId)}&customerId=eq.${encodeURIComponent(claims.userId)}&limit=1`,
   );
   const booking = result.data?.[0];
   if (!booking) return errorResponse("NOT_FOUND", "Booking not found.", 404);
-  const [eventsRes, paymentRes, reviewRes, locationRes] = await Promise.all([
+  const [eventsRes, paymentRes, reviewRes, locationRes, escrowRes, extraWorkReportRes] = await Promise.all([
     postgrest("BookingStatusEvent", `select=id,status,note,createdAt,actorId&bookingId=eq.${encodeURIComponent(bookingId)}&order=createdAt.asc`),
     postgrest("Payment", `select=id,status,amount,currency,provider,providerOrderId,providerPaymentId,createdAt,updatedAt&bookingId=eq.${encodeURIComponent(bookingId)}&order=createdAt.desc&limit=5`),
     postgrest("Review", `select=id,bookingId,userId,agentId,rating,comment,createdAt&bookingId=eq.${encodeURIComponent(bookingId)}&limit=1`),
     postgrest("LiveLocation", `select=latitude,longitude,recordedAt&bookingId=eq.${encodeURIComponent(bookingId)}&limit=1`).catch(() => ({ data: [] })),
+    postgrest("EscrowSplitLedger", `select=id,status,totalPaidPaise,serviceFeePaise,platformFeePaise,currency,paymentMethod,heldAt,splitAt,refundedAt,adminWalletNote&bookingId=eq.${encodeURIComponent(bookingId)}&limit=1`).catch(() => ({ data: [] })),
+    postgrest("ExtraWorkReport", `select=id,bookingId,workDescription,extraPaidPaise,status,adminNote,createdAt&bookingId=eq.${encodeURIComponent(bookingId)}&limit=1`).catch(() => ({ data: [] })),
   ]);
   const payments = (paymentRes.data ?? []) as Array<Record<string, unknown>>;
   const selectedPayment = payments.find((p) => p.status === "PAID") ?? payments[0] ?? null;
   const loc = locationRes.data?.[0] ?? null;
-  return { booking, statusHistory: eventsRes.data ?? [], payment: selectedPayment, review: reviewRes.data?.[0] ?? null, location: loc };
+  const escrow = escrowRes.data?.[0] ?? null;
+  const extraWorkReport = extraWorkReportRes.data?.[0] ?? null;
+  return { booking, statusHistory: eventsRes.data ?? [], payment: selectedPayment, review: reviewRes.data?.[0] ?? null, location: loc, escrow, extraWorkReport };
 }
 
 async function wallet(claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) {
@@ -967,7 +1043,7 @@ async function slots(request: Request) {
         timezone: "Asia/Kolkata",
         durationMins: duration,
         slots: [],
-        quotation: { hourlyRate: service.basePrice, totalAmount: Math.round(service.basePrice * duration / 60) },
+        quotation: buildCustomerQuotation(service.basePrice, duration),
         unavailableReason: "SERVICE_INACTIVE",
       };
     }
@@ -982,7 +1058,7 @@ async function slots(request: Request) {
         timezone: "Asia/Kolkata",
         durationMins: duration,
         slots: [],
-        quotation: { hourlyRate: effectiveHourlyRate, totalAmount: Math.round(effectiveHourlyRate * duration / 60) },
+        quotation: buildCustomerQuotation(effectiveHourlyRate, duration),
       };
     }
     const parsedStart = parseHhmm(typeof weekly?.startTime === "string" ? weekly.startTime : "08:00");
@@ -993,7 +1069,7 @@ async function slots(request: Request) {
         timezone: "Asia/Kolkata",
         durationMins: duration,
         slots: [],
-        quotation: { hourlyRate: effectiveHourlyRate, totalAmount: Math.round(effectiveHourlyRate * duration / 60) },
+        quotation: buildCustomerQuotation(effectiveHourlyRate, duration),
       };
     }
     startMins = parsedStart;
@@ -1035,7 +1111,7 @@ async function slots(request: Request) {
     timezone: "Asia/Kolkata",
     durationMins: duration,
     slots: available,
-    quotation: { hourlyRate: effectiveHourlyRate, totalAmount: Math.round(effectiveHourlyRate * duration / 60) },
+    quotation: buildCustomerQuotation(effectiveHourlyRate, duration),
   };
 }
 
@@ -1088,6 +1164,10 @@ async function createBooking(request: Request, claims: Awaited<ReturnType<typeof
 
   if (typeof serviceId !== "string" || typeof addressId !== "string" || typeof scheduledAt !== "string" || !Number.isInteger(durationMins)) {
     return errorResponse("VALIDATION_ERROR", "Service, address, schedule time, and duration are required.", 400);
+  }
+  const requestedPaymentMode = typeof body?.paymentMode === "string" ? body.paymentMode.trim().toUpperCase() : "PREPAID_ONLINE";
+  if (requestedPaymentMode === "COD" || requestedPaymentMode === "CASH" || requestedPaymentMode === "CASH_ON_DELIVERY") {
+    return errorResponse("VALIDATION_ERROR", "Cash on Delivery is not available. Please complete online payment via Razorpay to confirm your booking.", 400);
   }
   if (rawAgent) {
     const [agentCheckRes, svcCheckRes] = await Promise.all([
@@ -1146,27 +1226,53 @@ async function createBooking(request: Request, claims: Awaited<ReturnType<typeof
       }
     }
 
-    let dispatch: unknown = null;
+    let serviceSubtotalPaise = Number(booking?.totalAmount ?? 0);
+    let platformFeePaise = Math.round(serviceSubtotalPaise * CUSTOMER_PLATFORM_FEE_RATE);
+    let totalWithFeePaise = serviceSubtotalPaise + platformFeePaise;
     if (booking?.id) {
       const existingEvents = await postgrest("BookingStatusEvent", `select=id&bookingId=eq.${encodeURIComponent(String(booking.id))}&limit=1`);
       if (!existingEvents.data?.length) {
-        await logStatusEvent(String(booking.id), claims.userId, "PENDING_PAYMENT", "Order placed by customer");
-        if (booking.status === "PENDING_PAYMENT") {
-          const promoted = await postgrest("Booking", `id=eq.${encodeURIComponent(String(booking.id))}&status=eq.PENDING_PAYMENT`, "PATCH", {
-            status: "AWAITING_AGENT",
+        // Apply Customer Terms §4.2: 15% customer-facing platform fee on service price only.
+        // Booking stays in PENDING_PAYMENT — agents are NOT notified until prepaid online payment succeeds.
+        serviceSubtotalPaise = Number(booking.totalAmount ?? 0);
+        platformFeePaise = Math.round(serviceSubtotalPaise * CUSTOMER_PLATFORM_FEE_RATE);
+        totalWithFeePaise = serviceSubtotalPaise + platformFeePaise;
+        if (platformFeePaise > 0) {
+          const feeUpdated = await postgrest("Booking", `id=eq.${encodeURIComponent(String(booking.id))}`, "PATCH", {
+            totalAmount: totalWithFeePaise,
             updatedAt: new Date().toISOString(),
           });
-          if (promoted.data?.[0]) booking = promoted.data[0] as Record<string, unknown>;
+          if (feeUpdated.data?.[0]) booking = feeUpdated.data[0] as Record<string, unknown>;
         }
-        await logStatusEvent(String(booking.id), claims.userId, "AWAITING_AGENT", "Request sent to BookAmigo professionals");
+        // Best-effort update of additive escrow columns if migration 20261231 is applied.
+        await postgrest("Booking", `id=eq.${encodeURIComponent(String(booking.id))}`, "PATCH", {
+          serviceAmountPaise: serviceSubtotalPaise,
+          platformFeePaise,
+          escrowStatus: "NOT_PAID",
+          paymentMode: "PREPAID_ONLINE",
+        }).catch(() => null);
+        await logStatusEvent(
+          String(booking.id),
+          claims.userId,
+          "PENDING_PAYMENT",
+          "Order placed (Prepaid online payment required — no Cash on Delivery). Complete Razorpay payment to dispatch professionals.",
+        );
       }
-      dispatch = await dispatchOffersForBooking(String(booking.id)).catch(() => null);
-      if (dispatch && typeof dispatch === "object" && (dispatch as { dispatched?: boolean }).dispatched) {
-        booking.status = "AWAITING_AGENT";
-      }
-      await sendFcmToUser(claims.userId, "BOOKING", "Order Placed on BookAmigo", "Your booking order was placed and sent to nearby professionals. Pay after completion or anytime via Razorpay.", { bookingId: String(booking.id), type: "booking_created" });
     }
-    return { booking, dispatch };
+    return {
+      booking,
+      dispatch: null,
+      paymentRequired: booking?.status === "PENDING_PAYMENT",
+      paymentMode: "PREPAID_ONLINE",
+      escrow: {
+        status: "NOT_PAID",
+        totalPaidPaise: totalWithFeePaise,
+        serviceFeePaise: serviceSubtotalPaise,
+        platformFeePaise,
+        currency: "INR",
+        paymentMethod: "RAZORPAY_ONLINE",
+      },
+    };
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message.includes("BOOKING_SCHEMA_DEPENDENCY_MISSING")) return errorResponse("FEATURE_DEPENDENCY_MISSING", "Transactional booking creation is temporarily unavailable.", 503);
@@ -1184,6 +1290,7 @@ async function lifecycle(request: Request, claims: Awaited<ReturnType<typeof ver
   try {
     if (action === "cancel") {
       const result = await rpc("bookamigo_cancel_booking", { p_actor_id: claims.userId, p_booking_id: bookingId }) as Record<string, unknown> | null;
+      await rpc("bookamigo_refund_held_escrow", { p_booking_id: bookingId }).catch(() => null);
       const notifyIds = Array.isArray(result?.notifiedUserIds) ? (result.notifiedUserIds as string[]) : [];
       if (notifyIds.length > 0) {
         await Promise.all([
@@ -1214,6 +1321,8 @@ async function lifecycle(request: Request, claims: Awaited<ReturnType<typeof ver
     const customerId = result?.customerId ?? (bookingRes.data?.[0]?.customerId as string | undefined);
     await customerLifecycleNotify(customerId, bookingId, result?.status ?? nextStatus, result?.serviceName, claims.userId);
     if ((result?.status ?? nextStatus) === "COMPLETED") {
+      // Split held escrow atomically: 15% platform fee retained in Admin account, 100% service fee credited to Agent payout.
+      await rpc("bookamigo_split_completed_booking_escrow", { p_booking_id: bookingId }).catch(() => null);
       await evaluateRewardsForCompletedBooking(bookingId).catch(() => null);
     }
     if (customerId) {
@@ -1342,18 +1451,32 @@ async function verifyRazorpayPaymentForBooking(request: Request, claims: Awaited
     if (pRes.data?.[0]) updatedPayment = pRes.data[0] as { id: string; status: string };
   }
 
+  // Hold verified online payment inside Admin Escrow Wallet before dispatching to agents.
+  let escrow: unknown = null;
+  try {
+    escrow = await rpc("bookamigo_hold_payment_in_admin_escrow", {
+      p_booking_id: bookingId,
+      p_payment_id: String(updatedPayment.id),
+      p_actor_id: claims.userId,
+    });
+  } catch {
+    escrow = null;
+  }
+
   let nextBookingStatus = booking.status;
+  let dispatch: unknown = null;
   if (booking.status === "PENDING_PAYMENT" || booking.status === "PENDING") {
     nextBookingStatus = "AWAITING_AGENT";
     await postgrest("Booking", `id=eq.${encodeURIComponent(bookingId)}`, "PATCH", { status: "AWAITING_AGENT", updatedAt: now });
-    await logStatusEvent(bookingId, claims.userId, "AWAITING_AGENT", "Payment confirmed via Razorpay · Requesting professional");
+    await logStatusEvent(bookingId, claims.userId, "AWAITING_AGENT", "Prepaid Razorpay payment verified · Held in Admin escrow wallet · Dispatched to professionals");
+    dispatch = await dispatchOffersForBooking(bookingId).catch(() => null);
   } else {
-    const note = booking.status === "COMPLETED" ? "Completion payment verified via Razorpay" : "Advance payment verified via Razorpay";
+    const note = booking.status === "COMPLETED" ? "Completion payment verified via Razorpay" : "Online payment verified via Razorpay (held in Admin escrow wallet)";
     await logStatusEvent(bookingId, claims.userId, booking.status, note);
   }
 
-  await sendFcmToUser(claims.userId, "BOOKING", "Payment Confirmed", "Your Razorpay payment is confirmed for BookAmigo.", { bookingId, type: "payment" });
-  return { verified: true, payment: updatedPayment, bookingStatus: nextBookingStatus };
+  await sendFcmToUser(claims.userId, "BOOKING", "Payment Confirmed · Searching for Pro", "Your payment is safely held in the BookAmigo Admin wallet and your request has been sent to nearby professionals.", { bookingId, type: "payment" });
+  return { verified: true, payment: updatedPayment, bookingStatus: nextBookingStatus, escrow, dispatch };
 }
 
 async function markRazorpayPaymentFailed(request: Request, claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>, bookingId: string) {
@@ -1530,8 +1653,16 @@ async function razorpayWebhook(request: Request) {
         updatedAt: now,
       });
     } else {
-      await postgrest("Booking", `id=eq.${encodeURIComponent(existing.bookingId)}&status=eq.PENDING_PAYMENT`, "PATCH", { status: "AWAITING_AGENT", updatedAt: now });
-      await logStatusEvent(existing.bookingId, null, "AWAITING_AGENT", "Payment captured via Razorpay webhook");
+      await rpc("bookamigo_hold_payment_in_admin_escrow", {
+        p_booking_id: existing.bookingId,
+        p_payment_id: existing.id,
+        p_actor_id: null,
+      }).catch(() => null);
+      const promoted = await postgrest("Booking", `id=eq.${encodeURIComponent(existing.bookingId)}&status=eq.PENDING_PAYMENT`, "PATCH", { status: "AWAITING_AGENT", updatedAt: now });
+      if (promoted.data?.length) {
+        await logStatusEvent(existing.bookingId, null, "AWAITING_AGENT", "Prepaid Razorpay payment captured (webhook) · Held in Admin escrow wallet · Dispatched to professionals");
+        await dispatchOffersForBooking(existing.bookingId).catch(() => null);
+      }
     }
     const bookingRes = await postgrest("Booking", `select=customerId&id=eq.${encodeURIComponent(existing.bookingId)}&limit=1`);
     const customerId = bookingRes.data?.[0]?.customerId;
@@ -1587,6 +1718,11 @@ export async function handleRequest(request: Request) {
     if (path === "agent/profile/photo-upload-url" && request.method === "POST") {
       const claims = await verifyAgentOnboardingJwt(request);
       const data = await createProfilePhotoUploadUrl(request, claims);
+      return data instanceof Response ? data : json(withMeta({ ok: true, data }));
+    }
+    if (path === "agent/profile/verification-doc-upload-url" && request.method === "POST") {
+      const claims = await verifyAgentOnboardingJwt(request);
+      const data = await createVerificationDocUploadUrl(request, claims);
       return data instanceof Response ? data : json(withMeta({ ok: true, data }));
     }
     if (path === "agent/profile" && (request.method === "GET" || request.method === "PATCH")) {
@@ -1697,6 +1833,13 @@ export async function handleRequest(request: Request) {
     if (path === "agent/additional-work/evidence-upload-url" && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); const data = await createEvidenceUploadUrlHandler(request, claims, signStorageObject); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
     const agentQuoteAwMatch = path.match(/^agent\/additional-work\/([^/]+)\/quote$/);
     if (agentQuoteAwMatch && request.method === "POST") { const claims = await verifyBookAmigoJwt(request); const data = await agentQuoteAdditionalWorkHandler(request, claims, agentQuoteAwMatch[1], signStorageObject); return data instanceof Response ? data : json(withMeta({ ok: true, data })); }
+    const extraWorkReportMatch = path.match(/^customer\/bookings\/([^/]+)\/extra-work-report$/);
+    if (extraWorkReportMatch && request.method === "POST") {
+      const claims = await verifyBookAmigoJwt(request);
+      if (claims.role !== "CUSTOMER") return errorResponse("FORBIDDEN", "Customer access is required.", 403);
+      const data = await reportExtraWorkDone(request, claims, extraWorkReportMatch[1]);
+      return data instanceof Response ? data : json(withMeta({ ok: true, data }), 201);
+    }
     const custBookingAwMatch = path.match(/^customer\/bookings\/([^/]+)\/additional-work$/);
     if (custBookingAwMatch && (request.method === "GET" || request.method === "POST")) { const claims = await verifyBookAmigoJwt(request); const data = await customerBookingAdditionalWorkHandler(request, claims, custBookingAwMatch[1], signStorageObject); return data instanceof Response ? data : json(withMeta({ ok: true, data }), request.method === "POST" ? 201 : 200); }
     const custDecideAwMatch = path.match(/^customer\/additional-work\/([^/]+)\/decision$/);

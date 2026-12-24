@@ -278,7 +278,7 @@ export async function agentEarningsOverviewHandler(request: Request, claims: Boo
       currency: "INR",
       commissionConfigured: false,
       settlementMode: "MANAGER_REVIEW_TENURE_BANK",
-      policyNote: "Your manager is reviewing your work and payment will be distributed to your bank account within your payout tenure.",
+      policyNote: "BookAmigo charges 0% commission on provider payouts (the 15% platform fee is charged to customers). Eligible completed bookings are settled every Saturday to your registered bank account or UPI.",
     },
     filter: {
       period: bounds.period,

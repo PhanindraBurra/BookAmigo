@@ -52,21 +52,21 @@ object BookAmigoLegalContent {
      */
     fun paragraphs(doc: BookAmigoLegalDocument): List<String> = when (doc) {
         BookAmigoLegalDocument.TERMS -> listOf(
-            "Last updated: 2026-12-02. These terms govern your use of the BookAmigo website and mobile app. By creating an account or making a booking you agree to them.",
-            "What BookAmigo is: BookAmigo is an online marketplace that connects customers with independent service professionals for home and lifestyle services, booked by the hour. The professionals are independent providers, not our employees. We verify them before they are listed, but the service itself is performed by the professional.",
-            "Accounts: You must be at least 18 years old and give accurate information. You are responsible for activity on your account. Keep access to your phone or email secure. We may suspend accounts involved in fraud, abuse, or breach of these terms.",
-            "Bookings and pricing: The price shown before a booking is confirmed includes the professional's hourly rate for the chosen duration, platform fee, and applicable taxes, less any coupon or wallet credit.",
-            "Payments: Online payments are processed securely by Razorpay (UPI, cards, net banking and wallets). Cancellations and refunds follow our Refund & Cancellation Policy.",
-            "Conduct: Treat professionals and customers with respect; harassment or unsafe behaviour leads to removal. Do not arrange to take bookings off the platform to avoid fees. Reviews must be honest and about a real booking.",
-            "Disputes & Governing Law: Contact support@bookamigo.in if something goes wrong. Governed by the laws of India with jurisdiction in Rajahmundry, Andhra Pradesh.",
+            "Operated by: SAAWIKA TECHNOLOGIES PRIVATE LIMITED · Effective Date: 1 January 2027 · Registered Office: 1-206/4, Saduvupeta, Aryapuram bank road, Diwancheruvu, Rajanagaram, East Godavari district, Andhra Pradesh – 533296.",
+            "About BookAmigo: BookAmigo connects customers with independent service providers for home cleaning, plumbing, electrical work, appliance repair and other listed services. Service providers are independent contractors, not BookAmigo employees.",
+            "Customer Pricing, Prepaid Escrow & 15% Platform Fee: A customer-facing platform fee of 15% is calculated on the service price only, excluding spare parts, materials and taxes. Online payment via Razorpay is required when confirming a booking (no Cash on Delivery). Payments are held in the BookAmigo Admin escrow wallet until service completion, then split (15% platform fee to Admin, service fee to provider). If BookAmigo cannot arrange a booked service or acceptable replacement, it refunds the full amount paid including the platform fee. Approved refunds are initiated within 48 hours.",
+            "Service Providers (0% Commission & Saturday Payouts): BookAmigo currently charges no commission on provider payouts (0% provider commission). Eligible completed bookings are settled every Saturday to the provider's registered bank account or UPI.",
+            "Additional Work & Off-Platform Rules: Additional work, spare parts or materials must be disclosed and approved through BookAmigo before work begins. Off-platform arrangements and customer diversion are prohibited; separate off-platform work is outside BookAmigo's responsibility, subject to applicable law.",
+            "Conduct, Safety & Governing Law: Respectful conduct, genuine documents and honest reviews are required. Governed by the laws of India with jurisdiction of competent courts in Andhra Pradesh.",
+            "Support & Grievance Redressal: Support Email: bookamigo.Support@gmail.com · Phone: 7989322332 · Grievance Officer: Amarnath Padala (Padalaamar@gmail.com). Complaints are acknowledged within 48 hours with a tracking reference and redressed within one month of receipt.",
         )
         BookAmigoLegalDocument.PRIVACY -> listOf(
-            "Last updated: 2026-12-02. This policy explains what personal data we collect when you use BookAmigo, why we collect it, and the choices you have. Published under the Information Technology Act, 2000 and the Digital Personal Data Protection Act, 2023.",
-            "Account details: Your mobile number or email address, and your name. Service professionals also provide a bio, experience, languages spoken, service area, and verification documents.",
-            "Addresses and location: Service addresses and coordinates are used to match professionals and fulfil bookings. Professionals' live location is shared with an active job's customer only while marked On the way and stops when marked arrived.",
-            "Bookings and payments: Services booked, dates and times, prices, chat messages, and payment/refund reference IDs (processed via Razorpay). BookAmigo never sees or stores card numbers, CVVs, UPI PINs, or net-banking passwords.",
+            "Operated by: SAAWIKA TECHNOLOGIES PRIVATE LIMITED · Effective Date: 1 January 2027. Published under the Information Technology Act, 2000 and the Digital Personal Data Protection Act, 2023.",
+            "Account details: Your mobile number or email address, and your name. Service professionals also provide a bio, experience, languages spoken, service area, bank/UPI settlement details, and verification documents.",
+            "Addresses and location: Service addresses and coordinates are used to match professionals and fulfil bookings. Professionals' live location is shared with an active job's customer only while en route and stops when marked arrived or completed.",
+            "Bookings and payments: Services booked, dates and times, prices, approved additional work, chat messages, and payment/refund reference IDs (processed via Razorpay). BookAmigo never sees or stores card numbers, CVVs, UPI PINs, or net-banking passwords.",
             "Security & Storage: Authentication tokens are stored in encrypted platform storage (Android Keystore / iOS Keychain). Private verification documents are restricted to authorised administrators and permitted backend services.",
-            "Your Rights & Contact: You may request access, correction, or deletion of your account after resolving active bookings by contacting our Grievance Officer at support@bookamigo.in.",
+            "Grievance Officer: Amarnath Padala (Padalaamar@gmail.com) · Support: bookamigo.Support@gmail.com · Phone: 7989322332 · Address: 1-206/4, Saduvupeta, Aryapuram bank road, Diwancheruvu, Rajanagaram, East Godavari district, Andhra Pradesh – 533296. Grievances are acknowledged within 48 hours and redressed within one month.",
         )
     }
 }
@@ -81,7 +81,7 @@ fun BookAmigoLegalFooter(
     termsLabel: String = "Terms & Conditions",
     privacyLabel: String = "Privacy Policy",
     caption: String? = "By continuing, you agree to BookAmigo’s policies.",
-    footnote: String? = "BookAmigo Home Services • Verified Marketplace",
+    footnote: String? = "SAAWIKA TECHNOLOGIES PRIVATE LIMITED • Effective 1 Jan 2027",
 ) {
     var activeLegalDoc by remember { mutableStateOf<BookAmigoLegalDocument?>(null) }
 
