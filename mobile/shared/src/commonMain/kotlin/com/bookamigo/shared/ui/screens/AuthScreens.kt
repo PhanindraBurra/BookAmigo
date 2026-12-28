@@ -440,6 +440,7 @@ fun LoginScreen(
     onLoginSuccess: (AuthUser) -> Unit,
     onNavigateRegister: () -> Unit,
     onNavigatePhoneOtp: (String) -> Unit = {},
+    onSelectAgentLogin: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var selectedRole by remember { mutableStateOf("CUSTOMER") }
@@ -451,7 +452,16 @@ fun LoginScreen(
     AuthAdaptiveScaffold {
         AuthBrandHeader()
         AuthHeroBanner(title = "Trusted Home\nServices", subtitle = "Verified professionals at\nyour doorstep.")
-        AuthRoleSelector(selectedRole = selectedRole, onSelectRole = { selectedRole = it })
+        AuthRoleSelector(
+            selectedRole = selectedRole,
+            onSelectRole = { role ->
+                if (role == "AGENT" && onSelectAgentLogin != null) {
+                    onSelectAgentLogin()
+                } else {
+                    selectedRole = role
+                }
+            },
+        )
         AuthInputField(
             value = identifier,
             onValueChange = { identifier = it; error = null },

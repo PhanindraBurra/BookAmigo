@@ -59,7 +59,12 @@ export async function POST(req: NextRequest) {
     return apiError('FORBIDDEN', 'Invalid address.', 403);
   }
 
-  const serviceSubtotal = Math.round((service.basePrice * body.data.durationMins) / 60);
+  if (service.basePrice <= 0 || service.isPricePending) {
+    return apiError('VALIDATION_ERROR', 'This service requires a consultation quote first. Please book the Consultation service.', 400);
+  }
+
+  // Fixed-price service catalog (no hourly multiplication).
+  const serviceSubtotal = service.basePrice;
   const platformFeePaise = calculatePlatformFeePaise(serviceSubtotal);
   const totalAmount = serviceSubtotal + platformFeePaise;
   const idempotencyKey = body.data.idempotencyKey ?? req.headers.get('idempotency-key') ?? null;

@@ -137,34 +137,46 @@ export async function sendFcmToUsers(
       .map((r) => r.token)
       .filter((t): t is string => Boolean(t));
     await Promise.all(
-      tokens.map((deviceToken) =>
-        fetch(`https://fcm.googleapis.com/v1/projects/${auth.projectId}/messages:send`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${auth.accessToken}`,
-            "content-type": "application/json",
-          },
-          body: JSON.stringify({
-            message: {
-              token: deviceToken,
-              notification: { title, body },
-              data,
-              android: {
-                priority: "HIGH",
-                notification: {
-                  channel_id: "bookamigo_jobs",
-                  sound: "default",
-                },
-              },
-              apns: {
-                payload: {
-                  aps: { sound: "default" },
-                },
-              },
+      tokens.map(async (deviceToken) => {
+        try {
+          const res = await fetch(`https://fcm.googleapis.com/v1/projects/${auth.projectId}/messages:send`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${auth.accessToken}`,
+              "content-type": "application/json",
             },
-          }),
-        }).catch(() => null)
-      ),
+            body: JSON.stringify({
+              message: {
+                token: deviceToken,
+                notification: { title, body },
+                data,
+                android: {
+                  priority: "HIGH",
+                  notification: {
+                    channel_id: "bookamigo_jobs",
+                    sound: "default",
+                  },
+                },
+                apns: {
+                  payload: {
+                    aps: { sound: "default" },
+                  },
+                },
+              },
+            }),
+          });
+          if (res.status === 404 || res.status === 410) {
+            await postgrest("DeviceToken", `token=eq.${encodeURIComponent(deviceToken)}`, "DELETE", undefined, "return=minimal").catch(() => null);
+          } else if (!res.ok) {
+            const errText = await res.text().catch(() => "");
+            if (errText.includes("UNREGISTERED") || errText.includes("NotRegistered")) {
+              await postgrest("DeviceToken", `token=eq.${encodeURIComponent(deviceToken)}`, "DELETE", undefined, "return=minimal").catch(() => null);
+            }
+          }
+        } catch {
+          // Ignore individual token push errors.
+        }
+      }),
     );
   } catch {
     // Notification push failures never roll back authoritative DB state.
@@ -1001,6 +1013,7 @@ export async function customerLifecycleNotify(
   status: string,
   serviceName: string | null | undefined,
   agentUserId: string,
+  skipFcm = false,
 ) {
   const tasks: Promise<unknown>[] = [
     broadcastRealtime(`booking:${bookingId}`, "booking.status_changed", { bookingId, status }),
@@ -1008,26 +1021,28 @@ export async function customerLifecycleNotify(
   ];
   if (customerId) {
     tasks.push(broadcastRealtime(`customer:${customerId}`, "booking.status_changed", { bookingId, status }));
-    const title =
-      status === "ON_THE_WAY" ? "Professional On the Way"
-      : status === "ARRIVED" ? "Professional Arrived"
-      : status === "IN_PROGRESS" ? "Service Started"
-      : status === "COMPLETED" ? "Service Completed"
-      : "Booking Update";
-    const body =
-      status === "ON_THE_WAY" ? `Your partner is on the way for ${serviceName ?? "your booking"}.`
-      : status === "ARRIVED" ? `Your partner has arrived for ${serviceName ?? "your booking"}.`
-      : status === "IN_PROGRESS" ? `Your ${serviceName ?? "service"} is now in progress.`
-      : status === "COMPLETED" ? `Your ${serviceName ?? "service"} has been completed.`
-      : `Booking status updated to ${status}.`;
-    tasks.push(
-      sendFcmToUsers([customerId], title, body, {
-        bookingId,
-        status,
-        type: "BOOKING_STATUS_CHANGED",
-        openScreen: "CUSTOMER_BOOKINGS",
-      }),
-    );
+    if (!skipFcm) {
+      const title =
+        status === "ON_THE_WAY" ? "Professional On the Way"
+        : status === "ARRIVED" ? "Professional Arrived"
+        : status === "IN_PROGRESS" ? "Service Started"
+        : status === "COMPLETED" ? "Service Completed"
+        : "Booking Update";
+      const body =
+        status === "ON_THE_WAY" ? `Your partner is on the way for ${serviceName ?? "your booking"}.`
+        : status === "ARRIVED" ? `Your partner has arrived for ${serviceName ?? "your booking"}.`
+        : status === "IN_PROGRESS" ? `Your ${serviceName ?? "service"} is now in progress.`
+        : status === "COMPLETED" ? `Your ${serviceName ?? "service"} has been completed.`
+        : `Booking status updated to ${status}.`;
+      tasks.push(
+        sendFcmToUsers([customerId], title, body, {
+          bookingId,
+          status,
+          type: "BOOKING_STATUS_CHANGED",
+          openScreen: "CUSTOMER_BOOKINGS",
+        }),
+      );
+    }
   }
   await Promise.all(tasks);
 }

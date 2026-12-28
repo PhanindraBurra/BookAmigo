@@ -5,7 +5,7 @@ import { createRemoteJWKSet, SignJWT, jwtVerify } from "https://esm.sh/jose@6.2.
 
 type Role = "CUSTOMER" | "AGENT";
 // Bump this release identifier whenever the auth function source changes.
-export const AUTH_BUILD_ID = "auth-route-v14-agent-payout-registration";
+export const AUTH_BUILD_ID = "auth-route-v16-agent-email-or-phone-login";
 const CURRENT_LEGAL_VERSION = "2027-01-01";
 function validateStrongPasswordPolicy(password: unknown): string | null {
   if (typeof password !== "string" || password.length < 8 || password.length > 128) {
@@ -616,7 +616,8 @@ async function session(token: string | null) {
   try {
     const claims = await verify(token, "refresh");
     const user = await userById(claims.userId);
-    if (!user || user.isDeleted || user.isSuspended || (user.role === "AGENT" && extractAgentStatus(user) !== "APPROVED")) {
+    const agentStatus = user?.role === "AGENT" ? extractAgentStatus(user) : null;
+    if (!user || user.isDeleted || user.isSuspended || (user.role === "AGENT" && agentStatus === "SUSPENDED")) {
       return json({ ok: false, error: { code: "UNAUTHORIZED", message: "Account is inactive or suspended." } }, 401);
     }
     return json({ ok: true, data: await issuePair(user, token) });
@@ -1016,21 +1017,37 @@ async function agentLoginSessionPayload(user: User, agentProfile: { id: string; 
 }
 
 async function agentPasswordLogin(body: Record<string, unknown>, request: Request) {
-  const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+  const rawIdentifier =
+    typeof body.phone === "string" && body.phone.trim()
+      ? body.phone.trim()
+      : typeof body.email === "string" && body.email.trim()
+      ? body.email.trim()
+      : typeof body.identifier === "string" && body.identifier.trim()
+      ? body.identifier.trim()
+      : "";
   const password = typeof body.password === "string" ? body.password : "";
-  if (!/^\+[1-9]\d{6,14}$/.test(phone) || !password) {
-    return json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Mobile number and password are required." } }, 400);
+  if (!rawIdentifier || !password) {
+    return json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Email or mobile number and password are required." } }, 400);
   }
-  if (!(await authRateLimit(`agent-pw:${phone}`, request))) {
+  const isEmail = rawIdentifier.includes("@");
+  const normalizedEmail = isEmail ? rawIdentifier.toLowerCase() : null;
+  const phoneLookup = isEmail ? null : normalizePhoneIdentifier(rawIdentifier);
+  if (!isEmail && !phoneLookup) {
+    return json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Please enter a valid email address or 10-digit mobile number." } }, 400);
+  }
+  const rateKey = normalizedEmail ?? phoneLookup!.normalized;
+  if (!(await authRateLimit(`agent-pw:${rateKey}`, request))) {
     return json({ ok: false, error: { code: "RATE_LIMITED", message: "Too many sign-in attempts. Please try again shortly." } }, 429);
   }
   const fields = "id,email,phone,firebaseUid,passwordHash,name,role,isSuspended,isDeleted,AgentProfile(id,status,verificationStatus,workType,name,bio,experienceYears,experienceLabel,languages,profilePhotoPath,hourlyRateInr,coverageRadius)";
-  const { data, error } = await client().from("User").select(fields).eq("phone", phone).maybeSingle();
+  const { data, error } = isEmail
+    ? await client().from("User").select(fields).eq("email", normalizedEmail).maybeSingle()
+    : await client().from("User").select(fields).in("phone", phoneLookup!.candidates).limit(1).maybeSingle();
   if (error) throw error;
   type AgentRow = { id: string; status: string; verificationStatus: string; workType?: string | null; name?: string | null; bio?: string | null; experienceYears?: number | null; experienceLabel?: string | null; languages?: string[] | null; profilePhotoPath?: string | null; hourlyRateInr?: number | null; coverageRadius?: number | null };
   const user = data as (Omit<User, "AgentProfile"> & { AgentProfile?: AgentRow | AgentRow[] | null }) | null;
   if (!user || user.isDeleted || user.isSuspended || user.role !== "AGENT") {
-    return json({ ok: false, error: { code: "UNAUTHORIZED", message: "Invalid mobile number or password." } }, 401);
+    return json({ ok: false, error: { code: "UNAUTHORIZED", message: "Invalid email/mobile number or password." } }, 401);
   }
   const agentProfile = Array.isArray(user.AgentProfile) ? user.AgentProfile[0] ?? null : user.AgentProfile ?? null;
   if (!agentProfile) {
@@ -1200,7 +1217,21 @@ async function agentMobileVerifyFirebase(body: Record<string, unknown>, request:
   if (user) {
     if (user.role === "ADMIN") return json({ ok: false, error: { code: "FORBIDDEN", message: "Admin accounts cannot verify via Agent mobile OTP." } }, 403);
     if (user.isDeleted || user.isSuspended) return json({ ok: false, error: { code: "FORBIDDEN", message: "This account is inactive or suspended." } }, 403);
-    if (user.firebaseUid && user.firebaseUid !== verified.uid) return json({ ok: false, error: { code: "CONFLICT", message: "This mobile number is already linked to a different verified account." } }, 409);
+    if (user.firebaseUid && user.firebaseUid !== verified.uid) {
+      const matchedByEmailOnly = !byUid.data && !byPhone?.data && Boolean(byEmail?.data);
+      return json(
+        {
+          ok: false,
+          error: {
+            code: "CONFLICT",
+            message: matchedByEmailOnly
+              ? "This email address is already registered with a different verified mobile number. Use a new email address or sign in with your existing account."
+              : "This mobile number is already linked to a different verified account.",
+          },
+        },
+        409,
+      );
+    }
     if (regEmail) {
       const emailCheck = await client().from("User").select("id").eq("email", regEmail).maybeSingle();
       if (emailCheck.error) throw emailCheck.error;

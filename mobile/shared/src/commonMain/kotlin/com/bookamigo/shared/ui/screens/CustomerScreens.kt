@@ -1064,9 +1064,53 @@ fun CustomerServicesScreen(
         else -> categoryName
     }
     val visibleServices = services
-        .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || it.description.orEmpty().contains(query, ignoreCase = true) }
+        .filter {
+            query.isBlank() ||
+                it.name.contains(query, ignoreCase = true) ||
+                it.cluster.orEmpty().contains(query, ignoreCase = true) ||
+                it.description.orEmpty().contains(query, ignoreCase = true)
+        }
         .let { if (sortByPrice) it.sortedBy(ServiceDto::basePrice) else it }
-    val hasConfiguredPrices = services.any { it.basePrice > 0 }
+    val hasConfiguredPrices = services.any { it.basePrice > 0 && !it.isPricePending }
+    val clusterOrder = remember(categorySlug) {
+        when {
+            categorySlug.contains("electric") -> listOf(
+                "Book a Consultant",
+                "Switch & Sockets",
+                "Fans",
+                "Lights",
+                "Wiring",
+                "Doorbell & Security",
+                "MCB & Submeter",
+                "UPS Inverter & Stabiliser",
+                "Festival Lights",
+            )
+            categorySlug.contains("plumb") -> listOf(
+                "Book a Consultation",
+                "Toilet",
+                "Bath & Shower",
+                "Basin, Sink & Drain",
+                "Water Tank",
+                "Water Motor",
+            )
+            categorySlug.contains("clean") -> listOf(
+                "Home Cleaning",
+                "Bathroom Cleaning",
+                "Kitchen Cleaning",
+                "Water Tank Cleaning",
+            )
+            else -> emptyList()
+        }
+    }
+    val groupedServices = remember(visibleServices, clusterOrder) {
+        visibleServices
+            .groupBy { it.cluster?.takeIf { c -> c.isNotBlank() } ?: "Services" }
+            .entries
+            .sortedBy { (clusterName, _) ->
+                val idx = clusterOrder.indexOfFirst { it.equals(clusterName, ignoreCase = true) }
+                if (idx >= 0) idx else Int.MAX_VALUE
+            }
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(bottom = 24.dp),
@@ -1159,13 +1203,36 @@ fun CustomerServicesScreen(
         } else if (visibleServices.isEmpty()) {
             item { BookAmigoEmptyState(if (query.isBlank()) "Services are being prepared" else "No matching services", if (query.isBlank()) "Configured services will appear here once pricing and availability are approved." else "Try a different service name.") }
         } else {
-            items(visibleServices) { svc ->
-                BookAmigoServiceCard(
-                    name = svc.name,
-                    priceLabel = if (svc.basePrice > 0) "₹${svc.basePrice / 100}" else "Price on request",
-                    supportingText = svc.description?.takeIf { it.isNotBlank() } ?: "Server-confirmed starting price",
-                    onClick = { onSelectService(svc) },
-                )
+            groupedServices.forEach { (clusterName, clusterItems) ->
+                item(key = "cluster_$clusterName") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = clusterName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = BookAmigoColors.NightNavyPrimary,
+                        )
+                        Text(
+                            text = "${clusterItems.size} ${if (clusterItems.size == 1) "item" else "items"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BookAmigoColors.NightNavySecondary,
+                        )
+                    }
+                }
+                items(clusterItems, key = { it.id }) { svc ->
+                    val quoteRequired = svc.isPricePending || svc.basePrice <= 0
+                    BookAmigoServiceCard(
+                        name = svc.name,
+                        priceLabel = if (quoteRequired) "Consultation Quote" else "₹${svc.basePrice / 100}",
+                        supportingText = svc.description?.takeIf { it.isNotBlank() }
+                            ?: if (quoteRequired) "Final quote shared after inspection." else "Fixed service price",
+                        onClick = { onSelectService(svc) },
+                    )
+                }
             }
         }
     }
@@ -1193,7 +1260,12 @@ fun CustomerProfessionalsScreen(
         item { BookAmigoSectionHeader("Choose a professional", service.name) }
         item {
             BookAmigoCard {
-                Text("${service.name} · from ₹${service.basePrice / 100}/hr", fontWeight = FontWeight.SemiBold)
+                val priceLabel = if (service.isPricePending || service.basePrice <= 0) {
+                    "Consultation Quote"
+                } else {
+                    "₹${service.basePrice / 100} fixed price"
+                }
+                Text("${service.name} · $priceLabel", fontWeight = FontWeight.SemiBold)
                 Text("Availability and pricing are confirmed by the server before booking.", style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -1229,10 +1301,12 @@ fun CustomerBookScreen(
     onNextAddress: (durationMins: Int, couponCode: String?, discountPaise: Int) -> Unit,
     onBack: () -> Unit = {},
 ) {
-    var durationMins by remember { mutableStateOf(60) }
-    val serviceSubtotalPaise = service.basePrice * durationMins / 60
-    val platformFeePaise = kotlin.math.round(serviceSubtotalPaise * 0.15).toInt()
-    val payablePaise = maxOf(100, serviceSubtotalPaise + platformFeePaise)
+    // Fixed-price service catalog (no hourly selector or duration multiplier).
+    val fixedSlotMins = 60
+    val isQuoteOnly = service.isPricePending || service.basePrice <= 0
+    val serviceSubtotalPaise = maxOf(0, service.basePrice)
+    val platformFeePaise = if (isQuoteOnly) 0 else kotlin.math.round(serviceSubtotalPaise * 0.15).toInt()
+    val payablePaise = if (isQuoteOnly) 0 else maxOf(100, serviceSubtotalPaise + platformFeePaise)
 
     LazyColumn(
         contentPadding = PaddingValues(bottom = 28.dp),
@@ -1242,86 +1316,108 @@ fun CustomerBookScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
                 Column(Modifier.weight(1f)) {
-                    Text("Step 1 of 3 · Select Duration & Amount", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
-                    Text(service.name, style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+                    Text("Step 1 of 3 · Service Details & Price", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                    Text(service.cluster?.takeIf { it.isNotBlank() } ?: service.name, style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
                 }
             }
         }
         item {
             BookAmigoCard {
+                service.cluster?.takeIf { it.isNotBlank() }?.let { cluster ->
+                    Surface(
+                        color = BookAmigoColors.WarmBeigeSurface,
+                        shape = RoundedCornerShape(999.dp),
+                    ) {
+                        Text(
+                            text = cluster,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = BookAmigoColors.NightNavyPrimary,
+                        )
+                    }
+                }
                 Text(service.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
                 service.description?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = BookAmigoColors.NightNavySecondary)
                 }
-                Text("Standard Rate: ₹${service.basePrice / 100} / hour", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
-            }
-        }
-        item {
-            BookAmigoCard {
-                Text("How many hours do you need?", fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
-                listOf(60 to "1 Hour", 120 to "2 Hours", 180 to "3 Hours", 240 to "4 Hours").forEach { (mins, label) ->
-                    val amountForOption = (service.basePrice * mins / 60) / 100
-                    val selected = durationMins == mins
-                    Surface(
-                        color = if (selected) BookAmigoColors.NightNavyPrimary else BookAmigoColors.WarmBeigeSurface,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().clickable { durationMins = mins },
+                Surface(
+                    color = BookAmigoColors.WarmBeigeSurface,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column {
-                                Text(label, fontWeight = FontWeight.Bold, color = if (selected) Color.White else BookAmigoColors.NightNavyPrimary)
-                                Text("${mins} minutes service", style = MaterialTheme.typography.labelSmall, color = if (selected) BookAmigoColors.WarmBeigeSurface else BookAmigoColors.NightNavySecondary)
-                            }
-                            Text(
-                                "₹$amountForOption",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selected) BookAmigoColors.GoldenYellowAccent else BookAmigoColors.NightNavyPrimary,
-                            )
-                        }
+                        Text(
+                            if (isQuoteOnly) "Pricing" else "Fixed Service Price",
+                            fontWeight = FontWeight.SemiBold,
+                            color = BookAmigoColors.NightNavyPrimary,
+                        )
+                        Text(
+                            if (isQuoteOnly) "Consultation Quote" else "₹${serviceSubtotalPaise / 100}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = BookAmigoColors.NightNavyPrimary,
+                        )
                     }
                 }
             }
         }
-        item {
-            BookAmigoCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Service Price", style = MaterialTheme.typography.bodyMedium, color = BookAmigoColors.NightNavySecondary)
-                    Text("₹${serviceSubtotalPaise / 100}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = BookAmigoColors.NightNavyPrimary)
+        if (isQuoteOnly) {
+            item {
+                BookAmigoCard {
+                    Text("Price Finalized on Consultation", fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                    Text(
+                        "This item does not have a fixed rate yet. Please go back and book the Consultation service under this category — the consultation fee is adjusted in your final repair quote.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BookAmigoColors.NightNavySecondary,
+                    )
+                    BookAmigoSecondaryButton(
+                        text = "← Back to Category Services",
+                        onClick = onBack,
+                    )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Platform Fee (15%)", style = MaterialTheme.typography.bodyMedium, color = BookAmigoColors.NightNavySecondary)
-                    Text("₹${platformFeePaise / 100}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = BookAmigoColors.NightNavyPrimary)
+            }
+        } else {
+            item {
+                BookAmigoCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Service Price", style = MaterialTheme.typography.bodyMedium, color = BookAmigoColors.NightNavySecondary)
+                        Text("₹${serviceSubtotalPaise / 100}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = BookAmigoColors.NightNavyPrimary)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Platform Fee (15%)", style = MaterialTheme.typography.bodyMedium, color = BookAmigoColors.NightNavySecondary)
+                        Text("₹${platformFeePaise / 100}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = BookAmigoColors.NightNavyPrimary)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Estimated Payable", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
+                        Text("₹${payablePaise / 100}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                    }
+                    Text(
+                        "15% platform fee applies to the service price only (excludes spare parts, materials & applicable taxes). Prepaid online payment only — no Cash on Delivery.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BookAmigoColors.NightNavySecondary,
+                    )
+                    BookAmigoPrimaryButton(
+                        text = "Next: Address & Location →",
+                        onClick = { onNextAddress(fixedSlotMins, null, 0) },
+                    )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Estimated Payable", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
-                    Text("₹${payablePaise / 100}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
-                }
-                Text(
-                    "15% platform fee applies to the service price only (excludes spare parts, materials & applicable taxes).",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = BookAmigoColors.NightNavySecondary,
-                )
-                BookAmigoPrimaryButton(
-                    text = "Next: Address & Location →",
-                    onClick = { onNextAddress(durationMins, null, 0) },
-                )
             }
         }
     }
@@ -1371,7 +1467,7 @@ fun CustomerBookAddressScreen(
                 IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
                 Column(Modifier.weight(1f)) {
                     Text("Step 2 of 3 · Address & GPS Location", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
-                    Text("${service.name} · ${durationMins / 60} hr · ₹${maxOf(100, (service.basePrice * durationMins / 60) - discountPaise) / 100}", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+                    Text("${service.name} · ₹${maxOf(100, service.basePrice - discountPaise) / 100} fixed", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
                 }
                 TextButton(onClick = { showAddAddressForm = !showAddAddressForm }) {
                     Text(if (showAddAddressForm) "Hide" else "+ New")
@@ -1550,7 +1646,7 @@ fun CustomerBookSummaryScreen(
         }
     }
 
-    val serviceSubtotalPaise = serverQuotation?.serviceAmount?.takeIf { it > 0 } ?: (service.basePrice * durationMins / 60)
+    val serviceSubtotalPaise = serverQuotation?.serviceAmount?.takeIf { it > 0 } ?: service.basePrice
     val platformFeePaise = serverQuotation?.platformFeeAmount?.takeIf { it > 0 } ?: kotlin.math.round(serviceSubtotalPaise * 0.15).toInt()
     val baseTotalPaise = serverQuotation?.totalAmount?.takeIf { it > 0 } ?: (serviceSubtotalPaise + platformFeePaise)
     val payablePaise = maxOf(100, baseTotalPaise - discountPaise)
@@ -1675,7 +1771,7 @@ fun CustomerBookSummaryScreen(
                     Text("Service", color = BookAmigoColors.NightNavySecondary)
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        "${service.name} (${formatDurationLabel(durationMins)})",
+                        service.name,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.End,
                         modifier = Modifier.weight(1f),

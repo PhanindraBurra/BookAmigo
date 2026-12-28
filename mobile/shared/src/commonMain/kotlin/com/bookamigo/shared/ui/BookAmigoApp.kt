@@ -196,7 +196,7 @@ fun BookAmigoApp(
                 currentUser = null
                 agentOnboardingState = null
                 agentDashboardCounts = AgentDashboardCountsDto()
-                replaceRoot(Screen.PhoneOtp("AGENT"))
+                replaceRoot(Screen.Login)
             }
         }
 
@@ -267,7 +267,7 @@ fun BookAmigoApp(
                                         currentUser = null
                                         agentOnboardingState = null
                                         agentDashboardCounts = AgentDashboardCountsDto()
-                                        replaceRoot(Screen.PhoneOtp("AGENT"))
+                                        replaceRoot(Screen.Login)
                                     } else {
                                         replaceRoot(Screen.AgentVerificationPending(restoredUser.agentStatus ?: "PENDING"))
                                     }
@@ -406,7 +406,7 @@ fun BookAmigoApp(
                         NavigationBarItem(
                             selected = screen == Screen.AgentAvailability,
                             onClick = { navigateTo(Screen.AgentAvailability) },
-                            label = { Text("Availability", maxLines = 1) },
+                            label = { Text("Schedule", maxLines = 1) },
                             icon = { Icon(Icons.Default.Schedule, contentDescription = "Availability") },
                             colors = agentNavColors,
                         )
@@ -458,19 +458,42 @@ fun BookAmigoApp(
 
                     Screen.AgentLogin -> AgentLoginScreen(
                         onBack = {
-                            if (backStack.size > 1) navigateBack() else replaceRoot(Screen.PhoneOtp("AGENT"))
+                            if (backStack.size > 1) navigateBack() else replaceRoot(Screen.Login)
                         },
                         onNavigateRegister = { navigateTo(Screen.AgentRegister) },
                         onContinueMobileOtp = { e164Phone ->
                             navigateTo(Screen.AgentMobileOtp(e164Phone = e164Phone))
                         },
+                        onPasswordLoginSuccess = { user, onboarding ->
+                            currentUser = user
+                            if (onboarding != null) {
+                                agentOnboardingState = onboarding
+                                replaceRoot(resolveAgentPostAuthScreen(onboarding))
+                            } else {
+                                scope.launch {
+                                    when (val obRes = apiClient.getAgentOnboardingStatus()) {
+                                        is ApiResult.Success -> {
+                                            agentOnboardingState = obRes.data
+                                            replaceRoot(resolveAgentPostAuthScreen(obRes.data))
+                                        }
+                                        is ApiResult.Error -> {
+                                            replaceRoot(
+                                                if (user.agentStatus == "APPROVED") Screen.AgentDashboard
+                                                else Screen.AgentVerificationPending(user.agentStatus ?: "PENDING"),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        onForgotPassword = { navigateTo(Screen.AgentForgotPassword()) },
                         apiClient = apiClient,
                     )
 
                     Screen.AgentRegister -> AgentRegistrationScreen(
                         apiClient = apiClient,
                         onBack = { navigateBack() },
-                        onNavigateLogin = { replaceRoot(Screen.PhoneOtp("AGENT")) },
+                        onNavigateLogin = { replaceRoot(Screen.Login) },
                         onProceedToMobileOtp = { submission ->
                             navigateTo(
                                 Screen.AgentMobileOtp(
@@ -495,7 +518,7 @@ fun BookAmigoApp(
                             replaceRoot(resolveAgentPostAuthScreen(onboarding))
                         },
                         onChangeMobileNumber = { navigateBack() },
-                        onBackToWelcome = { replaceRoot(Screen.PhoneOtp("AGENT")) },
+                        onBackToWelcome = { replaceRoot(Screen.Login) },
                     )
 
                     Screen.AgentLegalAcceptance -> AgentLegalAcceptanceScreen(
@@ -570,6 +593,7 @@ fun BookAmigoApp(
                         },
                         onNavigateRegister = { navigateTo(Screen.Register) },
                         onNavigatePhoneOtp = { role -> replaceRoot(Screen.PhoneOtp(role)) },
+                        onSelectAgentLogin = { navigateTo(Screen.AgentLogin) },
                     )
 
                     is Screen.PhoneOtp -> {
@@ -941,13 +965,13 @@ fun BookAmigoApp(
                                 currentUser = null
                                 agentOnboardingState = null
                                 agentDashboardCounts = AgentDashboardCountsDto()
-                                replaceRoot(Screen.PhoneOtp("AGENT"))
+                                replaceRoot(Screen.Login)
                             },
                             onAccountDeleted = {
                                 currentUser = null
                                 agentOnboardingState = null
                                 agentDashboardCounts = AgentDashboardCountsDto()
-                                replaceRoot(Screen.PhoneOtp("AGENT"))
+                                replaceRoot(Screen.Login)
                             },
                             onSessionExpired = { signOutAgentToLogin() },
                         )
@@ -980,13 +1004,13 @@ fun BookAmigoApp(
                             currentUser = null
                             agentOnboardingState = null
                             agentDashboardCounts = AgentDashboardCountsDto()
-                            replaceRoot(Screen.PhoneOtp("AGENT"))
+                            replaceRoot(Screen.Login)
                         },
                         onAccountDeleted = {
                             currentUser = null
                             agentOnboardingState = null
                             agentDashboardCounts = AgentDashboardCountsDto()
-                            replaceRoot(Screen.PhoneOtp("AGENT"))
+                            replaceRoot(Screen.Login)
                         },
                         onSessionExpired = { signOutAgentToLogin() },
                     )

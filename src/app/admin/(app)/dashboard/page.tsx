@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { formatRs } from "@/lib/money";
 
 export default async function AdminDashboardPage() {
-  const [customers, approved, pending, bookings, active, completed, cancelled, disputes, payouts, gbv, recent] = await Promise.all([
+  const [customers, approved, pending, bookings, active, completed, cancelled, disputes, payouts, gbv, activeServices, extraWorkPendingRows, recent] = await Promise.all([
     db.user.count({ where: { role: "CUSTOMER" } }),
     db.agentProfile.count({ where: { verificationStatus: "APPROVED" } }),
     db.agentProfile.count({ where: { verificationStatus: "PENDING" } }),
@@ -16,12 +16,17 @@ export default async function AdminDashboardPage() {
     db.dispute.count({ where: { status: "OPEN" } }),
     db.payout.aggregate({ _sum: { amount: true }, where: { status: { in: ["PENDING", "PROCESSING"] } } }),
     db.booking.aggregate({ _sum: { totalAmount: true }, where: { status: { notIn: ["PENDING_PAYMENT", "REJECTED", "CANCELLED"] } } }),
+    db.service.count({ where: { isActive: true } }),
+    db.$queryRawUnsafe<Array<{ count: number }>>(
+      `SELECT COUNT(*)::int AS count FROM public."ExtraWorkReport" WHERE status = 'PENDING_ADMIN_REVIEW'`,
+    ).catch(() => [{ count: 0 }]),
     db.booking.findMany({ orderBy: { createdAt: "desc" }, take: 6, select: {
       id: true, createdAt: true, status: true, totalAmount: true,
       service: { select: { name: true } },
       customer: { select: { customerProfile: { select: { name: true } } } },
     } }),
   ]);
+  const extraWorkPending = Number(extraWorkPendingRows[0]?.count ?? 0);
 
   const statusRows = [
     { label: "Active now", value: active, tone: "bg-[#F4B624]", icon: Activity },
@@ -55,7 +60,7 @@ export default async function AdminDashboardPage() {
           <div className="mt-6 grid gap-3 sm:grid-cols-3">{statusRows.map(({ label, value, tone, icon: Icon }) => <div key={label} className="rounded-2xl bg-[#FAF6EE] p-4"><div className="flex items-center justify-between"><span className={`h-2.5 w-2.5 rounded-full ${tone}`} /><Icon className="h-4 w-4 text-[#132352]/55" /></div><p className="mt-5 text-2xl font-semibold text-[#0B1739]">{value}</p><p className="mt-1 text-xs text-slate-500">{label}</p></div>)}</div>
           <div className="mt-6 flex items-center justify-between border-t border-[#F1EBDD] pt-4"><p className="text-sm text-slate-500">Gross booking value <span className="ml-2 font-semibold text-[#0B1739]">{formatRs(gbv._sum.totalAmount ?? 0)}</span></p><Link href="/admin/bookings" className="text-sm font-semibold text-[#9B6A00] hover:underline">Open bookings</Link></div>
         </div>
-        <div className="rounded-2xl bg-[#EDE4D3] p-5 sm:p-6"><p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#9B6A00]">Attention centre</p><h2 className="mt-1 text-xl font-semibold text-[#0B1739]">Keep service moving.</h2><div className="mt-5 space-y-2"><Link href="/admin/agents?status=PENDING" className="flex items-center justify-between rounded-xl bg-white/70 px-4 py-3 text-sm font-medium text-[#0B1739] hover:bg-white"><span>Professionals pending review</span><b>{pending}</b></Link><Link href="/admin/disputes" className="flex items-center justify-between rounded-xl bg-white/70 px-4 py-3 text-sm font-medium text-[#0B1739] hover:bg-white"><span>Open disputes</span><b>{disputes}</b></Link></div></div>
+        <div className="rounded-2xl bg-[#EDE4D3] p-5 sm:p-6"><p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#9B6A00]">Attention centre</p><h2 className="mt-1 text-xl font-semibold text-[#0B1739]">Keep service moving.</h2><div className="mt-5 space-y-2"><Link href="/admin/agents?status=PENDING" className="flex items-center justify-between rounded-xl bg-white/70 px-4 py-3 text-sm font-medium text-[#0B1739] hover:bg-white"><span>Professionals pending review</span><b>{pending}</b></Link><Link href="/admin/payouts" className="flex items-center justify-between rounded-xl bg-white/70 px-4 py-3 text-sm font-medium text-[#0B1739] hover:bg-white"><span>Extra work reports pending</span><b>{extraWorkPending}</b></Link><Link href="/admin/disputes" className="flex items-center justify-between rounded-xl bg-white/70 px-4 py-3 text-sm font-medium text-[#0B1739] hover:bg-white"><span>Open disputes</span><b>{disputes}</b></Link><Link href="/admin/services" className="flex items-center justify-between rounded-xl bg-white/70 px-4 py-3 text-sm font-medium text-[#0B1739] hover:bg-white"><span>Active service items</span><b>{activeServices}</b></Link></div></div>
       </section>
 
       <section className="min-w-0 overflow-hidden rounded-2xl border border-[#EDE4D3] bg-white shadow-[0_8px_30px_rgba(11,23,57,0.05)]"><div className="flex items-center justify-between border-b border-[#EDE4D3] px-5 py-4 sm:px-6"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#9B6A00]">Live queue</p><h2 className="mt-1 text-xl font-semibold text-[#0B1739]">Latest bookings</h2></div><Link href="/admin/bookings" className="text-sm font-semibold text-[#9B6A00] hover:underline">View all</Link></div><div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-sm"><thead className="bg-[#FAF6EE] text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-3 font-semibold">Service</th><th className="px-5 py-3 font-semibold">Customer</th><th className="px-5 py-3 font-semibold">Created</th><th className="px-5 py-3 text-right font-semibold">Value</th><th className="px-5 py-3 text-right font-semibold">Status</th></tr></thead><tbody>{recent.map((booking) => <tr key={booking.id} className="border-t border-[#F1EBDD] hover:bg-[#FFFCF5]"><td className="px-5 py-4 font-semibold text-[#0B1739]">{booking.service.name}</td><td className="px-5 py-4 text-slate-500">{booking.customer.customerProfile?.name ?? "Customer"}</td><td className="px-5 py-4 text-slate-500">{format(booking.createdAt, "d MMM, h:mm a")}</td><td className="px-5 py-4 text-right font-semibold text-[#0B1739]">{formatRs(booking.totalAmount)}</td><td className="px-5 py-4 text-right"><span className="rounded-full bg-[#EDE4D3] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#132352]">{booking.status.replaceAll("_", " ")}</span></td></tr>)}{recent.length===0 && <tr><td colSpan={5} className="px-5 py-12 text-center text-sm text-slate-500">No bookings recorded yet.</td></tr>}</tbody></table></div></section>

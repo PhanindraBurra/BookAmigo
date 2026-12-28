@@ -70,6 +70,7 @@ import com.bookamigo.shared.model.AgentOnboardingStateDto
 import com.bookamigo.shared.model.AgentRegistrationPayloadDto
 import com.bookamigo.shared.model.AgentVerificationStatusResponse
 import com.bookamigo.shared.model.AuthUser
+import com.bookamigo.shared.model.UpdateAgentProfileRequest
 import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
 import com.bookamigo.shared.platform.FirebaseAuthAdapter
@@ -191,6 +192,43 @@ fun AgentMobileOtpScreen(
                     else -> "Mobile number verified. Your Agent profile is awaiting admin verification."
                 }
                 if (res.data.user != null && !res.data.token.isNullOrBlank()) {
+                    // Upload registration profile photo & verification ID document right after session is created
+                    val photoFile = registration?.profilePhotoFile
+                    val docFile = registration?.aadhaarDocumentFile
+                    if (photoFile != null || docFile != null) {
+                        statusMessage = "Uploading your profile photo & verification document for Admin review…"
+                        var uploadedPhotoPath: String? = null
+                        var uploadedDocPath: String? = null
+                        if (photoFile != null) {
+                            val safeName = photoFile.fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "profile.jpg" }
+                            val signRes = apiClient.requestAgentProfilePhotoUploadUrl(safeName, photoFile.mimeType, photoFile.bytes.size)
+                            if (signRes is ApiResult.Success) {
+                                val putRes = apiClient.uploadBytesToSignedUrl(signRes.data.signedUrl, photoFile.mimeType, photoFile.bytes)
+                                if (putRes is ApiResult.Success) uploadedPhotoPath = signRes.data.path
+                            }
+                        }
+                        if (docFile != null) {
+                            val safeName = docFile.fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "id-document.pdf" }
+                            val signRes = apiClient.requestAgentVerificationDocUploadUrl(safeName, docFile.mimeType, docFile.bytes.size)
+                            if (signRes is ApiResult.Success) {
+                                val putRes = apiClient.uploadBytesToSignedUrl(signRes.data.signedUrl, docFile.mimeType, docFile.bytes)
+                                if (putRes is ApiResult.Success) uploadedDocPath = signRes.data.path
+                            }
+                        }
+                        if (uploadedPhotoPath != null || uploadedDocPath != null) {
+                            apiClient.updateAgentOnboardingProfile(
+                                UpdateAgentProfileRequest(
+                                    fullName = registration?.fullName?.trim().orEmpty().ifBlank { res.data.user.name.orEmpty() },
+                                    bio = registration?.bio?.trim().orEmpty().ifBlank { "BookAmigo Service Professional" },
+                                    experienceYears = registration?.experienceYearsApprox,
+                                    experienceLabel = registration?.experienceOptionId,
+                                    languages = registration?.languages?.ifEmpty { listOf("English") } ?: listOf("English"),
+                                    profilePhotoPath = uploadedPhotoPath,
+                                    verificationDocPath = uploadedDocPath,
+                                )
+                            )
+                        }
+                    }
                     if (onOnboardingSessionReady != null) {
                         onOnboardingSessionReady(res.data.user, res.data.onboarding)
                     } else if (res.data.nextAllowedAction == "ENTER_DASHBOARD" && res.data.verificationStatus == "APPROVED") {

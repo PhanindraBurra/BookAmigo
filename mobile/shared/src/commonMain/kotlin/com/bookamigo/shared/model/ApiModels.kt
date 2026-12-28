@@ -112,6 +112,9 @@ data class ServiceDto(
     val basePrice: Int,
     val description: String? = null,
     val categoryId: String? = null,
+    val cluster: String? = null,
+    val pricingMode: String = "FIXED",
+    val isPricePending: Boolean = false,
 )
 
 @Serializable

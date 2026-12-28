@@ -33,6 +33,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,6 +43,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -65,6 +68,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.bookamigo.shared.auth.AgentAuthConfig
@@ -75,6 +80,9 @@ import com.bookamigo.shared.auth.AgentAuthValidator
 import com.bookamigo.shared.auth.AgentLoginSubmissionResult
 import com.bookamigo.shared.auth.CountryDialCode
 import com.bookamigo.shared.auth.PendingAgentAuthGateway
+import com.bookamigo.shared.model.AgentOnboardingStateDto
+import com.bookamigo.shared.model.AuthUser
+import com.bookamigo.shared.model.UserRole
 import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
 import com.bookamigo.shared.theme.BookAmigoBrandColors
@@ -97,6 +105,8 @@ fun AgentLoginScreen(
     onBack: () -> Unit,
     onNavigateRegister: () -> Unit,
     onContinueMobileOtp: ((String) -> Unit)? = null,
+    onPasswordLoginSuccess: ((AuthUser, AgentOnboardingStateDto?) -> Unit)? = null,
+    onForgotPassword: (() -> Unit)? = null,
     apiClient: BookAmigoApiClient? = null,
     countryCodes: List<CountryDialCode> = AgentAuthConfig.supportedCountryCodes,
     authGateway: AgentAuthGateway = remember { PendingAgentAuthGateway() },
@@ -104,6 +114,11 @@ fun AgentLoginScreen(
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val fontScale = LocalDensity.current.fontScale
+
+    var useOtpMode by rememberSaveable { mutableStateOf(false) }
+    var pwIdentifier by rememberSaveable { mutableStateOf("") }
+    var pwPassword by rememberSaveable { mutableStateOf("") }
+    var pwVisible by rememberSaveable { mutableStateOf(false) }
 
     var activeMethod by rememberSaveable { mutableStateOf(AgentAuthMethod.MOBILE) }
     var selectedCountryCodeStr by rememberSaveable {
@@ -122,6 +137,75 @@ fun AgentLoginScreen(
     var emailError by remember { mutableStateOf<String?>(null) }
     var submissionBanner by remember { mutableStateOf<AgentLoginSubmissionResult?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
+
+    fun submitPasswordLogin() {
+        if (isSubmitting) return
+        focusManager.clearFocus()
+        submissionBanner = null
+        val raw = pwIdentifier.trim()
+        if (raw.isBlank() || pwPassword.isBlank()) {
+            submissionBanner = AgentLoginSubmissionResult.Error("Please enter your email or 10-digit mobile number and password.")
+            return
+        }
+        val client = apiClient
+        if (client == null) {
+            submissionBanner = AgentLoginSubmissionResult.Error("Sign-in service is unavailable right now.")
+            return
+        }
+        val isEmail = raw.contains("@")
+        val normalizedPhoneOrEmail = if (isEmail) {
+            raw.lowercase()
+        } else {
+            val digits = raw.filter { it.isDigit() }
+            when {
+                raw.startsWith("+") && digits.length in 8..15 -> "+$digits"
+                digits.length == 10 -> "${selectedCountry.code}$digits"
+                digits.length == 12 && digits.startsWith("91") -> "+$digits"
+                else -> {
+                    submissionBanner = AgentLoginSubmissionResult.Error("Please enter a valid email address or 10-digit mobile number.")
+                    return
+                }
+            }
+        }
+        scope.launch {
+            isSubmitting = true
+            when (val res = client.agentPasswordLogin(normalizedPhoneOrEmail, pwPassword)) {
+                is ApiResult.Success -> {
+                    isSubmitting = false
+                    val user = res.data.user
+                    if (user != null && !res.data.token.isNullOrBlank()) {
+                        onPasswordLoginSuccess?.invoke(user, res.data.onboarding)
+                    } else {
+                        submissionBanner = AgentLoginSubmissionResult.Error("Could not complete Agent sign-in. Please try again.")
+                    }
+                }
+                is ApiResult.Error -> {
+                    // Seamless fallback for live auth v15 where agent/auth/password-login only accepts E.164 phone
+                    if (isEmail && res.code == "VALIDATION_ERROR") {
+                        when (val fallback = client.login(normalizedPhoneOrEmail, pwPassword, UserRole.AGENT)) {
+                            is ApiResult.Success -> {
+                                isSubmitting = false
+                                val user = fallback.data.user
+                                if (user != null && fallback.data.token.isNotBlank()) {
+                                    client.persistAuth(fallback.data)
+                                    onPasswordLoginSuccess?.invoke(user, null)
+                                } else {
+                                    submissionBanner = AgentLoginSubmissionResult.Error("Could not complete Agent sign-in. Please try again.")
+                                }
+                            }
+                            is ApiResult.Error -> {
+                                isSubmitting = false
+                                submissionBanner = AgentLoginSubmissionResult.Error(fallback.message)
+                            }
+                        }
+                    } else {
+                        isSubmitting = false
+                        submissionBanner = AgentLoginSubmissionResult.Error(res.message)
+                    }
+                }
+            }
+        }
+    }
 
     fun submitCurrentMethod() {
         if (isSubmitting) return
@@ -328,6 +412,132 @@ fun AgentLoginScreen(
                                     .padding(20.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp),
                             ) {
+                                if (!useOtpMode) {
+                                    OutlinedTextField(
+                                        value = pwIdentifier,
+                                        onValueChange = {
+                                            pwIdentifier = it
+                                            submissionBanner = null
+                                        },
+                                        label = { Text("Email or 10-digit Mobile Number") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = AuthIcons.Email,
+                                                contentDescription = null,
+                                                tint = BookAmigoBrandColors.PrimaryNavy,
+                                            )
+                                        },
+                                        singleLine = true,
+                                        enabled = !isSubmitting,
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Email,
+                                            imeAction = ImeAction.Next,
+                                        ),
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = BookAmigoBrandColors.PrimaryNavy,
+                                            unfocusedBorderColor = BookAmigoBrandColors.BorderSubtle,
+                                            focusedLabelColor = BookAmigoBrandColors.PrimaryNavy,
+                                        ),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    OutlinedTextField(
+                                        value = pwPassword,
+                                        onValueChange = {
+                                            pwPassword = it
+                                            submissionBanner = null
+                                        },
+                                        label = { Text("Password") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = AuthIcons.Password,
+                                                contentDescription = null,
+                                                tint = BookAmigoBrandColors.PrimaryNavy,
+                                            )
+                                        },
+                                        trailingIcon = {
+                                            IconButton(onClick = { pwVisible = !pwVisible }) {
+                                                Icon(
+                                                    imageVector = if (pwVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                                    contentDescription = if (pwVisible) "Hide password" else "Show password",
+                                                    tint = BookAmigoBrandColors.PrimaryNavy,
+                                                )
+                                            }
+                                        },
+                                        visualTransformation = if (pwVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                        singleLine = true,
+                                        enabled = !isSubmitting,
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Password,
+                                            imeAction = ImeAction.Done,
+                                        ),
+                                        keyboardActions = KeyboardActions(onDone = { submitPasswordLogin() }),
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = BookAmigoBrandColors.PrimaryNavy,
+                                            unfocusedBorderColor = BookAmigoBrandColors.BorderSubtle,
+                                            focusedLabelColor = BookAmigoBrandColors.PrimaryNavy,
+                                        ),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    if (onForgotPassword != null) {
+                                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                                            TextButton(onClick = onForgotPassword) {
+                                                Text(
+                                                    text = "Forgot Password?",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = BookAmigoBrandColors.PrimaryNavy,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Button(
+                                        onClick = ::submitPasswordLogin,
+                                        enabled = !isSubmitting,
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = BookAmigoBrandColors.SecondaryGold,
+                                            contentColor = BookAmigoBrandColors.PrimaryNavy,
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(52.dp),
+                                    ) {
+                                        if (isSubmitting) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(20.dp),
+                                                strokeWidth = 2.dp,
+                                                color = BookAmigoBrandColors.PrimaryNavy,
+                                            )
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Text("Signing in...", style = MaterialTheme.typography.titleSmall, color = BookAmigoBrandColors.PrimaryNavy)
+                                        } else {
+                                            Text("Sign In →", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = BookAmigoBrandColors.PrimaryNavy)
+                                        }
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            useOtpMode = true
+                                            submissionBanner = null
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.5.dp, BookAmigoBrandColors.PrimaryNavy),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = BookAmigoBrandColors.PrimaryNavy),
+                                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = AuthIcons.Mobile,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Sign in with Mobile OTP", fontWeight = FontWeight.SemiBold)
+                                    }
+                                    submissionBanner?.let { banner ->
+                                        AgentSubmissionBanner(banner = banner)
+                                    }
+                                } else {
                                 AgentAuthMethodSelector(
                                     activeMethod = activeMethod,
                                     onSelectMethod = { method ->
@@ -421,6 +631,21 @@ fun AgentLoginScreen(
                                 // Integration-boundary / error banner (never claims OTP sent)
                                 submissionBanner?.let { banner ->
                                     AgentSubmissionBanner(banner = banner)
+                                }
+                                TextButton(
+                                    onClick = {
+                                        useOtpMode = false
+                                        submissionBanner = null
+                                    },
+                                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                                ) {
+                                    Text(
+                                        text = "← Sign in with Email / Password instead",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = BookAmigoBrandColors.PrimaryNavy,
+                                    )
+                                }
                                 }
                             }
                         }

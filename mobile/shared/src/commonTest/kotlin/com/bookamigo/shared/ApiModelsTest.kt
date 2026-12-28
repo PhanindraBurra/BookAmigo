@@ -170,4 +170,24 @@ class ApiModelsTest {
         assertEquals(25000, report?.extraPaidPaise)
         assertEquals("PENDING_ADMIN_REVIEW", report?.status)
     }
+
+    @Test
+    fun serviceDtoDecodesClusterAndConsultationQuoteFlags() {
+        val raw = """
+            {
+              "id": "svc_el_plug",
+              "name": "Plug Replacement (2 Pin / Regular)",
+              "slug": "plug-replacement",
+              "basePrice": 0,
+              "cluster": "Switch & Sockets",
+              "pricingMode": "CONSULTATION",
+              "isPricePending": true
+            }
+        """.trimIndent()
+        val parsed = json.decodeFromString<com.bookamigo.shared.model.ServiceDto>(raw)
+        assertEquals("Switch & Sockets", parsed.cluster)
+        assertEquals("CONSULTATION", parsed.pricingMode)
+        assertEquals(true, parsed.isPricePending)
+        assertEquals(0, parsed.basePrice)
+    }
 }

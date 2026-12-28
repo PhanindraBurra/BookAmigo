@@ -568,6 +568,8 @@ data class AgentRegistrationSubmission(
     val bankName: String? = null,
     val accountNumber: String? = null,
     val ifsc: String? = null,
+    val profilePhotoFile: com.bookamigo.shared.platform.SelectedFile? = null,
+    val aadhaarDocumentFile: com.bookamigo.shared.platform.SelectedFile? = null,
 )
 
 sealed interface AgentRegistrationSubmitResult {

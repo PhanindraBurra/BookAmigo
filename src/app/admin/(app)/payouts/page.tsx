@@ -160,7 +160,7 @@ export default async function AdminPayoutsPage() {
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-2xl border border-[#EDE4D3] bg-white shadow-[0_8px_30px_rgba(11,23,57,0.05)]">
+      <div id="extra-work-reports" className="overflow-x-auto rounded-2xl border border-[#EDE4D3] bg-white shadow-[0_8px_30px_rgba(11,23,57,0.05)]">
         <div className="border-b border-[#F1EBDD] px-4 py-3">
           <h2 className="text-sm font-semibold text-[#0B1739]">Customer Extra Work Reports (Deducted from Agent Next Work)</h2>
           <p className="text-xs text-slate-500">Post-completion extra work reported by customers is automatically queued as a deduction against the agent&apos;s next payout.</p>

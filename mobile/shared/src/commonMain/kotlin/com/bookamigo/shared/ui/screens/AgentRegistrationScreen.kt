@@ -207,6 +207,8 @@ fun AgentRegistrationScreen(
             bankName = formState.payoutBankName.trim().takeIf { formState.payoutType == "BANK" && it.isNotBlank() },
             accountNumber = formState.payoutAccountNumber.filter { it.isDigit() }.takeIf { formState.payoutType == "BANK" && it.isNotBlank() },
             ifsc = formState.payoutIfsc.trim().uppercase().takeIf { formState.payoutType == "BANK" && it.isNotBlank() },
+            profilePhotoFile = formState.profilePhoto?.file,
+            aadhaarDocumentFile = formState.aadhaarDocument?.file,
         )
     }
 

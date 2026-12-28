@@ -54,15 +54,16 @@ import {
 } from "../_shared/fourFeatures.ts";
 import { importPKCS8, SignJWT } from "https://esm.sh/jose@6.2.4";
 
-export const MARKETPLACE_BUILD_ID = "marketplace-security-v21-extra-work-and-docs";
+export const MARKETPLACE_BUILD_ID = "marketplace-security-v22-fixed-price-clusters";
 const CURRENT_LEGAL_VERSION = "2027-01-01";
 const CUSTOMER_PLATFORM_FEE_RATE = 0.15;
 
-function buildCustomerQuotation(hourlyRate: number, durationMins: number) {
-  const serviceAmount = Math.round((hourlyRate * durationMins) / 60);
+function buildCustomerQuotation(unitPrice: number, _durationMins: number) {
+  // Fixed-price service catalog (no hourly multiplication).
+  const serviceAmount = Math.max(0, Math.round(unitPrice));
   const platformFeeAmount = Math.round(serviceAmount * CUSTOMER_PLATFORM_FEE_RATE);
   return {
-    hourlyRate,
+    hourlyRate: serviceAmount,
     serviceAmount,
     platformFeeRate: CUSTOMER_PLATFORM_FEE_RATE,
     platformFeeAmount,
@@ -640,18 +641,43 @@ async function categories() {
 async function services(request: Request) {
   const { page, limit, offset } = pagination(request.url);
   const params = new URL(request.url).searchParams;
-  const filters = [
-    "select=id,categoryId,name,slug,description,basePrice,category:ServiceCategory!inner(id,name,slug,isActive)",
+  const baseFilters = [
+    "isActive=eq.true",
+    "category.isActive=eq.true",
+    `offset=${offset}`,
+    `limit=${limit}`,
+    "order=cluster.asc.nullslast,basePrice.asc,name.asc",
+  ];
+  const fallbackFilters = [
     "isActive=eq.true",
     "category.isActive=eq.true",
     `offset=${offset}`,
     `limit=${limit}`,
     "order=basePrice.asc,name.asc",
   ];
-  if (params.get("categoryId")) filters.push(`categoryId=eq.${encodeURIComponent(params.get("categoryId")!)}`);
-  if (params.get("search")?.trim()) filters.push(`name=ilike.*${encodeURIComponent(params.get("search")!.trim())}*`);
-  const result = await postgrest("Service", filters.join("&"));
-  return { services: result.data ?? [], pagination: { page, limit, total: result.count } };
+  if (params.get("categoryId")) {
+    const f = `categoryId=eq.${encodeURIComponent(params.get("categoryId")!)}`;
+    baseFilters.push(f);
+    fallbackFilters.push(f);
+  }
+  if (params.get("search")?.trim()) {
+    const f = `name=ilike.*${encodeURIComponent(params.get("search")!.trim())}*`;
+    baseFilters.push(f);
+    fallbackFilters.push(f);
+  }
+  try {
+    const result = await postgrest(
+      "Service",
+      `select=id,categoryId,name,slug,description,basePrice,cluster,pricingMode,isPricePending,category:ServiceCategory!inner(id,name,slug,isActive)&${baseFilters.join("&")}`,
+    );
+    return { services: result.data ?? [], pagination: { page, limit, total: result.count } };
+  } catch {
+    const result = await postgrest(
+      "Service",
+      `select=id,categoryId,name,slug,description,basePrice,category:ServiceCategory!inner(id,name,slug,isActive)&${fallbackFilters.join("&")}`,
+    );
+    return { services: result.data ?? [], pagination: { page, limit, total: result.count } };
+  }
 }
 
 async function providers(request: Request) {
@@ -1280,6 +1306,7 @@ async function createBooking(request: Request, claims: Awaited<ReturnType<typeof
     if (message.includes("SLOT_UNAVAILABLE") || message.includes("OUTSIDE_WORKING_HOURS") || message.includes("TIME_OFF_CONFLICT") || message.includes("BREAK_CONFLICT")) return errorResponse("CONFLICT", "The selected time slot is not available.", 409);
     if (message.includes("ADDRESS_NOT_OWNED")) return errorResponse("FORBIDDEN", "Invalid service address.", 403);
     if (message.includes("OUTSIDE_SERVICE_RADIUS")) return errorResponse("CONFLICT", "The selected professional does not cover this service address.", 409);
+    if (message.includes("PRICE_PENDING_CONSULTATION")) return errorResponse("VALIDATION_ERROR", "This service requires a consultation quote first. Please book the Consultation service.", 400);
     if (message.includes("AGENT_NOT_APPROVED") || message.includes("SERVICE_NOT_FOUND") || message.includes("CATEGORY_DISABLED") || message.includes("SERVICE_NOT_ELIGIBLE")) return errorResponse("NOT_FOUND", "The selected service or professional is currently unavailable.", 404);
     if (message.includes("IDEMPOTENCY_PAYLOAD_CONFLICT")) return errorResponse("CONFLICT", "This booking request key was already used.", 409);
     return errorResponse("BOOKING_FAILED", "We couldn't create this booking right now.", 409);
@@ -1319,7 +1346,7 @@ async function lifecycle(request: Request, claims: Awaited<ReturnType<typeof ver
     } | null;
     const bookingRes = await postgrest("Booking", `select=customerId&id=eq.${encodeURIComponent(bookingId)}&limit=1`);
     const customerId = result?.customerId ?? (bookingRes.data?.[0]?.customerId as string | undefined);
-    await customerLifecycleNotify(customerId, bookingId, result?.status ?? nextStatus, result?.serviceName, claims.userId);
+    await customerLifecycleNotify(customerId, bookingId, result?.status ?? nextStatus, result?.serviceName, claims.userId, true);
     if ((result?.status ?? nextStatus) === "COMPLETED") {
       // Split held escrow atomically: 15% platform fee retained in Admin account, 100% service fee credited to Agent payout.
       await rpc("bookamigo_split_completed_booking_escrow", { p_booking_id: bookingId }).catch(() => null);
@@ -1332,7 +1359,7 @@ async function lifecycle(request: Request, claims: Awaited<ReturnType<typeof ver
         ON_THE_WAY: "Agent Is On The Way",
         ARRIVED: "Agent Has Arrived",
         IN_PROGRESS: "Service Started",
-        COMPLETED: "Work Completed — Pay & Rate",
+        COMPLETED: "Work Completed — Extra Work Check & Rate",
       };
       await sendFcmToUser(customerId, "BOOKING", titleMap[nextStatus] ?? "Booking Update", `Booking status updated to ${nextStatus.replaceAll("_", " ")}.`, { bookingId, status: nextStatus, type: "booking_status" });
     }

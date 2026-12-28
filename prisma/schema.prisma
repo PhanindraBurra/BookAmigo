@@ -303,16 +303,19 @@ model ServiceCategory {
 }
 
 model Service {
-  id          String          @id @default(cuid())
-  categoryId  String
-  category    ServiceCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  name        String
-  slug        String          @unique
-  description String?
-  basePrice   Int
-  isActive    Boolean         @default(true)
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  id             String          @id @default(cuid())
+  categoryId     String
+  category       ServiceCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  name           String
+  slug           String          @unique
+  description    String?
+  basePrice      Int
+  cluster        String?
+  pricingMode    String          @default("FIXED")
+  isPricePending Boolean         @default(false)
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 
   agentServices AgentService[]
   bookings      Booking[]
