@@ -87,9 +87,11 @@ export default async function AdminAgentsPage({
               verificationDocPath: string | null;
               verificationDocVerified: boolean | null;
               verificationDocVerifiedAt: Date | string | null;
+              bioAudioPath: string | null;
+              bioAudioLanguage: string | null;
             }>
           >(
-            `SELECT id, "verificationDocPath", "verificationDocVerified", "verificationDocVerifiedAt"
+            `SELECT id, "verificationDocPath", "verificationDocVerified", "verificationDocVerifiedAt", "bioAudioPath", "bioAudioLanguage"
              FROM public."AgentProfile"
              WHERE id = ANY($1::text[])`,
             agentIds,
@@ -106,6 +108,8 @@ export default async function AdminAgentsPage({
               verificationDocPath: d.verificationDocPath,
               verificationDocVerified: false,
               verificationDocVerifiedAt: null,
+              bioAudioPath: null,
+              bioAudioLanguage: null,
             }));
           })
       : Promise.resolve([]),
@@ -264,6 +268,19 @@ export default async function AdminAgentsPage({
                       </p>
                     )}
                     {a.bio && <p className="mt-1 text-xs italic text-slate-500">“{a.bio}”</p>}
+                    {doc?.bioAudioPath && (
+                      <div className="mt-2 rounded-xl border border-[#EDE4D3] bg-[#FAF6EE] p-2">
+                        <p className="mb-1 text-[11px] font-semibold text-[#0B1739]">
+                          Voice Introduction ({doc.bioAudioLanguage ?? "Spoken"})
+                        </p>
+                        <audio
+                          controls
+                          preload="none"
+                          className="h-8 w-full"
+                          src={`/api/admin/agents/${a.id}/document?kind=bioAudio`}
+                        />
+                      </div>
+                    )}
                     {a.availability.length === 0 && (
                       <p className="mt-1 text-[11px] font-medium text-amber-700">
                         No working hours set yet.

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.BeachAccess
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
@@ -252,6 +253,18 @@ internal fun formatIstTimeOffDisplay(item: AgentTimeOffDto, timezoneId: String =
     }
 }
 
+internal fun istWeekdayFromIsoDate(isoDate: String): Int? {
+    val parts = isoDate.split("-")
+    if (parts.size != 3) return null
+    val y0 = parts[0].toIntOrNull() ?: return null
+    val m = parts[1].toIntOrNull() ?: return null
+    val d = parts[2].toIntOrNull() ?: return null
+    if (m !in 1..12 || d !in 1..31) return null
+    val t = intArrayOf(0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4)
+    val y = if (m < 3) y0 - 1 else y0
+    return (y + y / 4 - y / 100 + y / 400 + t[m - 1] + d) % 7
+}
+
 /**
  * Screen 17 — Agent Availability & Weekly Schedule Management.
  *
@@ -269,6 +282,9 @@ fun AgentAvailabilityScreen(
 ) {
     val scope = rememberCoroutineScope()
     val upcomingDates = remember { upcomingIstDates(21) }
+    val todayIsoDate = remember(upcomingDates) { upcomingDates.firstOrNull()?.second.orEmpty() }
+    val tomorrowIsoDate = remember(upcomingDates) { upcomingDates.getOrNull(1)?.second.orEmpty() }
+    val lockedTodayDow = remember(todayIsoDate) { istWeekdayFromIsoDate(todayIsoDate) }
 
     var loading by remember { mutableStateOf(true) }
     var isRefreshing by remember { mutableStateOf(false) }
@@ -413,6 +429,11 @@ fun AgentAvailabilityScreen(
         val eDate = holidayEndDate.trim().ifBlank { sDate }
         if (!STRICT_DATE_RE.matches(sDate) || !STRICT_DATE_RE.matches(eDate) || eDate < sDate) {
             statusBanner = "Choose valid start and end dates (YYYY-MM-DD, end on or after start)."
+            statusIsError = true
+            return
+        }
+        if (todayIsoDate.isNotEmpty() && sDate <= todayIsoDate) {
+            statusBanner = "Schedule changes require 24 hours advance notice. Choose ${tomorrowIsoDate.ifBlank { "tomorrow" }} or a future date."
             statusIsError = true
             return
         }
@@ -599,7 +620,7 @@ fun AgentAvailabilityScreen(
                         onClick = {
                             if (srcDraft != null) {
                                 val next = weekDrafts.toMutableMap()
-                                listOf(1, 2, 3, 4, 5).filter { it != srcDay }.forEach { d ->
+                                listOf(1, 2, 3, 4, 5).filter { it != srcDay && it != lockedTodayDow }.forEach { d ->
                                     next[d] = srcDraft.copy(dayOfWeek = d)
                                 }
                                 weekDrafts = next
@@ -609,12 +630,12 @@ fun AgentAvailabilityScreen(
                         },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = BookAmigoBrandColors.PrimaryNavy),
-                    ) { Text("Copy to Weekdays (Mon–Fri)") }
+                    ) { Text("Copy to Editable Weekdays (Mon–Fri)") }
                     OutlinedButton(
                         onClick = {
                             if (srcDraft != null) {
                                 val next = weekDrafts.toMutableMap()
-                                ORDERED_WEEKDAYS.filter { it != srcDay }.forEach { d ->
+                                ORDERED_WEEKDAYS.filter { it != srcDay && it != lockedTodayDow }.forEach { d ->
                                     next[d] = srcDraft.copy(dayOfWeek = d)
                                 }
                                 weekDrafts = next
@@ -623,7 +644,7 @@ fun AgentAvailabilityScreen(
                             copySourceDay = null
                         },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Copy to All 7 Days", color = BookAmigoBrandColors.PrimaryNavy) }
+                    ) { Text("Copy to All Editable Days", color = BookAmigoBrandColors.PrimaryNavy) }
                 }
             },
             confirmButton = {},
@@ -765,13 +786,34 @@ fun AgentAvailabilityScreen(
                         fontWeight = FontWeight.Bold,
                         color = BookAmigoBrandColors.PrimaryNavy,
                     )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "24-hour advance rule: Today is locked once started. Edits apply to tomorrow onwards.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BookAmigoBrandColors.SecondaryText,
+                    )
                 }
 
                 ORDERED_WEEKDAYS.forEach { day ->
                     val draft = weekDrafts[day] ?: WeeklyHourDraft(day, "09:00", "18:00", false)
                     val dayBreaks = breaksByDay[day].orEmpty()
+                    val isLockedToday = day == lockedTodayDow
                     item(key = "day-$day") {
-                        SectionCard(title = weekdayFullName(day)) {
+                        SectionCard(title = if (isLockedToday) "${weekdayFullName(day)} • Today (Locked)" else weekdayFullName(day)) {
+                            if (isLockedToday) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(Icons.Default.Lock, null, tint = BookAmigoBrandColors.SecondaryGold, modifier = Modifier.size(16.dp))
+                                    Text(
+                                        text = "Locked within 24h window — edit tomorrow (${weekdayFullName((day + 1) % 7)}) onwards.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = BookAmigoBrandColors.PrimaryNavy,
+                                    )
+                                }
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -792,6 +834,7 @@ fun AgentAvailabilityScreen(
                                 }
                                 Switch(
                                     checked = !draft.isClosed,
+                                    enabled = !isLockedToday,
                                     onCheckedChange = { working ->
                                         if (!working && dayBreaks.isNotEmpty()) {
                                             statusBanner = "Remove breaks on ${weekdayFullName(day)} before marking it Not Working."
@@ -809,7 +852,7 @@ fun AgentAvailabilityScreen(
                                 )
                             }
 
-                            if (!draft.isClosed) {
+                            if (!draft.isClosed && !isLockedToday) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(
                                         onClick = { editingDayHours = draft },
@@ -848,7 +891,7 @@ fun AgentAvailabilityScreen(
                                             fontWeight = FontWeight.Medium,
                                         )
                                         IconButton(
-                                            enabled = !actionBusy,
+                                            enabled = !actionBusy && !isLockedToday,
                                             onClick = {
                                                 scope.launch {
                                                     actionBusy = true
@@ -911,7 +954,7 @@ fun AgentAvailabilityScreen(
                         }
 
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            upcomingDates.take(7).forEach { (label, isoDate) ->
+                            upcomingDates.drop(1).take(7).forEach { (label, isoDate) ->
                                 FilterChip(
                                     selected = holidayStartDate == isoDate,
                                     onClick = {

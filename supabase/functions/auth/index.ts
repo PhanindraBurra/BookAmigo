@@ -5,7 +5,7 @@ import { createRemoteJWKSet, SignJWT, jwtVerify } from "https://esm.sh/jose@6.2.
 
 type Role = "CUSTOMER" | "AGENT";
 // Bump this release identifier whenever the auth function source changes.
-export const AUTH_BUILD_ID = "auth-route-v16-agent-email-or-phone-login";
+export const AUTH_BUILD_ID = "auth-route-v17-optional-email-and-voice-bio";
 const CURRENT_LEGAL_VERSION = "2027-01-01";
 function validateStrongPasswordPolicy(password: unknown): string | null {
   if (typeof password !== "string" || password.length < 8 || password.length > 128) {
@@ -381,7 +381,7 @@ async function checkRegisterAvailability(body: Record<string, unknown>, request:
   if (!name || name.length > 100) {
     return json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Please enter your full name." } }, 400);
   }
-  if (!emailRaw || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw)) {
+  if (emailRaw && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw)) {
     return json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Please enter a valid email address." } }, 400);
   }
   if (!phoneNorm) {
@@ -396,14 +396,16 @@ async function checkRegisterAvailability(body: Record<string, unknown>, request:
   if (!termsAccepted) {
     return json({ ok: false, error: { code: "TERMS_REQUIRED", message: "Please read and accept the Terms & Conditions and Privacy Policy to continue." } }, 400);
   }
-  if (!(await authRateLimit(`regcheck:${emailRaw}`, request))) {
+  if (!(await authRateLimit(`regcheck:${emailRaw || phoneNorm.normalized}`, request))) {
     return json({ ok: false, error: { code: "RATE_LIMITED", message: "Too many sign-up attempts. Please try again shortly." } }, 429);
   }
 
-  const existingEmail = await client().from("User").select("id").eq("email", emailRaw).maybeSingle();
-  if (existingEmail.error) throw existingEmail.error;
-  if (existingEmail.data) {
-    return json({ ok: false, error: { code: "CONFLICT", message: "An account with this email already exists." } }, 409);
+  if (emailRaw) {
+    const existingEmail = await client().from("User").select("id").eq("email", emailRaw).maybeSingle();
+    if (existingEmail.error) throw existingEmail.error;
+    if (existingEmail.data) {
+      return json({ ok: false, error: { code: "CONFLICT", message: "An account with this email already exists." } }, 409);
+    }
   }
   const existingPhone = await client()
     .from("User")
@@ -437,8 +439,11 @@ async function emailRegister(body: Record<string, unknown>, request: Request) {
       : DEFAULT_TERMS_VERSION;
   const marketingConsent = parseBool(body.marketingConsent);
 
-  if (!emailRaw || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw)) {
+  if (emailRaw && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw)) {
     return json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Please enter a valid email address." } }, 400);
+  }
+  if (!emailRaw && !phoneRaw && !firebaseIdToken) {
+    return json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Please enter your mobile number or email address." } }, 400);
   }
   if (password.length < 8 || password.length > 128) {
     return json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Password must be between 8 and 128 characters." } }, 400);
@@ -459,7 +464,7 @@ async function emailRegister(body: Record<string, unknown>, request: Request) {
   if (phoneRaw && !phoneNorm) {
     return json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Please enter a valid mobile number." } }, 400);
   }
-  if (!(await authRateLimit(emailRaw, request))) {
+  if (!(await authRateLimit(emailRaw || phoneNorm?.normalized || "register", request))) {
     return json({ ok: false, error: { code: "RATE_LIMITED", message: "Too many sign-in attempts. Please try again shortly." } }, 429);
   }
 
@@ -479,10 +484,12 @@ async function emailRegister(body: Record<string, unknown>, request: Request) {
     ? (normalizePhoneIdentifier(finalPhone)?.candidates ?? [finalPhone])
     : [];
 
-  const existing = await client().from("User").select("id").eq("email", emailRaw).maybeSingle();
-  if (existing.error) throw existing.error;
-  if (existing.data) {
-    return json({ ok: false, error: { code: "CONFLICT", message: "An account with this email already exists." } }, 409);
+  if (emailRaw) {
+    const existing = await client().from("User").select("id").eq("email", emailRaw).maybeSingle();
+    if (existing.error) throw existing.error;
+    if (existing.data) {
+      return json({ ok: false, error: { code: "CONFLICT", message: "An account with this email already exists." } }, 409);
+    }
   }
 
   let upgradeUserId: string | null = null;
@@ -517,7 +524,7 @@ async function emailRegister(body: Record<string, unknown>, request: Request) {
     const updated = await client()
       .from("User")
       .update({
-        email: emailRaw,
+        email: emailRaw || null,
         phone: finalPhone,
         firebaseUid: verifiedFirebase?.uid ?? null,
         name,
@@ -539,7 +546,7 @@ async function emailRegister(body: Record<string, unknown>, request: Request) {
       .from("User")
       .insert({
         id: userId,
-        email: emailRaw,
+        email: emailRaw || null,
         ...(finalPhone ? { phone: finalPhone } : {}),
         ...(verifiedFirebase?.uid ? { firebaseUid: verifiedFirebase.uid } : {}),
         name,
@@ -841,6 +848,7 @@ function buildOnboardingSummary(params: {
   activeServicesCount: number;
   coverageRadius?: number | null;
   hourlyRateInr?: number | null;
+  servicesConfiguredAt?: string | null;
   verificationStatus: string;
   workType?: string | null;
 }) {
@@ -854,7 +862,11 @@ function buildOnboardingSummary(params: {
   const completedCount = 5 - missing.length;
   const percent = Math.round((completedCount / 5) * 100);
   const profileCompleted = missing.length === 0;
-  const servicesConfigured = params.activeServicesCount > 0 && typeof params.coverageRadius === "number" && params.coverageRadius >= 1 && typeof params.hourlyRateInr === "number" && params.hourlyRateInr > 0;
+  const servicesConfigured =
+    params.activeServicesCount > 0 &&
+    typeof params.coverageRadius === "number" &&
+    params.coverageRadius >= 1 &&
+    (Boolean(params.servicesConfiguredAt) || (typeof params.hourlyRateInr === "number" && params.hourlyRateInr > 0));
   const norm = params.verificationStatus === "APPROVED" || params.verificationStatus === "REJECTED" || params.verificationStatus === "SUSPENDED" ? params.verificationStatus : "PENDING";
   let currentStage = "IDENTITY_VERIFICATION_PENDING";
   if (!params.mobileVerified) currentStage = "MOBILE_OTP";
@@ -979,7 +991,7 @@ async function agentMobileCheckRegistered(body: Record<string, unknown>, request
   });
 }
 
-async function agentLoginSessionPayload(user: User, agentProfile: { id: string; status: string; verificationStatus: string; workType?: string | null; name?: string | null; bio?: string | null; experienceYears?: number | null; experienceLabel?: string | null; languages?: string[] | null; profilePhotoPath?: string | null; hourlyRateInr?: number | null; coverageRadius?: number | null }) {
+async function agentLoginSessionPayload(user: User, agentProfile: { id: string; status: string; verificationStatus: string; workType?: string | null; name?: string | null; bio?: string | null; experienceYears?: number | null; experienceLabel?: string | null; languages?: string[] | null; profilePhotoPath?: string | null; hourlyRateInr?: number | null; servicesConfiguredAt?: string | null; coverageRadius?: number | null }) {
   const [legalRes, svcCountRes] = await Promise.all([
     client().from("AgentLegalAcceptance").select("termsVersion,privacyVersion,acceptedAt").eq("userId", user.id).eq("termsVersion", CURRENT_LEGAL_VERSION).eq("privacyVersion", CURRENT_LEGAL_VERSION).maybeSingle(),
     client().from("AgentService").select("id", { count: "exact", head: true }).eq("agentId", agentProfile.id),
@@ -1002,6 +1014,7 @@ async function agentLoginSessionPayload(user: User, agentProfile: { id: string; 
     activeServicesCount: svcCountRes.count ?? 0,
     coverageRadius: agentProfile.coverageRadius,
     hourlyRateInr: agentProfile.hourlyRateInr,
+    servicesConfiguredAt: agentProfile.servicesConfiguredAt,
     verificationStatus: agentProfile.verificationStatus,
     workType: agentProfile.workType,
   });
@@ -1039,12 +1052,12 @@ async function agentPasswordLogin(body: Record<string, unknown>, request: Reques
   if (!(await authRateLimit(`agent-pw:${rateKey}`, request))) {
     return json({ ok: false, error: { code: "RATE_LIMITED", message: "Too many sign-in attempts. Please try again shortly." } }, 429);
   }
-  const fields = "id,email,phone,firebaseUid,passwordHash,name,role,isSuspended,isDeleted,AgentProfile(id,status,verificationStatus,workType,name,bio,experienceYears,experienceLabel,languages,profilePhotoPath,hourlyRateInr,coverageRadius)";
+  const fields = "id,email,phone,firebaseUid,passwordHash,name,role,isSuspended,isDeleted,AgentProfile(id,status,verificationStatus,workType,name,bio,experienceYears,experienceLabel,languages,profilePhotoPath,hourlyRateInr,servicesConfiguredAt,coverageRadius)";
   const { data, error } = isEmail
     ? await client().from("User").select(fields).eq("email", normalizedEmail).maybeSingle()
     : await client().from("User").select(fields).in("phone", phoneLookup!.candidates).limit(1).maybeSingle();
   if (error) throw error;
-  type AgentRow = { id: string; status: string; verificationStatus: string; workType?: string | null; name?: string | null; bio?: string | null; experienceYears?: number | null; experienceLabel?: string | null; languages?: string[] | null; profilePhotoPath?: string | null; hourlyRateInr?: number | null; coverageRadius?: number | null };
+  type AgentRow = { id: string; status: string; verificationStatus: string; workType?: string | null; name?: string | null; bio?: string | null; experienceYears?: number | null; experienceLabel?: string | null; languages?: string[] | null; profilePhotoPath?: string | null; hourlyRateInr?: number | null; servicesConfiguredAt?: string | null; coverageRadius?: number | null };
   const user = data as (Omit<User, "AgentProfile"> & { AgentProfile?: AgentRow | AgentRow[] | null }) | null;
   if (!user || user.isDeleted || user.isSuspended || user.role !== "AGENT") {
     return json({ ok: false, error: { code: "UNAUTHORIZED", message: "Invalid email/mobile number or password." } }, 401);
@@ -1091,10 +1104,10 @@ async function agentForgotPasswordReset(body: Record<string, unknown>, request: 
   if (expectedPhone && expectedPhone !== verified.phone) {
     return json({ ok: false, error: { code: "PHONE_MISMATCH", message: "Verified mobile number does not match the requested account." } }, 409);
   }
-  const fields = "id,email,phone,firebaseUid,passwordHash,name,role,isSuspended,isDeleted,AgentProfile(id,status,verificationStatus,workType,name,bio,experienceYears,experienceLabel,languages,profilePhotoPath,hourlyRateInr,coverageRadius)";
+  const fields = "id,email,phone,firebaseUid,passwordHash,name,role,isSuspended,isDeleted,AgentProfile(id,status,verificationStatus,workType,name,bio,experienceYears,experienceLabel,languages,profilePhotoPath,hourlyRateInr,servicesConfiguredAt,coverageRadius)";
   const { data, error } = await client().from("User").select(fields).eq("phone", verified.phone).maybeSingle();
   if (error) throw error;
-  type AgentRow = { id: string; status: string; verificationStatus: string; workType?: string | null; name?: string | null; bio?: string | null; experienceYears?: number | null; experienceLabel?: string | null; languages?: string[] | null; profilePhotoPath?: string | null; hourlyRateInr?: number | null; coverageRadius?: number | null };
+  type AgentRow = { id: string; status: string; verificationStatus: string; workType?: string | null; name?: string | null; bio?: string | null; experienceYears?: number | null; experienceLabel?: string | null; languages?: string[] | null; profilePhotoPath?: string | null; hourlyRateInr?: number | null; servicesConfiguredAt?: string | null; coverageRadius?: number | null };
   const user = data as (Omit<User, "AgentProfile"> & { AgentProfile?: AgentRow | AgentRow[] | null }) | null;
   if (!user || user.role !== "AGENT") {
     return json({ ok: false, error: { code: "NOT_FOUND", message: "No Agent account is registered for this mobile number." } }, 404);
@@ -1142,8 +1155,12 @@ async function agentMobileVerifyFirebase(body: Record<string, unknown>, request:
   const regName = typeof reg?.fullName === "string" ? reg.fullName.trim() : "";
   const regEmail = typeof reg?.email === "string" ? reg.email.trim().toLowerCase() : "";
   const regPassword = typeof reg?.password === "string" ? reg.password : "";
-  if (reg && (!regName || !regEmail || reg.termsAccepted !== true || reg.privacyAccepted !== true)) {
+  const regBioAudioLang = typeof reg?.bioAudioLanguage === "string" && reg.bioAudioLanguage.trim() ? reg.bioAudioLanguage.trim().slice(0, 32) : null;
+  if (reg && (!regName || reg.termsAccepted !== true || reg.privacyAccepted !== true)) {
     return json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Complete registration details and policy acceptance are required." } }, 400);
+  }
+  if (regEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regEmail)) {
+    return json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Please enter a valid email address or leave email blank." } }, 400);
   }
   // Optional/required accounting & payout details captured during Agent registration (strictly masked!).
   let regPayoutFields: { payoutAccount: string; payoutAccountType: string; payoutAccountMask: string; payoutVerificationStatus: string } | null = null;
@@ -1190,7 +1207,7 @@ async function agentMobileVerifyFirebase(body: Record<string, unknown>, request:
     if (pwErr) return json({ ok: false, error: { code: "VALIDATION_ERROR", message: pwErr } }, 400);
   }
   const regPasswordHash = regPassword ? await bcrypt.hash(regPassword, 10) : null;
-  const fields = "id,email,phone,firebaseUid,passwordHash,name,role,isSuspended,isDeleted,AgentProfile(id,status,verificationStatus,workType,name,bio,experienceYears,experienceLabel,languages,profilePhotoPath,hourlyRateInr,coverageRadius)";
+  const fields = "id,email,phone,firebaseUid,passwordHash,name,role,isSuspended,isDeleted,AgentProfile(id,status,verificationStatus,workType,name,bio,experienceYears,experienceLabel,languages,profilePhotoPath,hourlyRateInr,servicesConfiguredAt,coverageRadius)";
   const byUid = await client().from("User").select(fields).eq("firebaseUid", verified.uid).maybeSingle();
   if (byUid.error) throw byUid.error;
   const byPhone = byUid.data ? null : await client().from("User").select(fields).eq("phone", verified.phone).maybeSingle();
@@ -1248,7 +1265,7 @@ async function agentMobileVerifyFirebase(body: Record<string, unknown>, request:
   const regExpLabel = typeof reg?.experienceLabel === "string" && reg.experienceLabel.trim() ? reg.experienceLabel.trim() : null;
   const regRateInr = typeof reg?.hourlyRateInr === "number" && Number.isFinite(reg.hourlyRateInr) && reg.hourlyRateInr > 0 ? Math.trunc(reg.hourlyRateInr) : null;
   const regSlugs = Array.isArray(reg?.categorySlugs) ? reg.categorySlugs.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => x.trim().toLowerCase()) : [];
-  const profileSelect = "id,status,verificationStatus,workType,name,bio,experienceYears,experienceLabel,languages,profilePhotoPath,hourlyRateInr,coverageRadius";
+  const profileSelect = "id,status,verificationStatus,workType,name,bio,experienceYears,experienceLabel,languages,profilePhotoPath,hourlyRateInr,servicesConfiguredAt,coverageRadius";
   let agentProfile: AgentProfileRow | null = null;
   if (!user && reg) {
     if (!regWorkType) {
@@ -1257,7 +1274,7 @@ async function agentMobileVerifyFirebase(body: Record<string, unknown>, request:
     const newUserId = crypto.randomUUID();
     const createdUser = await client()
       .from("User")
-      .insert({ id: newUserId, phone: verified.phone, firebaseUid: verified.uid, email: regEmail, name: regName, role: "AGENT", ...(regPasswordHash ? { passwordHash: regPasswordHash } : {}), updatedAt: nowIso })
+      .insert({ id: newUserId, phone: verified.phone, firebaseUid: verified.uid, email: regEmail || null, name: regName, role: "AGENT", ...(regPasswordHash ? { passwordHash: regPasswordHash } : {}), updatedAt: nowIso })
       .select("id,email,phone,firebaseUid,passwordHash,name,role,isSuspended,isDeleted")
       .single();
     if (createdUser.error) throw createdUser.error;
@@ -1271,6 +1288,7 @@ async function agentMobileVerifyFirebase(body: Record<string, unknown>, request:
         userId: newUserId,
         name: regName,
         bio,
+        ...(regBioAudioLang ? { bioAudioLanguage: regBioAudioLang } : {}),
         experienceYears: expYears,
         experienceLabel: regExpLabel,
         languages: regLanguages ?? [],
@@ -1295,7 +1313,7 @@ async function agentMobileVerifyFirebase(body: Record<string, unknown>, request:
     const updateUserPayload: Record<string, unknown> = { firebaseUid: verified.uid, phone: verified.phone, updatedAt: nowIso };
     if (reg) {
       updateUserPayload.name = regName;
-      updateUserPayload.email = regEmail;
+      if (regEmail) updateUserPayload.email = regEmail;
       updateUserPayload.role = "AGENT";
       if (regPasswordHash) updateUserPayload.passwordHash = regPasswordHash;
     }
@@ -1321,6 +1339,7 @@ async function agentMobileVerifyFirebase(body: Record<string, unknown>, request:
           userId: user.id,
           name: regName,
           bio,
+          ...(regBioAudioLang ? { bioAudioLanguage: regBioAudioLang } : {}),
           experienceYears: expYears,
           experienceLabel: regExpLabel,
           languages: regLanguages ?? [],
@@ -1346,6 +1365,7 @@ async function agentMobileVerifyFirebase(body: Record<string, unknown>, request:
         .update({
           name: regName,
           bio,
+          ...(regBioAudioLang ? { bioAudioLanguage: regBioAudioLang } : {}),
           experienceYears: expYears,
           ...(regExpLabel ? { experienceLabel: regExpLabel } : {}),
           ...(regLanguages && regLanguages.length > 0 ? { languages: regLanguages } : {}),
@@ -1432,6 +1452,7 @@ async function agentMobileVerifyFirebase(body: Record<string, unknown>, request:
     activeServicesCount: svcCountRes.count ?? 0,
     coverageRadius: agentProfile.coverageRadius,
     hourlyRateInr: agentProfile.hourlyRateInr,
+    servicesConfiguredAt: agentProfile.servicesConfiguredAt,
     verificationStatus: agentProfile.verificationStatus,
     workType: agentProfile.workType,
   });

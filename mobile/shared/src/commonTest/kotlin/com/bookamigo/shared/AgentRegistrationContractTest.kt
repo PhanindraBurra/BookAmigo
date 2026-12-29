@@ -97,6 +97,15 @@ class AgentRegistrationContractTest {
         )
         assertNotNull(missingWorkTypeErrors.workType)
         assertEquals(AgentRegistrationStep.PROFESSIONAL, missingWorkTypeErrors.firstErrorStep())
+
+        // Change 11: Blank hourly rate is optional and passes validation cleanly
+        val blankRateErrors = AgentRegistrationValidator.validateAll(
+            validState().copy(defaultHourlyRateInput = ""),
+            config,
+            nowMillis,
+        )
+        assertNull(blankRateErrors.hourlyRate)
+        assertFalse(blankRateErrors.hasAny)
     }
 
     @Test

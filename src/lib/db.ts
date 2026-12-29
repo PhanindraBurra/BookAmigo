@@ -16,8 +16,9 @@ function createPrismaClient(): PrismaClient {
     globalForPrisma.pgPool ??
     new Pool({
       connectionString,
-      max: 10,
+      max: 15,
       idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 15_000,
     });
   if (process.env.NODE_ENV !== 'production') {
     globalForPrisma.pgPool = pool;

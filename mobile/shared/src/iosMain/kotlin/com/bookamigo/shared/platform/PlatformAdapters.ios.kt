@@ -1,9 +1,13 @@
 package com.bookamigo.shared.platform
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.interop.UIKitView
+import androidx.compose.ui.unit.dp
 import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.MapKit.MKCoordinateRegionMakeWithDistance
 import platform.MapKit.MKMapView
@@ -99,6 +103,33 @@ actual fun AuthorizedMap(latitude: Double, longitude: Double, label: String) {
             addAnnotation(MKPointAnnotation().apply { setCoordinate(coordinate); title = label })
         }
     })
+}
+
+@OptIn(ExperimentalForeignApi::class)
+@Composable
+actual fun InteractiveLocationPickerMap(
+    latitude: Double,
+    longitude: Double,
+    markerLabel: String,
+    onLocationChanged: (Double, Double) -> Unit,
+    modifier: Modifier,
+) {
+    UIKitView(
+        modifier = modifier.fillMaxWidth().height(176.dp),
+        factory = {
+            MKMapView().apply {
+                val coordinate = CLLocationCoordinate2DMake(latitude, longitude)
+                setRegion(MKCoordinateRegionMakeWithDistance(coordinate, 900.0, 900.0), animated = false)
+                addAnnotation(MKPointAnnotation().apply { setCoordinate(coordinate); title = markerLabel })
+            }
+        },
+        update = { mapView ->
+            val coordinate = CLLocationCoordinate2DMake(latitude, longitude)
+            mapView.setRegion(MKCoordinateRegionMakeWithDistance(coordinate, 900.0, 900.0), animated = true)
+            mapView.removeAnnotations(mapView.annotations)
+            mapView.addAnnotation(MKPointAnnotation().apply { setCoordinate(coordinate); title = markerLabel })
+        },
+    )
 }
 
 actual fun openNavigation(latitude: Double, longitude: Double) {
@@ -212,6 +243,42 @@ actual fun createMediaCaptureAdapter(): MediaCaptureAdapter = object : MediaCapt
                 MediaPickResult.Success(it)
             }
             ?: MediaPickResult.Cancelled
+}
+
+object IosVoiceBioBridge {
+    var adapter: VoiceBioAdapter? = null
+}
+
+actual fun createVoiceBioAdapter(): VoiceBioAdapter = object : VoiceBioAdapter {
+    override fun isSpeechRecognitionSupported(): Boolean =
+        IosVoiceBioBridge.adapter?.isSpeechRecognitionSupported() ?: false
+
+    override fun isAudioRecordingSupported(): Boolean =
+        IosVoiceBioBridge.adapter?.isAudioRecordingSupported() ?: false
+
+    override suspend fun speakAndTranscribe(languageTag: String): VoiceCaptureResult =
+        IosVoiceBioBridge.adapter?.speakAndTranscribe(languageTag)
+            ?: VoiceCaptureResult.Error("Speech recognition requires iOS native speech permissions.")
+
+    override suspend fun startAudioRecording(): Result<Unit> =
+        IosVoiceBioBridge.adapter?.startAudioRecording()
+            ?: Result.failure(IllegalStateException("Audio recording is unavailable on iOS simulator."))
+
+    override suspend fun stopAudioRecording(): VoiceCaptureResult =
+        IosVoiceBioBridge.adapter?.stopAudioRecording()
+            ?: VoiceCaptureResult.Error("Audio recording is unavailable.")
+
+    override suspend fun playAudio(bytes: ByteArray): Result<Unit> =
+        IosVoiceBioBridge.adapter?.playAudio(bytes)
+            ?: Result.failure(IllegalStateException("Audio playback is unavailable."))
+
+    override suspend fun playAudioUrl(url: String): Result<Unit> =
+        IosVoiceBioBridge.adapter?.playAudioUrl(url)
+            ?: Result.failure(IllegalStateException("Audio playback is unavailable."))
+
+    override fun stopPlayback() {
+        IosVoiceBioBridge.adapter?.stopPlayback()
+    }
 }
 
 actual fun decodeImageBitmap(bytes: ByteArray): ImageBitmap? = runCatching {

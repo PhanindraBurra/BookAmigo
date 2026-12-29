@@ -1,6 +1,7 @@
 package com.bookamigo.shared.platform
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import com.bookamigo.shared.model.AuthUser
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -131,6 +132,15 @@ expect fun createLocationProvider(): LocationProvider
 @Composable
 expect fun AuthorizedMap(latitude: Double, longitude: Double, label: String)
 
+@Composable
+expect fun InteractiveLocationPickerMap(
+    latitude: Double,
+    longitude: Double,
+    markerLabel: String,
+    onLocationChanged: (Double, Double) -> Unit,
+    modifier: Modifier = Modifier,
+)
+
 expect fun openNavigation(latitude: Double, longitude: Double)
 
 expect fun openExternalDirections(
@@ -222,6 +232,29 @@ interface MediaCaptureAdapter {
 }
 
 expect fun createMediaCaptureAdapter(): MediaCaptureAdapter
+
+sealed interface VoiceCaptureResult {
+    data class Success(
+        val transcript: String? = null,
+        val audioFile: SelectedFile? = null,
+    ) : VoiceCaptureResult
+    data object Cancelled : VoiceCaptureResult
+    data class PermissionDenied(val message: String) : VoiceCaptureResult
+    data class Error(val message: String) : VoiceCaptureResult
+}
+
+interface VoiceBioAdapter {
+    fun isSpeechRecognitionSupported(): Boolean
+    fun isAudioRecordingSupported(): Boolean
+    suspend fun speakAndTranscribe(languageTag: String): VoiceCaptureResult
+    suspend fun startAudioRecording(): Result<Unit>
+    suspend fun stopAudioRecording(): VoiceCaptureResult
+    suspend fun playAudio(bytes: ByteArray): Result<Unit>
+    suspend fun playAudioUrl(url: String): Result<Unit>
+    fun stopPlayback()
+}
+
+expect fun createVoiceBioAdapter(): VoiceBioAdapter
 
 expect fun decodeImageBitmap(bytes: ByteArray): ImageBitmap?
 

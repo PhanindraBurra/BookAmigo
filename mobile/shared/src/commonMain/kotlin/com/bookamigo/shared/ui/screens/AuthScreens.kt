@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.ButtonDefaults
@@ -57,6 +58,7 @@ import bookamigo.shared.generated.resources.bookamigo_logo
 import bookamigo.shared.generated.resources.rajahmundry_bridge_hero
 import org.jetbrains.compose.resources.painterResource
 import com.bookamigo.shared.model.AuthUser
+import com.bookamigo.shared.theme.BookAmigoBrandColors
 import com.bookamigo.shared.model.UserRole
 import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
@@ -183,7 +185,48 @@ internal fun AuthHeroBanner(
 }
 
 @Composable
+internal fun AuthTopBackBar(
+    label: String = "Back",
+    onBack: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            onClick = onBack,
+            shape = RoundedCornerShape(999.dp),
+            color = BookAmigoBrandColors.White.copy(alpha = 0.90f),
+            border = BorderStroke(1.dp, BookAmigoBrandColors.BorderSubtle),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = label,
+                    tint = BookAmigoColors.NightNavyPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = BookAmigoColors.NightNavyPrimary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun AuthAdaptiveScaffold(
+    onBack: (() -> Unit)? = null,
+    backLabel: String = "Back",
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(
@@ -227,8 +270,12 @@ internal fun AuthAdaptiveScaffold(
                 .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp)
                 .align(Alignment.TopCenter),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            content = content,
-        )
+        ) {
+            if (onBack != null) {
+                AuthTopBackBar(label = backLabel, onBack = onBack)
+            }
+            content()
+        }
     }
 }
 
@@ -441,6 +488,7 @@ fun LoginScreen(
     onNavigateRegister: () -> Unit,
     onNavigatePhoneOtp: (String) -> Unit = {},
     onSelectAgentLogin: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var selectedRole by remember { mutableStateOf("CUSTOMER") }
@@ -449,7 +497,17 @@ fun LoginScreen(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    AuthAdaptiveScaffold {
+    AuthAdaptiveScaffold(
+        onBack = {
+            if (selectedRole != "CUSTOMER") {
+                selectedRole = "CUSTOMER"
+                error = null
+            } else {
+                onBack?.invoke() ?: onNavigatePhoneOtp(selectedRole)
+            }
+        },
+        backLabel = if (selectedRole != "CUSTOMER") "Back to Customer" else "Back",
+    ) {
         AuthBrandHeader()
         AuthHeroBanner(title = "Trusted Home\nServices", subtitle = "Verified professionals at\nyour doorstep.")
         AuthRoleSelector(
@@ -700,7 +758,18 @@ fun RegisterScreen(
         )
     }
 
-    AuthAdaptiveScaffold {
+    AuthAdaptiveScaffold(
+        onBack = {
+            if (otpVerificationId != null) {
+                otpVerificationId = null
+                otpCode = ""
+                error = null
+            } else {
+                onBackToLogin()
+            }
+        },
+        backLabel = if (otpVerificationId != null) "Edit Details" else "Back",
+    ) {
         AuthBrandHeader()
         AuthHeroBanner(
             title = if (otpVerificationId != null) "Verify Mobile\nNumber" else "Create Account",
@@ -842,7 +911,7 @@ fun RegisterScreen(
             AuthInputField(
                 value = email,
                 onValueChange = { email = it; error = null },
-                label = "Email Address",
+                label = "Email Address (Optional)",
                 leadingIcon = AuthIcons.Email,
                 keyboardType = KeyboardType.Email,
                 enabled = !loading,
@@ -946,12 +1015,12 @@ fun RegisterScreen(
                 onClick = {
                     val trimmedName = name.trim()
                     val trimmedEmail = email.trim()
-                    if (trimmedName.isBlank() || trimmedEmail.isBlank() || phoneDigits.length != 10 || password.length < 8) {
-                        error = "Enter your full name, valid email, 10-digit mobile number, and 8+ character password."
+                    if (trimmedName.isBlank() || phoneDigits.length != 10 || password.length < 8) {
+                        error = "Enter your full name, 10-digit mobile number, and 8+ character password."
                         return@AuthGradientButton
                     }
-                    if (!trimmedEmail.contains("@") || !trimmedEmail.contains(".")) {
-                        error = "Please enter a valid email address."
+                    if (trimmedEmail.isNotBlank() && (!trimmedEmail.contains("@") || !trimmedEmail.contains("."))) {
+                        error = "Please enter a valid email address or leave email blank."
                         return@AuthGradientButton
                     }
                     if (!termsAccepted) {

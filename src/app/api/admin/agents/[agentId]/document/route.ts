@@ -13,15 +13,16 @@ export async function GET(
   }
 
   const { agentId } = await context.params;
-  const kind = req.nextUrl.searchParams.get('kind') === 'photo' ? 'photo' : 'doc';
+  const rawKind = req.nextUrl.searchParams.get('kind');
+  const kind = rawKind === 'photo' ? 'photo' : rawKind === 'bioAudio' ? 'bioAudio' : 'doc';
 
   if (!agentId || agentId.length > 128) {
     return NextResponse.json({ ok: false, error: 'Invalid agent ID' }, { status: 400 });
   }
 
   const rows = await db
-    .$queryRawUnsafe<Array<{ profilePhotoPath: string | null; verificationDocPath: string | null }>>(
-      `SELECT "profilePhotoPath", "verificationDocPath" FROM public."AgentProfile" WHERE id = $1 LIMIT 1`,
+    .$queryRawUnsafe<Array<{ profilePhotoPath: string | null; verificationDocPath: string | null; bioAudioPath: string | null }>>(
+      `SELECT "profilePhotoPath", "verificationDocPath", "bioAudioPath" FROM public."AgentProfile" WHERE id = $1 LIMIT 1`,
       agentId,
     )
     .catch(async () => {
@@ -29,7 +30,7 @@ export async function GET(
         where: { id: agentId },
         select: { profilePhotoPath: true },
       });
-      return prof ? [{ profilePhotoPath: prof.profilePhotoPath, verificationDocPath: null }] : [];
+      return prof ? [{ profilePhotoPath: prof.profilePhotoPath, verificationDocPath: null, bioAudioPath: null }] : [];
     });
 
   const row = rows[0];
@@ -37,12 +38,27 @@ export async function GET(
     return NextResponse.json({ ok: false, error: 'Agent not found' }, { status: 404 });
   }
 
-  const bucket = kind === 'photo' ? 'profile-photos' : 'verification-docs';
-  const objectPath = (kind === 'photo' ? row.profilePhotoPath : row.verificationDocPath)?.trim() ?? '';
+  const bucket =
+    kind === 'photo' ? 'profile-photos' : kind === 'bioAudio' ? 'agent-voice-bios' : 'verification-docs';
+  const objectPath = (
+    kind === 'photo'
+      ? row.profilePhotoPath
+      : kind === 'bioAudio'
+        ? row.bioAudioPath
+        : row.verificationDocPath
+  )?.trim() ?? '';
 
   if (!objectPath || objectPath.includes('..')) {
     return NextResponse.json(
-      { ok: false, error: kind === 'photo' ? 'No profile photo uploaded.' : 'No verification document uploaded.' },
+      {
+        ok: false,
+        error:
+          kind === 'photo'
+            ? 'No profile photo uploaded.'
+            : kind === 'bioAudio'
+              ? 'No voice bio uploaded.'
+              : 'No verification document uploaded.',
+      },
       { status: 404 },
     );
   }

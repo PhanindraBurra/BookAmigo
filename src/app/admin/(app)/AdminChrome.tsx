@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   Users,
@@ -61,11 +61,24 @@ export function AdminChrome({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const navItems = reviewer
     ? REVIEWER_NAV
     : NAV_ITEMS.filter((item) => !item.superAdminOnly || superAdmin);
+
+  function navigateTo(e: React.MouseEvent, href: string) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    setMobileNavOpen(false);
+    setPendingHref(href);
+    startTransition(() => {
+      router.push(href);
+    });
+  }
 
   return (
     <div className="flex flex-1 bg-[#FAF6EE]">
@@ -87,13 +100,17 @@ export function AdminChrome({
                 {!collapsed && group && (!previous || !group.hrefs.includes(previous.href)) && <p className="px-3 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#EDE4D3]/45">{group.label}</p>}
                 <Link
                   href={href}
+                  onClick={(e) => navigateTo(e, href)}
                   title={collapsed ? label : undefined}
                   className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition ${collapsed ? "justify-center" : ""} ${
                     active ? "bg-[#F4B624] text-[#0B1739] shadow-[0_6px_18px_rgba(244,182,36,0.18)]" : "text-[#FAF6EE]/80 hover:bg-[#132352]"
                   }`}
                 >
                   <Icon className="h-4 w-4" />
-                  {!collapsed && label}
+                  {!collapsed && <span className="flex-1 truncate">{label}</span>}
+                  {!collapsed && isPending && pendingHref === href && (
+                    <span className="h-3 w-3 animate-spin rounded-full border-2 border-[#FFD25A] border-t-transparent" />
+                  )}
                 </Link>
               </div>
             );
@@ -132,13 +149,16 @@ export function AdminChrome({
                 <Link
                   key={href}
                   href={href}
-                  onClick={() => setMobileNavOpen(false)}
+                  onClick={(e) => navigateTo(e, href)}
                   className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium ${
                     active ? "bg-[#F4B624] text-[#0B1739]" : "text-[#FAF6EE]/85 hover:bg-[#132352]"
                   }`}
                 >
                   <Icon className="h-4 w-4" />
-                  {label}
+                  <span className="flex-1">{label}</span>
+                  {isPending && pendingHref === href && (
+                    <span className="h-3 w-3 animate-spin rounded-full border-2 border-[#FFD25A] border-t-transparent" />
+                  )}
                 </Link>
               );
             })}

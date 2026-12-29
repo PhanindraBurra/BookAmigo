@@ -71,6 +71,9 @@ import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
 import com.bookamigo.shared.theme.BookAmigoBrandColors
 import com.bookamigo.shared.ui.components.BookAmigoLogo
+import com.bookamigo.shared.ui.components.ServiceVisualThumbnail
+import com.bookamigo.shared.ui.components.serviceCategoryDrawable
+import com.bookamigo.shared.ui.components.serviceSubCategoryDrawable
 import kotlinx.coroutines.launch
 
 /**
@@ -154,7 +157,6 @@ fun AgentServiceSettingsScreen(
         activeBookingsByService = res.selectedServices.associate { it.serviceId to it.activeBookingsCount }
         radiusInput = res.configuration.coverageRadiusKm.toString()
         val inferredRate = res.configuration.hourlyRateInr
-            ?: res.selectedServices.firstOrNull()?.rateInr
         defaultRateInput = inferredRate?.takeIf { it > 0 }?.toString().orEmpty()
         hasUnsavedChanges = false
         validationErrors = emptyMap()
@@ -210,12 +212,11 @@ fun AgentServiceSettingsScreen(
         }
         if (service.id !in configuredServiceIds) {
             configuredServiceIds = configuredServiceIds + service.id
-            val baseRate = (service.basePrice / 100).coerceAtLeast(1)
+            val baseRate = (service.basePrice / 100).takeIf { it > 0 }
             val fallbackRate = defaultRateInput.trim().toIntOrNull()?.takeIf { it > 0 } ?: baseRate
-            if (ratesInrMap[service.id].isNullOrBlank()) {
+            if (ratesInrMap[service.id].isNullOrBlank() && fallbackRate != null) {
                 ratesInrMap = ratesInrMap + (service.id to fallbackRate.toString())
             }
-            if (defaultRateInput.isBlank()) defaultRateInput = fallbackRate.toString()
         }
         activeMap = activeMap + (service.id to nextActive)
         hasUnsavedChanges = true
@@ -241,12 +242,10 @@ fun AgentServiceSettingsScreen(
 
     fun commitSave() {
         if (saving) return
-        val fallbackDefault = defaultRateInput.trim().toIntOrNull()
-            ?: configuredServiceIds.firstNotNullOfOrNull { ratesInrMap[it]?.trim()?.toIntOrNull() }
-            ?: 0
+        val fallbackDefault = defaultRateInput.trim().toIntOrNull()?.takeIf { it > 0 }
         val radiusKm = radiusInput.trim().toIntOrNull() ?: return
         val items = configuredServiceIds.map { sid ->
-            val rate = ratesInrMap[sid]?.trim()?.toIntOrNull() ?: fallbackDefault
+            val rate = ratesInrMap[sid]?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: (fallbackDefault ?: 0)
             AgentServiceItemRequest(
                 serviceId = sid,
                 rateInr = rate,
@@ -258,7 +257,7 @@ fun AgentServiceSettingsScreen(
             statusBanner = null
             val req = SaveAgentServicesRequest(
                 coverageRadiusKm = radiusKm,
-                hourlyRateInr = fallbackDefault.coerceAtLeast(1),
+                hourlyRateInr = fallbackDefault,
                 items = items,
             )
             when (val res = apiClient.saveAgentServicesConfig(req)) {
@@ -585,22 +584,48 @@ fun AgentServiceSettingsScreen(
                             if (!catDesc.isNullOrBlank()) {
                                 Text(catDesc, style = MaterialTheme.typography.bodySmall, color = BookAmigoBrandColors.SecondaryText)
                             }
-                            addable.forEach { svc ->
+                            addable.groupBy { it.cluster?.takeIf(String::isNotBlank) ?: "Services" }.forEach { (clusterName, clusterAddable) ->
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(top = 4.dp),
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(svc.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = BookAmigoBrandColors.PrimaryText)
-                                        Text("Base rate ₹${(svc.basePrice / 100).coerceAtLeast(1)}/hr", style = MaterialTheme.typography.labelSmall, color = BookAmigoBrandColors.SecondaryText)
-                                    }
-                                    OutlinedButton(
-                                        onClick = { requestToggleService(svc, true) },
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    ServiceVisualThumbnail(
+                                        drawable = serviceSubCategoryDrawable(clusterName, cat.name),
+                                        contentDescription = clusterName,
+                                        size = 28.dp,
+                                        cornerRadius = 8.dp,
+                                    )
+                                    Text(
+                                        text = clusterName,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = BookAmigoBrandColors.PrimaryNavy,
+                                    )
+                                }
+                                clusterAddable.forEach { svc ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        Text("Add", color = BookAmigoBrandColors.PrimaryNavy, fontWeight = FontWeight.Bold)
+                                        ServiceVisualThumbnail(
+                                            drawable = serviceSubCategoryDrawable(svc.cluster ?: clusterName, cat.name, svc.name),
+                                            contentDescription = svc.name,
+                                            size = 40.dp,
+                                            cornerRadius = 10.dp,
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(svc.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = BookAmigoBrandColors.PrimaryText)
+                                            Text("Fixed rate ₹${(svc.basePrice / 100).coerceAtLeast(1)}", style = MaterialTheme.typography.labelSmall, color = BookAmigoBrandColors.SecondaryText)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { requestToggleService(svc, true) },
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                        ) {
+                                            Text("Add", color = BookAmigoBrandColors.PrimaryNavy, fontWeight = FontWeight.Bold)
+                                        }
                                     }
                                 }
                             }
@@ -741,16 +766,22 @@ private fun ServiceCategorySettingsCard(
     SectionCard(title = category.name) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            ServiceVisualThumbnail(
+                drawable = serviceCategoryDrawable(category.name),
+                contentDescription = category.name,
+                size = 44.dp,
+                cornerRadius = 11.dp,
+                highlighted = activeCount > 0,
+            )
             Text(
                 text = description ?: "BookAmigo approved service category",
                 style = MaterialTheme.typography.bodySmall,
                 color = BookAmigoBrandColors.SecondaryText,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(8.dp))
             Surface(
                 shape = RoundedCornerShape(50),
                 color = if (activeCount > 0) BookAmigoBrandColors.Success.copy(alpha = 0.12f) else BookAmigoBrandColors.BorderSubtle.copy(alpha = 0.3f),
@@ -765,17 +796,48 @@ private fun ServiceCategorySettingsCard(
             }
         }
 
-        services.forEachIndexed { idx, svc ->
-            if (idx > 0) HorizontalDivider(color = BookAmigoBrandColors.BorderSubtle.copy(alpha = 0.55f))
-            val isActive = activeMap[svc.id] ?: true
-            val rateValue = ratesInrMap[svc.id].orEmpty()
-            val activeJobs = activeBookingsByService[svc.id] ?: 0
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val groupedServices = services.groupBy { it.cluster?.takeIf(String::isNotBlank) ?: "Services" }
+        var svcCounter = 0
+        groupedServices.forEach { (clusterName, clusterServices) ->
+            if (groupedServices.size > 1 || clusterName != "Services") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 4.dp),
                 ) {
+                    ServiceVisualThumbnail(
+                        drawable = serviceSubCategoryDrawable(clusterName, category.name),
+                        contentDescription = clusterName,
+                        size = 28.dp,
+                        cornerRadius = 8.dp,
+                    )
+                    Text(
+                        text = clusterName,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = BookAmigoBrandColors.PrimaryNavy,
+                    )
+                }
+            }
+            clusterServices.forEach { svc ->
+                val idx = svcCounter++
+                if (idx > 0) HorizontalDivider(color = BookAmigoBrandColors.BorderSubtle.copy(alpha = 0.55f))
+                val isActive = activeMap[svc.id] ?: true
+                val rateValue = ratesInrMap[svc.id].orEmpty()
+                val activeJobs = activeBookingsByService[svc.id] ?: 0
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ServiceVisualThumbnail(
+                            drawable = serviceSubCategoryDrawable(svc.cluster ?: clusterName, category.name, svc.name),
+                            contentDescription = svc.name,
+                            size = 40.dp,
+                            cornerRadius = 10.dp,
+                            highlighted = isActive,
+                        )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(svc.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = BookAmigoBrandColors.PrimaryText)
                         Text(
@@ -806,7 +868,7 @@ private fun ServiceCategorySettingsCard(
                 OutlinedTextField(
                     value = rateValue,
                     onValueChange = { onRateChange(svc.id, it) },
-                    label = { Text("Hourly Rate (₹ INR / hr)") },
+                    label = { Text("Hourly Rate ₹ INR (Optional)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = validationErrors.containsKey("rate:${svc.id}"),
@@ -820,4 +882,5 @@ private fun ServiceCategorySettingsCard(
             }
         }
     }
+}
 }

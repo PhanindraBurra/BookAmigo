@@ -1,5 +1,6 @@
 package com.bookamigo.shared.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -41,6 +42,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -48,12 +50,15 @@ import androidx.compose.ui.unit.sp
 import com.bookamigo.shared.model.*
 import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
+import com.bookamigo.shared.platform.InteractiveLocationPickerMap
 import com.bookamigo.shared.platform.createLocationProvider
+import com.bookamigo.shared.theme.BookAmigoBrandColors
 import com.bookamigo.shared.theme.BookAmigoColors
 import com.bookamigo.shared.ui.components.*
 import com.bookamigo.shared.util.formatDurationLabel
 import com.bookamigo.shared.util.formatIstDateTime
 import com.bookamigo.shared.util.formatIstTime
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import bookamigo.shared.generated.resources.Res
 import bookamigo.shared.generated.resources.rajahmundry_bridge_hero
@@ -350,10 +355,60 @@ private fun AddAddressLocationCard(
     var pincode by remember { mutableStateOf("") }
     var gpsLat by remember { mutableStateOf<Double?>(null) }
     var gpsLng by remember { mutableStateOf<Double?>(null) }
+    var mapPreviewLat by remember { mutableStateOf(17.0005) }
+    var mapPreviewLng by remember { mutableStateOf(81.7885) }
+    var mapMarkerLabel by remember { mutableStateOf("Service Location") }
+    var placeSuggestions by remember { mutableStateOf<List<PlaceSuggestionDto>>(emptyList()) }
+    var placeSearching by remember { mutableStateOf(false) }
+    var suppressSearchFor by remember { mutableStateOf<String?>(null) }
+    var pinnedPlaceHint by remember { mutableStateOf<PlaceSuggestionDto?>(null) }
+    var mapUserMoved by remember { mutableStateOf(false) }
     var gpsStatus by remember { mutableStateOf<String?>(null) }
     var gpsBusy by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(line1, suppressSearchFor) {
+        val trimmed = line1.trim()
+        if (suppressSearchFor != null && trimmed == suppressSearchFor?.trim()) {
+            placeSuggestions = emptyList()
+            placeSearching = false
+            return@LaunchedEffect
+        }
+        if (trimmed.length < 2) {
+            placeSuggestions = emptyList()
+            placeSearching = false
+            return@LaunchedEffect
+        }
+        placeSearching = true
+        delay(280L)
+        when (val res = apiClient.searchPlaces(trimmed)) {
+            is ApiResult.Success -> placeSuggestions = res.data.suggestions
+            is ApiResult.Error -> placeSuggestions = emptyList()
+        }
+        placeSearching = false
+    }
+
+    LaunchedEffect(mapPreviewLat, mapPreviewLng, mapUserMoved) {
+        if (!mapUserMoved) return@LaunchedEffect
+        delay(450L)
+        when (val res = apiClient.reversePlaceLookup(mapPreviewLat, mapPreviewLng)) {
+            is ApiResult.Success -> {
+                val place = res.data
+                pinnedPlaceHint = place
+                mapMarkerLabel = place.title
+                gpsStatus = "Pinned on map: ${place.title} (${place.city} ${place.pincode})"
+                if (line1.isBlank()) {
+                    suppressSearchFor = place.line1
+                    line1 = place.line1
+                }
+                if (landmark.isBlank() && place.landmark.isNotBlank()) landmark = place.landmark
+                if (place.city.isNotBlank()) city = place.city
+                if (pincode.length != 6 && place.pincode.length == 6) pincode = place.pincode
+            }
+            is ApiResult.Error -> Unit
+        }
+    }
 
     BookAmigoCard {
         Text("Add Service Address & GPS Location", fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
@@ -370,12 +425,145 @@ private fun AddAddressLocationCard(
                 )
             }
         }
-        BookAmigoTextField(value = line1, onValueChange = { line1 = it; error = null }, label = "House / Flat No., Street & Area")
+        BookAmigoTextField(
+            value = line1,
+            onValueChange = { next ->
+                if (next != suppressSearchFor) suppressSearchFor = null
+                line1 = next
+                error = null
+            },
+            label = "Search street, area or House / Flat No. (e.g. Devi Chowk)",
+        )
+        if (placeSearching) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = 4.dp),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = BookAmigoColors.NightNavyPrimary)
+                Text("Searching matching streets & places…", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
+            }
+        }
+        if (placeSuggestions.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, BookAmigoBrandColors.BorderSubtle),
+                shadowElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column {
+                    placeSuggestions.take(5).forEachIndexed { idx, sug ->
+                        if (idx > 0) HorizontalDivider(color = BookAmigoBrandColors.BorderSubtle.copy(alpha = 0.5f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    suppressSearchFor = sug.line1
+                                    line1 = sug.line1
+                                    if (sug.landmark.isNotBlank()) landmark = sug.landmark
+                                    if (sug.city.isNotBlank()) city = sug.city
+                                    if (sug.pincode.length == 6) pincode = sug.pincode
+                                    gpsLat = sug.lat
+                                    gpsLng = sug.lng
+                                    mapPreviewLat = sug.lat
+                                    mapPreviewLng = sug.lng
+                                    mapMarkerLabel = sug.title
+                                    mapUserMoved = false
+                                    pinnedPlaceHint = sug
+                                    placeSuggestions = emptyList()
+                                    gpsStatus = "Selected: ${sug.title} (${sug.city} ${sug.pincode})"
+                                    error = null
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.LocationOn,
+                                contentDescription = null,
+                                tint = BookAmigoColors.NightNavyPrimary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = sug.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = BookAmigoColors.NightNavyPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = sug.subtitle.ifBlank { sug.fullAddress },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BookAmigoColors.NightNavySecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
         BookAmigoTextField(value = landmark, onValueChange = { landmark = it }, label = "Landmark (optional)")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BookAmigoTextField(value = city, onValueChange = { city = it; error = null }, label = "City", modifier = Modifier.weight(1f))
             BookAmigoTextField(value = pincode, onValueChange = { v -> pincode = v.filter(Char::isDigit).take(6); error = null }, label = "6-digit Pincode", modifier = Modifier.weight(1f))
         }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "Pin Street / Service Location on Map",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = BookAmigoColors.NightNavyPrimary,
+            )
+            InteractiveLocationPickerMap(
+                latitude = mapPreviewLat,
+                longitude = mapPreviewLng,
+                markerLabel = mapMarkerLabel,
+                onLocationChanged = { newLat, newLng ->
+                    mapPreviewLat = newLat
+                    mapPreviewLng = newLng
+                    gpsLat = newLat
+                    gpsLng = newLng
+                    mapUserMoved = true
+                },
+            )
+            pinnedPlaceHint?.let { hint ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = hint.title,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BookAmigoColors.NightNavySecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (line1.trim() != hint.line1.trim()) {
+                        TextButton(
+                            onClick = {
+                                suppressSearchFor = hint.line1
+                                line1 = hint.line1
+                                if (hint.landmark.isNotBlank()) landmark = hint.landmark
+                                if (hint.city.isNotBlank()) city = hint.city
+                                if (hint.pincode.length == 6) pincode = hint.pincode
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text("Fill street from pin", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
         OutlinedButton(
             onClick = {
                 scope.launch {
@@ -390,18 +578,38 @@ private fun AddAddressLocationCard(
                         if (sample != null) {
                             gpsLat = sample.latitude
                             gpsLng = sample.longitude
+                            mapPreviewLat = sample.latitude
+                            mapPreviewLng = sample.longitude
+                            mapUserMoved = false
                             val geo = locationProvider.reverseGeocode(sample.latitude, sample.longitude)
+                            val fallbackPlace = if (geo == null) {
+                                (apiClient.reversePlaceLookup(sample.latitude, sample.longitude) as? ApiResult.Success)?.data
+                            } else null
                             if (geo != null) {
-                                if (line1.isBlank() && geo.line1.isNotBlank()) line1 = geo.line1
+                                if (line1.isBlank() && geo.line1.isNotBlank()) {
+                                    suppressSearchFor = geo.line1
+                                    line1 = geo.line1
+                                }
                                 if (geo.city.isNotBlank()) city = geo.city
                                 if (pincode.isBlank() && geo.pincode.length == 6) pincode = geo.pincode
                                 if (landmark.isBlank() && !geo.landmark.isNullOrBlank()) landmark = geo.landmark
+                                mapMarkerLabel = geo.line1.ifBlank { geo.city }
                                 gpsStatus = "Location auto-filled (${sample.latitude.toString().take(7)}, ${sample.longitude.toString().take(7)})"
+                            } else if (fallbackPlace != null) {
+                                if (line1.isBlank()) {
+                                    suppressSearchFor = fallbackPlace.line1
+                                    line1 = fallbackPlace.line1
+                                }
+                                if (fallbackPlace.city.isNotBlank()) city = fallbackPlace.city
+                                if (pincode.isBlank() && fallbackPlace.pincode.length == 6) pincode = fallbackPlace.pincode
+                                if (landmark.isBlank() && fallbackPlace.landmark.isNotBlank()) landmark = fallbackPlace.landmark
+                                mapMarkerLabel = fallbackPlace.title
+                                gpsStatus = "Pinned GPS: ${fallbackPlace.title}"
                             } else {
                                 gpsStatus = "GPS pinned: ${sample.latitude.toString().take(8)}, ${sample.longitude.toString().take(8)}"
                             }
                         } else {
-                            gpsStatus = "GPS signal unavailable indoors — type your address below."
+                            gpsStatus = "GPS signal unavailable indoors — search street above or tap the map."
                         }
                     }
                     gpsBusy = false
@@ -936,16 +1144,31 @@ fun CustomerHomeScreen(
                             modifier = Modifier.weight(1f).fillMaxHeight().clickable { onSelectCategory(cat) },
                         ) {
                             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.fillMaxWidth().aspectRatio(1.1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(1.18f).clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))) {
                                     ServiceCategoryPhoto(cat.slug, cat.name, Modifier.fillMaxSize())
                                 }
                                 Column(
-                                    Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 8.dp, vertical = 8.dp),
+                                    Modifier.fillMaxWidth().heightIn(min = 78.dp).padding(horizontal = 10.dp, vertical = 10.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    Text(cat.name, color = BookAmigoColors.OnDark, fontWeight = FontWeight.Bold, fontSize = 14.sp, textAlign = TextAlign.Center)
-                                    Text(categoryTagline(cat.slug), color = BookAmigoColors.WarmBeigeSurface.copy(alpha = 0.85f), fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2)
+                                    Text(
+                                        text = cat.name,
+                                        color = BookAmigoColors.OnDark,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = categoryTagline(cat.slug),
+                                        color = BookAmigoColors.WarmBeigeSurface.copy(alpha = 0.85f),
+                                        fontSize = 11.sp,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }
@@ -1016,7 +1239,7 @@ fun CustomerServicesScreen(
     apiClient: BookAmigoApiClient,
     onBack: () -> Unit,
     onSelectAddress: () -> Unit,
-    onSelectService: (ServiceDto) -> Unit,
+    onSelectService: (ServiceDto, Int) -> Unit,
     onChooseBestAgent: () -> Unit = {},
 ) {
     var services by remember(categoryId) { mutableStateOf<List<ServiceDto>>(emptyList()) }
@@ -1024,6 +1247,8 @@ fun CustomerServicesScreen(
     var error by remember(categoryId) { mutableStateOf<String?>(null) }
     var query by remember(categoryId) { mutableStateOf("") }
     var sortByPrice by remember(categoryId) { mutableStateOf(false) }
+    var selectedCluster by remember(categoryId) { mutableStateOf<String?>(null) }
+    var serviceQuantities by remember(categoryId) { mutableStateOf<Map<String, Int>>(emptyMap()) }
 
     LaunchedEffect(categoryId) {
         loading = true
@@ -1110,6 +1335,28 @@ fun CustomerServicesScreen(
                 val idx = clusterOrder.indexOfFirst { it.equals(clusterName, ignoreCase = true) }
                 if (idx >= 0) idx else Int.MAX_VALUE
             }
+    }
+    val allClusters = remember(services, clusterOrder) {
+        services
+            .groupBy { it.cluster?.takeIf { c -> c.isNotBlank() } ?: "Services" }
+            .entries
+            .sortedBy { (clusterName, _) ->
+                val idx = clusterOrder.indexOfFirst { it.equals(clusterName, ignoreCase = true) }
+                if (idx >= 0) idx else Int.MAX_VALUE
+            }
+            .map { it.key to it.value.size }
+    }
+    val consultationService = remember(services) {
+        services.firstOrNull {
+            !it.isPricePending &&
+                it.basePrice > 0 &&
+                (it.name.contains("Consultation", ignoreCase = true) ||
+                    it.cluster.orEmpty().contains("Consult", ignoreCase = true))
+        }
+    }
+    val displayedGroups = remember(groupedServices, selectedCluster) {
+        if (selectedCluster == null) groupedServices
+        else groupedServices.filter { it.key.equals(selectedCluster, ignoreCase = true) }
     }
 
     LazyColumn(
@@ -1203,7 +1450,151 @@ fun CustomerServicesScreen(
         } else if (visibleServices.isEmpty()) {
             item { BookAmigoEmptyState(if (query.isBlank()) "Services are being prepared" else "No matching services", if (query.isBlank()) "Configured services will appear here once pricing and availability are approved." else "Try a different service name.") }
         } else {
-            groupedServices.forEach { (clusterName, clusterItems) ->
+            if (query.isBlank() && (allClusters.size > 1 || consultationService != null)) {
+                consultationService?.let { consultSvc ->
+                    item(key = "consultation_banner") {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color(0xFFFFF8E6),
+                            border = BorderStroke(1.5.dp, BookAmigoColors.GoldenYellowAccent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectService(consultSvc, 1) },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                ServiceVisualThumbnail(
+                                    drawable = serviceSubCategoryDrawable("Book a Consultation", categorySlug, consultSvc.id),
+                                    contentDescription = consultSvc.name,
+                                    size = 54.dp,
+                                    cornerRadius = 12.dp,
+                                    highlighted = true,
+                                )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = "Book a consultation",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = BookAmigoColors.NightNavyPrimary,
+                                    )
+                                    Text(
+                                        text = "${consultSvc.name} · ₹${consultSvc.basePrice / 100}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = BookAmigoColors.NightNavySecondary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = BookAmigoColors.NightNavyPrimary,
+                                ) {
+                                    Text(
+                                        text = "Book",
+                                        color = BookAmigoColors.GoldenYellowAccent,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (allClusters.size > 1) {
+                    item(key = "subcategories_grid") {
+                        BookAmigoCard {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Sub-categories",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = BookAmigoColors.NightNavyPrimary,
+                                    )
+                                    Text(
+                                        text = selectedCluster?.let { "Showing $it · tap to clear" } ?: "Tap a sub-category to filter instantly",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = BookAmigoColors.NightNavySecondary,
+                                    )
+                                }
+                                if (selectedCluster != null) {
+                                    TextButton(
+                                        onClick = { selectedCluster = null },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    ) {
+                                        Text("Show all (${services.size})", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            allClusters.chunked(3).forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    rowItems.forEach { (clusterName, itemCount) ->
+                                        val isSelected = selectedCluster.equals(clusterName, ignoreCase = true)
+                                        Surface(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .clickable {
+                                                    selectedCluster = if (isSelected) null else clusterName
+                                                },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (isSelected) Color(0xFFFFF4D6) else Color(0xFFFDFBF4),
+                                            border = BorderStroke(
+                                                width = if (isSelected) 1.75.dp else 1.dp,
+                                                color = if (isSelected) BookAmigoColors.NightNavyPrimary else BookAmigoBrandColors.BorderSubtle,
+                                            ),
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                ServiceVisualThumbnail(
+                                                    drawable = serviceSubCategoryDrawable(clusterName, categorySlug),
+                                                    contentDescription = clusterName,
+                                                    size = 52.dp,
+                                                    cornerRadius = 12.dp,
+                                                    highlighted = isSelected,
+                                                )
+                                                Text(
+                                                    text = clusterName,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                                    color = BookAmigoColors.NightNavyPrimary,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = "$itemCount ${if (itemCount == 1) "service" else "services"}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = BookAmigoColors.NightNavySecondary,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    repeat(3 - rowItems.size) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            displayedGroups.forEach { (clusterName, clusterItems) ->
                 item(key = "cluster_$clusterName") {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -1224,13 +1615,45 @@ fun CustomerServicesScreen(
                     }
                 }
                 items(clusterItems, key = { it.id }) { svc ->
-                    val quoteRequired = svc.isPricePending || svc.basePrice <= 0
+                    val isSwitchboard = svc.id == "svc_el_switchboard"
+                    val quoteRequired = !isSwitchboard && (svc.isPricePending || svc.basePrice <= 0)
+                    val qty = serviceQuantities[svc.id] ?: 1
+                    val linePricePaise = if (isSwitchboard) 4900 else svc.basePrice * qty
                     BookAmigoServiceCard(
                         name = svc.name,
-                        priceLabel = if (quoteRequired) "Consultation Quote" else "₹${svc.basePrice / 100}",
+                        priceLabel = when {
+                            isSwitchboard -> "₹49–₹99 / item"
+                            quoteRequired -> "Consultation Quote"
+                            qty > 1 -> "₹${linePricePaise / 100} ($qty×)"
+                            else -> "₹${svc.basePrice / 100}"
+                        },
                         supportingText = svc.description?.takeIf { it.isNotBlank() }
                             ?: if (quoteRequired) "Final quote shared after inspection." else "Fixed service price",
-                        onClick = { onSelectService(svc) },
+                        thumbnailDrawable = serviceSubCategoryDrawable(svc.cluster, categorySlug, svc.id),
+                        badgeLabel = when {
+                            isSwitchboard -> "Configure Switches & Sockets"
+                            svc.id in HOUSE_BHK_SERVICE_IDS -> "1–5 BHK"
+                            svc.id in TANK_SURCHARGE_SERVICE_IDS -> "+₹100 / +1000L"
+                            else -> null
+                        },
+                        trailingControl = if (!quoteRequired && !isSwitchboard) {
+                            {
+                                BookAmigoQuantityStepper(
+                                    value = qty,
+                                    minValue = 1,
+                                    maxValue = 20,
+                                    compact = true,
+                                    onDecrement = {
+                                        if (qty > 1) serviceQuantities = serviceQuantities + (svc.id to (qty - 1))
+                                    },
+                                    onIncrement = {
+                                        if (qty < 20) serviceQuantities = serviceQuantities + (svc.id to (qty + 1))
+                                    },
+                                )
+                            }
+                        } else null,
+                        actionHint = if (isSwitchboard) "Configure board & book  ›" else "Continue to book  ›",
+                        onClick = { onSelectService(svc, qty) },
                     )
                 }
             }
@@ -1293,20 +1716,90 @@ fun CustomerProfessionalsScreen(
     }
 }
 
+private val HOUSE_BHK_SERVICE_IDS = setOf(
+    "svc_hc_full_home",
+    "svc_hc_dust_mop",
+    "svc_hc_window_combo",
+)
+
+private val TANK_SURCHARGE_SERVICE_IDS = setOf(
+    "svc_hc_tank_1000",
+    "svc_hc_conc_tank_1000",
+    "svc_hc_sump_5000",
+)
+
+private fun switchUnitPaiseForVariant(variant: String): Int = when (variant.uppercase()) {
+    "POWER" -> 5900
+    "SMART" -> 9900
+    else -> 4900
+}
+
+private fun computeLocalSpecSubtotalPaise(service: ServiceDto, spec: BookingServiceSpec): Int {
+    if (service.id == "svc_el_switchboard") {
+        val swRate = switchUnitPaiseForVariant(spec.switchVariant)
+        val sockRate = 5900
+        return ((spec.switchCount * swRate) + (spec.socketCount * sockRate)) * spec.boardCount.coerceAtLeast(1)
+    }
+    val base = maxOf(0, service.basePrice) * spec.quantity.coerceAtLeast(1)
+    val extra = if (service.id in TANK_SURCHARGE_SERVICE_IDS) spec.extraUnits.coerceAtLeast(0) * 10000 else 0
+    return base + extra
+}
+
 @Composable
 fun CustomerBookScreen(
     service: ServiceDto,
     apiClient: BookAmigoApiClient,
     initialAgentId: String? = null,
-    onNextAddress: (durationMins: Int, couponCode: String?, discountPaise: Int) -> Unit,
+    initialSpec: BookingServiceSpec = BookingServiceSpec(),
+    onNextAddress: (durationMins: Int, couponCode: String?, discountPaise: Int, spec: BookingServiceSpec) -> Unit,
     onBack: () -> Unit = {},
 ) {
-    // Fixed-price service catalog (no hourly selector or duration multiplier).
     val fixedSlotMins = 60
-    val isQuoteOnly = service.isPricePending || service.basePrice <= 0
-    val serviceSubtotalPaise = maxOf(0, service.basePrice)
+    val isSwitchboard = service.id == "svc_el_switchboard"
+    val isBhkHomeService = service.id in HOUSE_BHK_SERVICE_IDS
+    val isTankService = service.id in TANK_SURCHARGE_SERVICE_IDS
+    val isQuoteOnly = !isSwitchboard && (service.isPricePending || service.basePrice <= 0)
+
+    var quantity by remember(service.id) { mutableStateOf(initialSpec.quantity.coerceIn(1, 20)) }
+    var houseSizeBhk by remember(service.id) { mutableStateOf(initialSpec.houseSizeBhk ?: 2) }
+    var extraTankUnits by remember(service.id) { mutableStateOf(initialSpec.extraUnits.coerceIn(0, 20)) }
+    var switchCount by remember(service.id) { mutableStateOf(if (initialSpec.switchCount > 0) initialSpec.switchCount else 1) }
+    var socketCount by remember(service.id) { mutableStateOf(if (initialSpec.socketCount > 0) initialSpec.socketCount else 1) }
+    var boardCount by remember(service.id) { mutableStateOf(initialSpec.boardCount.coerceIn(1, 20)) }
+    var switchVariant by remember(service.id) { mutableStateOf(initialSpec.switchVariant.ifBlank { "NORMAL" }) }
+
+    val specSummaryNote = when {
+        isSwitchboard -> {
+            val variantLabel = when (switchVariant) {
+                "POWER" -> "Power"
+                "SMART" -> "Smart"
+                else -> "Normal"
+            }
+            "Switchboard: $switchCount $variantLabel switch(es), $socketCount socket(s) × $boardCount board(s)"
+        }
+        isBhkHomeService -> "House size: $houseSizeBhk BHK · Quantity: $quantity"
+        isTankService -> buildString {
+            append("Tank/Sump Qty: $quantity")
+            if (extraTankUnits > 0) append(" · Extra +${extraTankUnits * 1000}L")
+        }
+        quantity > 1 -> "Quantity: $quantity unit(s)"
+        else -> null
+    }
+    val currentSpec = BookingServiceSpec(
+        quantity = quantity,
+        houseSizeBhk = if (isBhkHomeService) houseSizeBhk else null,
+        extraUnits = if (isTankService) extraTankUnits else 0,
+        switchCount = if (isSwitchboard) switchCount else 0,
+        socketCount = if (isSwitchboard) socketCount else 0,
+        boardCount = if (isSwitchboard) boardCount else 1,
+        switchVariant = if (isSwitchboard) switchVariant else "NORMAL",
+        summaryNote = specSummaryNote,
+    )
+
+    val serviceSubtotalPaise = if (isQuoteOnly) 0 else computeLocalSpecSubtotalPaise(service, currentSpec)
     val platformFeePaise = if (isQuoteOnly) 0 else kotlin.math.round(serviceSubtotalPaise * 0.15).toInt()
-    val payablePaise = if (isQuoteOnly) 0 else maxOf(100, serviceSubtotalPaise + platformFeePaise)
+    val payablePaise = if (isQuoteOnly) 0 else if (serviceSubtotalPaise > 0) maxOf(100, serviceSubtotalPaise + platformFeePaise) else 0
+    val canProceed = !isQuoteOnly && (!isSwitchboard || (switchCount + socketCount) > 0) && payablePaise > 0
 
     LazyColumn(
         contentPadding = PaddingValues(bottom = 28.dp),
@@ -1323,21 +1816,35 @@ fun CustomerBookScreen(
         }
         item {
             BookAmigoCard {
-                service.cluster?.takeIf { it.isNotBlank() }?.let { cluster ->
-                    Surface(
-                        color = BookAmigoColors.WarmBeigeSurface,
-                        shape = RoundedCornerShape(999.dp),
-                    ) {
-                        Text(
-                            text = cluster,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = BookAmigoColors.NightNavyPrimary,
-                        )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    ServiceVisualThumbnail(
+                        drawable = serviceSubCategoryDrawable(service.cluster, null, service.id),
+                        contentDescription = service.name,
+                        size = 64.dp,
+                        cornerRadius = 14.dp,
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        service.cluster?.takeIf { it.isNotBlank() }?.let { cluster ->
+                            Surface(
+                                color = BookAmigoColors.WarmBeigeSurface,
+                                shape = RoundedCornerShape(999.dp),
+                            ) {
+                                Text(
+                                    text = cluster,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = BookAmigoColors.NightNavyPrimary,
+                                )
+                            }
+                        }
+                        Text(service.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
                     }
                 }
-                Text(service.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
                 service.description?.takeIf { it.isNotBlank() }?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = BookAmigoColors.NightNavySecondary)
                 }
@@ -1352,12 +1859,20 @@ fun CustomerBookScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            if (isQuoteOnly) "Pricing" else "Fixed Service Price",
+                            text = when {
+                                isSwitchboard -> "Estimated Board Service Price"
+                                isQuoteOnly -> "Pricing"
+                                else -> "Unit Service Price"
+                            },
                             fontWeight = FontWeight.SemiBold,
                             color = BookAmigoColors.NightNavyPrimary,
                         )
                         Text(
-                            if (isQuoteOnly) "Consultation Quote" else "₹${serviceSubtotalPaise / 100}",
+                            text = when {
+                                isSwitchboard -> "₹${serviceSubtotalPaise / 100}"
+                                isQuoteOnly -> "Consultation Quote"
+                                else -> "₹${service.basePrice / 100}"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = BookAmigoColors.NightNavyPrimary,
@@ -1384,12 +1899,218 @@ fun CustomerBookScreen(
         } else {
             item {
                 BookAmigoCard {
+                    when {
+                        isSwitchboard -> {
+                            Text("Configure Switchboard", fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                            Text("Switch Type", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavySecondary)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                listOf(
+                                    Triple("NORMAL", "Normal", "₹49"),
+                                    Triple("POWER", "Power", "₹59"),
+                                    Triple("SMART", "Smart", "₹99"),
+                                ).forEach { (code, title, priceText) ->
+                                    val selected = switchVariant == code
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { switchVariant = code },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (selected) BookAmigoColors.NightNavyPrimary else Color.White,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (selected) BookAmigoColors.NightNavyPrimary else BookAmigoBrandColors.BorderSubtle,
+                                        ),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = title,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (selected) Color.White else BookAmigoColors.NightNavyPrimary,
+                                                maxLines = 1,
+                                            )
+                                            Text(
+                                                text = priceText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (selected) BookAmigoColors.GoldenYellowAccent else BookAmigoColors.NightNavySecondary,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            HorizontalDivider(color = BookAmigoBrandColors.BorderSubtle.copy(alpha = 0.55f))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Switches", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
+                                    Text("₹${switchUnitPaiseForVariant(switchVariant) / 100} per switch", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
+                                }
+                                BookAmigoQuantityStepper(
+                                    value = switchCount,
+                                    minValue = 0,
+                                    maxValue = 50,
+                                    onDecrement = { if (switchCount > 0) switchCount -= 1 },
+                                    onIncrement = { if (switchCount < 50) switchCount += 1 },
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Sockets", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
+                                    Text("₹59 per socket", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
+                                }
+                                BookAmigoQuantityStepper(
+                                    value = socketCount,
+                                    minValue = 0,
+                                    maxValue = 50,
+                                    onDecrement = { if (socketCount > 0) socketCount -= 1 },
+                                    onIncrement = { if (socketCount < 50) socketCount += 1 },
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Number of boards", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
+                                    Text("Switchboard units to repair/install", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
+                                }
+                                BookAmigoQuantityStepper(
+                                    value = boardCount,
+                                    minValue = 1,
+                                    maxValue = 20,
+                                    onDecrement = { if (boardCount > 1) boardCount -= 1 },
+                                    onIncrement = { if (boardCount < 20) boardCount += 1 },
+                                )
+                            }
+                            if (switchCount + socketCount == 0) {
+                                BookAmigoErrorBanner("Add at least 1 switch or 1 socket to proceed.")
+                            } else {
+                                Text(
+                                    text = "Calculation: ($switchCount × ₹${switchUnitPaiseForVariant(switchVariant) / 100} + $socketCount × ₹59) × $boardCount board(s) = ₹${serviceSubtotalPaise / 100}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BookAmigoColors.NightNavySecondary,
+                                )
+                            }
+                        }
+                        isBhkHomeService -> {
+                            Text("Size of house (BHK)", fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                (1..5).forEach { bhk ->
+                                    SelectableOptionChip(
+                                        label = "$bhk",
+                                        selected = houseSizeBhk == bhk,
+                                        onClick = { houseSizeBhk = bhk },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = BookAmigoBrandColors.BorderSubtle.copy(alpha = 0.55f))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Quantity", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
+                                    Text("₹${service.basePrice / 100} per booking unit", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
+                                }
+                                BookAmigoQuantityStepper(
+                                    value = quantity,
+                                    minValue = 1,
+                                    maxValue = 20,
+                                    onDecrement = { if (quantity > 1) quantity -= 1 },
+                                    onIncrement = { if (quantity < 20) quantity += 1 },
+                                )
+                            }
+                        }
+                        isTankService -> {
+                            Text("Tank / Sump Size & Quantity", fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Number of tanks", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
+                                    Text("Base ₹${service.basePrice / 100} per tank", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
+                                }
+                                BookAmigoQuantityStepper(
+                                    value = quantity,
+                                    minValue = 1,
+                                    maxValue = 20,
+                                    onDecrement = { if (quantity > 1) quantity -= 1 },
+                                    onIncrement = { if (quantity < 20) quantity += 1 },
+                                )
+                            }
+                            HorizontalDivider(color = BookAmigoBrandColors.BorderSubtle.copy(alpha = 0.55f))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Extra capacity (+1000L)", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
+                                    Text("+₹100 for every additional 1000 litres", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
+                                }
+                                BookAmigoQuantityStepper(
+                                    value = extraTankUnits,
+                                    minValue = 0,
+                                    maxValue = 20,
+                                    onDecrement = { if (extraTankUnits > 0) extraTankUnits -= 1 },
+                                    onIncrement = { if (extraTankUnits < 20) extraTankUnits += 1 },
+                                )
+                            }
+                        }
+                        else -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Quantity", fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                                    Text("₹${service.basePrice / 100} per unit", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
+                                }
+                                BookAmigoQuantityStepper(
+                                    value = quantity,
+                                    minValue = 1,
+                                    maxValue = 20,
+                                    onDecrement = { if (quantity > 1) quantity -= 1 },
+                                    onIncrement = { if (quantity < 20) quantity += 1 },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                BookAmigoCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Service Price", style = MaterialTheme.typography.bodyMedium, color = BookAmigoColors.NightNavySecondary)
+                        Text("Service Subtotal", style = MaterialTheme.typography.bodyMedium, color = BookAmigoColors.NightNavySecondary)
                         Text("₹${serviceSubtotalPaise / 100}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = BookAmigoColors.NightNavyPrimary)
                     }
                     Row(
@@ -1415,7 +2136,8 @@ fun CustomerBookScreen(
                     )
                     BookAmigoPrimaryButton(
                         text = "Next: Address & Location →",
-                        onClick = { onNextAddress(fixedSlotMins, null, 0) },
+                        enabled = canProceed,
+                        onClick = { onNextAddress(fixedSlotMins, null, 0, currentSpec) },
                     )
                 }
             }
@@ -1429,6 +2151,7 @@ fun CustomerBookAddressScreen(
     durationMins: Int,
     discountPaise: Int,
     apiClient: BookAmigoApiClient,
+    spec: BookingServiceSpec = BookingServiceSpec(),
     onNextSummary: (AddressDto) -> Unit,
     onBack: () -> Unit = {},
 ) {
@@ -1467,7 +2190,8 @@ fun CustomerBookAddressScreen(
                 IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
                 Column(Modifier.weight(1f)) {
                     Text("Step 2 of 3 · Address & GPS Location", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
-                    Text("${service.name} · ₹${maxOf(100, service.basePrice - discountPaise) / 100} fixed", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
+                    val subtotalPreviewPaise = computeLocalSpecSubtotalPaise(service, spec)
+                    Text("${service.name} · ₹${maxOf(100, subtotalPreviewPaise - discountPaise) / 100} service price", style = MaterialTheme.typography.bodySmall, color = BookAmigoColors.NightNavySecondary)
                 }
                 TextButton(onClick = { showAddAddressForm = !showAddAddressForm }) {
                     Text(if (showAddAddressForm) "Hide" else "+ New")
@@ -1583,6 +2307,7 @@ fun CustomerBookSummaryScreen(
     apiClient: BookAmigoApiClient,
     currentUser: AuthUser? = null,
     initialAgentId: String? = null,
+    spec: BookingServiceSpec = BookingServiceSpec(),
     onBrowseProfessionals: () -> Unit = {},
     onBookingCreated: (String) -> Unit,
     onBack: () -> Unit = {},
@@ -1595,7 +2320,7 @@ fun CustomerBookSummaryScreen(
     val dateOptions = remember { com.bookamigo.shared.platform.upcomingIstDates(4) }
     var selectedDate by remember { mutableStateOf(dateOptions.firstOrNull()?.second ?: "") }
     var selectedSlotIso by remember { mutableStateOf("") }
-    var slots by remember { mutableStateOf<List<String>>(emptyList()) }
+    var slots by remember { mutableStateOf<List<AvailableSlotDto>>(emptyList()) }
     var slotsLoaded by remember { mutableStateOf(false) }
     var slotsError by remember { mutableStateOf<String?>(null) }
     var slotsRefreshTick by remember { mutableStateOf(0) }
@@ -1621,19 +2346,20 @@ fun CustomerBookSummaryScreen(
         }
     }
 
-    LaunchedEffect(selectedAgentId, selectedDate, durationMins, slotsRefreshTick) {
+    LaunchedEffect(selectedAgentId, selectedDate, durationMins, slotsRefreshTick, spec) {
         if (selectedDate.isBlank()) return@LaunchedEffect
         slotsLoaded = false
         slotsError = null
-        when (val res = apiClient.getAvailableSlots(selectedAgentId ?: "ANY", service.id, selectedDate, durationMins)) {
+        when (val res = apiClient.getAvailableSlots(selectedAgentId ?: "ANY", service.id, selectedDate, durationMins, spec = spec)) {
             is ApiResult.Success -> {
-                val nextSlots = res.data.slots.map { it.startIso }
+                val nextSlots = res.data.slots
                 slots = nextSlots
                 serverQuotation = res.data.quotation
+                val availableIsos = nextSlots.filter { it.available }.map { it.startIso }
                 selectedSlotIso = when {
-                    nextSlots.isEmpty() -> ""
-                    selectedSlotIso in nextSlots -> selectedSlotIso
-                    else -> nextSlots.first()
+                    availableIsos.isEmpty() -> ""
+                    selectedSlotIso in availableIsos -> selectedSlotIso
+                    else -> availableIsos.first()
                 }
                 slotsLoaded = true
             }
@@ -1646,7 +2372,8 @@ fun CustomerBookSummaryScreen(
         }
     }
 
-    val serviceSubtotalPaise = serverQuotation?.serviceAmount?.takeIf { it > 0 } ?: service.basePrice
+    val fallbackServiceSubtotalPaise = computeLocalSpecSubtotalPaise(service, spec)
+    val serviceSubtotalPaise = serverQuotation?.serviceAmount?.takeIf { it > 0 } ?: fallbackServiceSubtotalPaise
     val platformFeePaise = serverQuotation?.platformFeeAmount?.takeIf { it > 0 } ?: kotlin.math.round(serviceSubtotalPaise * 0.15).toInt()
     val baseTotalPaise = serverQuotation?.totalAmount?.takeIf { it > 0 } ?: (serviceSubtotalPaise + platformFeePaise)
     val payablePaise = maxOf(100, baseTotalPaise - discountPaise)
@@ -1709,19 +2436,98 @@ fun CustomerBookSummaryScreen(
                         )
                     }
                     slots.isNotEmpty() -> {
+                        val isTodaySelected = selectedDate == dateOptions.firstOrNull()?.second
                         Text("Select arrival time (IST)", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
+                        if (isTodaySelected) {
+                            Text(
+                                text = "Today's slots start 1 hour from the current time based on live agent schedules.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BookAmigoColors.NightNavySecondary,
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Surface(
+                                    modifier = Modifier.size(10.dp),
+                                    shape = RoundedCornerShape(3.dp),
+                                    color = Color(0xFF16A34A),
+                                ) {}
+                                Text("Available", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Surface(
+                                    modifier = Modifier.size(10.dp),
+                                    shape = RoundedCornerShape(3.dp),
+                                    color = Color(0xFFD5D9DF),
+                                    border = BorderStroke(1.dp, Color(0xFFB6BDC6)),
+                                ) {}
+                                Text("Unavailable / No Agent", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
+                            }
+                        }
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            items(slots, key = { it }) { slot ->
-                                SelectableOptionChip(
-                                    label = formatIstTime(slot),
-                                    selected = selectedSlotIso == slot,
-                                    onClick = { selectedSlotIso = slot },
-                                )
+                            items(slots, key = { it.startIso }) { slot ->
+                                val isSelected = slot.available && selectedSlotIso == slot.startIso
+                                val chipBg = when {
+                                    isSelected -> Color(0xFF15803D)
+                                    slot.available -> Color(0xFFE7F6EC)
+                                    else -> Color(0xFFE4E7EC)
+                                }
+                                val chipBorder = when {
+                                    isSelected -> Color(0xFF14532D)
+                                    slot.available -> Color(0xFF22C55E)
+                                    else -> Color(0xFFC5CCD4)
+                                }
+                                val chipText = when {
+                                    isSelected -> Color.White
+                                    slot.available -> Color(0xFF14532D)
+                                    else -> Color(0xFF7B848F)
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = chipBg,
+                                    border = BorderStroke(1.dp, chipBorder),
+                                    modifier = Modifier.then(
+                                        if (slot.available) Modifier.clickable { selectedSlotIso = slot.startIso } else Modifier,
+                                    ),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Text(
+                                            text = formatIstTime(slot.startIso),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = chipText,
+                                        )
+                                        Text(
+                                            text = when {
+                                                slot.available -> if (isSelected) "Selected" else "Available"
+                                                slot.unavailableReason == "ON_BREAK" -> "Break"
+                                                slot.unavailableReason == "BOOKED" -> "Booked"
+                                                slot.unavailableReason == "HOLIDAY" -> "Off"
+                                                else -> "Unavailable"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = chipText.copy(alpha = 0.9f),
+                                        )
+                                    }
+                                }
                             }
+                        }
+                        if (slots.none { it.available }) {
+                            Text(
+                                text = "All remaining slots on this date are unavailable (Light Cement). Choose another date above.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = BookAmigoBrandColors.Error,
+                            )
                         }
                     }
                     else -> {
@@ -1776,6 +2582,19 @@ fun CustomerBookSummaryScreen(
                         textAlign = TextAlign.End,
                         modifier = Modifier.weight(1f),
                     )
+                }
+                spec.summaryNote?.takeIf { it.isNotBlank() }?.let { optSummary ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Selected Options", color = BookAmigoColors.NightNavySecondary)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            optSummary,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.End,
+                            color = BookAmigoColors.NightNavyPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Address", color = BookAmigoColors.NightNavySecondary)
@@ -1876,14 +2695,19 @@ fun CustomerBookSummaryScreen(
                             loading = true
                             error = null
                             agentUnavailableError = false
+                            val combinedNotes = listOfNotNull(
+                                spec.summaryNote?.takeIf { it.isNotBlank() },
+                                notes.trim().takeIf { it.isNotEmpty() },
+                            ).joinToString(" | ").take(500).ifBlank { null }
                             when (val res = apiClient.createBooking(
                                 serviceId = service.id,
                                 addressId = address.id,
                                 scheduledAt = selectedSlotIso,
                                 durationMins = durationMins,
                                 agentId = selectedAgentId,
-                                notes = notes.trim().takeIf { it.isNotEmpty() },
+                                notes = combinedNotes,
                                 couponCode = couponCode,
+                                spec = spec,
                             )) {
                                 is ApiResult.Success -> {
                                     val bookingId = res.data.booking.id

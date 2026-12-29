@@ -3,6 +3,7 @@ package com.bookamigo.shared.network
 import com.bookamigo.shared.model.*
 import com.bookamigo.shared.platform.AppConfig
 import com.bookamigo.shared.platform.SecureTokenStorage
+import com.bookamigo.shared.platform.percentEncodeQueryValue
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.plugins.contentnegotiation.*
@@ -142,7 +143,13 @@ class BookAmigoApiClient(
         getMarketplace("/categories")
 
     suspend fun getServices(categoryId: String? = null): ApiResult<ServicesResponse> =
-        getMarketplace(if (categoryId != null) "/services?categoryId=$categoryId&limit=50" else "/services?limit=50")
+        getMarketplace(if (categoryId != null) "/services?categoryId=$categoryId&limit=100" else "/services?limit=200")
+
+    suspend fun searchPlaces(query: String): ApiResult<PlaceSearchResponse> =
+        getMarketplace("/customer/places/search?q=${percentEncodeQueryValue(query.trim())}")
+
+    suspend fun reversePlaceLookup(latitude: Double, longitude: Double): ApiResult<PlaceSuggestionDto> =
+        getMarketplace("/customer/places/reverse?lat=$latitude&lng=$longitude")
 
     suspend fun getAddresses(): ApiResult<AddressesResponse> =
         getMarketplace("/customer/addresses")
@@ -174,10 +181,25 @@ class BookAmigoApiClient(
         notes: String? = null,
         couponCode: String? = null,
         idempotencyKey: String = "bk_${kotlin.random.Random.nextLong(100_000_000L, 999_999_999L)}_${durationMins}",
+        spec: BookingServiceSpec = BookingServiceSpec(),
     ): ApiResult<CreateBookingResponse> =
         postMarketplace(
             "/customer/bookings",
-            CreateBookingRequest(serviceId, addressId, scheduledAt, durationMins, agentId, notes, couponCode),
+            CreateBookingRequest(
+                serviceId = serviceId,
+                addressId = addressId,
+                scheduledAt = scheduledAt,
+                durationMins = durationMins,
+                agentId = agentId,
+                notes = notes,
+                couponCode = couponCode,
+                quantity = spec.quantity,
+                extraUnits = spec.extraUnits,
+                switchCount = spec.switchCount,
+                socketCount = spec.socketCount,
+                boardCount = spec.boardCount,
+                switchVariant = spec.switchVariant,
+            ),
             extraHeaders = mapOf("Idempotency-Key" to idempotencyKey),
         )
 
@@ -410,9 +432,18 @@ class BookAmigoApiClient(
         date: String,
         durationMins: Int = 60,
         excludeBookingId: String? = null,
+        spec: BookingServiceSpec = BookingServiceSpec(),
     ): ApiResult<AvailabilityResponse> {
         val excludeParam = if (excludeBookingId != null) "&excludeBookingId=$excludeBookingId" else ""
-        return getMarketplace("/slots?agentId=$agentId&serviceId=$serviceId&date=$date&durationMins=$durationMins$excludeParam")
+        val specParams = buildString {
+            if (spec.quantity > 1) append("&quantity=${spec.quantity}")
+            if (spec.extraUnits > 0) append("&extraUnits=${spec.extraUnits}")
+            if (spec.switchCount > 0) append("&switchCount=${spec.switchCount}")
+            if (spec.socketCount > 0) append("&socketCount=${spec.socketCount}")
+            if (spec.boardCount > 1) append("&boardCount=${spec.boardCount}")
+            if (spec.switchVariant != "NORMAL") append("&switchVariant=${spec.switchVariant}")
+        }
+        return getMarketplace("/slots?agentId=$agentId&serviceId=$serviceId&date=$date&durationMins=$durationMins$excludeParam$specParams")
     }
 
     suspend fun getAgentJobs(): ApiResult<JobsResponse> =
@@ -898,6 +929,16 @@ class BookAmigoApiClient(
     ): ApiResult<SignedUploadUrlResponse> =
         postMarketplace(
             "/agent/profile/verification-doc-upload-url",
+            SignedPhotoUploadRequest(fileName = fileName, mimeType = mimeType, sizeBytes = sizeBytes),
+        )
+
+    suspend fun requestAgentBioAudioUploadUrl(
+        fileName: String,
+        mimeType: String,
+        sizeBytes: Int,
+    ): ApiResult<SignedUploadUrlResponse> =
+        postMarketplace(
+            "/agent/profile/bio-audio-upload-url",
             SignedPhotoUploadRequest(fileName = fileName, mimeType = mimeType, sizeBytes = sizeBytes),
         )
 

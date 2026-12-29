@@ -1,5 +1,6 @@
 package com.bookamigo.shared.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,11 +20,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.DrawableResource
 import com.bookamigo.shared.theme.BookAmigoColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -298,22 +301,136 @@ fun BookAmigoServiceCard(
     priceLabel: String,
     supportingText: String,
     onClick: () -> Unit,
+    thumbnailDrawable: DrawableResource? = null,
+    badgeLabel: String? = null,
+    trailingControl: (@Composable () -> Unit)? = null,
+    actionHint: String = "Tap to book  ›",
 ) {
-    BookAmigoCard(modifier = Modifier.clickable(onClick = onClick)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(BookAmigoColors.NightNavyPrimary),
-                contentAlignment = Alignment.Center,
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, com.bookamigo.shared.theme.BookAmigoBrandColors.BorderSubtle),
+        shadowElevation = 2.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.Top,
             ) {
-                Text(name.take(1).uppercase(), color = BookAmigoColors.GoldenYellowHighlight, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                if (thumbnailDrawable != null) {
+                    ServiceVisualThumbnail(
+                        drawable = thumbnailDrawable,
+                        contentDescription = name,
+                        size = 76.dp,
+                        cornerRadius = 14.dp,
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(BookAmigoColors.NightNavyPrimary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            name.take(1).uppercase(),
+                            color = BookAmigoColors.GoldenYellowHighlight,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = BookAmigoColors.NightNavyPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (supportingText.isNotBlank()) {
+                        Text(
+                            text = supportingText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = com.bookamigo.shared.theme.BookAmigoBrandColors.SecondaryText,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (!badgeLabel.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color(0xFFFFF4D6),
+                            border = BorderStroke(1.dp, BookAmigoColors.GoldenYellowAccent.copy(alpha = 0.55f)),
+                        ) {
+                            Text(
+                                text = badgeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BookAmigoColors.NightNavyPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(supportingText, style = MaterialTheme.typography.bodySmall)
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = com.bookamigo.shared.theme.BookAmigoBrandColors.BorderSubtle.copy(alpha = 0.65f),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (trailingControl != null) {
+                        trailingControl()
+                    }
+                    Text(
+                        text = actionHint,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = BookAmigoColors.NightNavySecondary,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = com.bookamigo.shared.theme.BookAmigoBrandColors.GoldTintSurface,
+                    border = BorderStroke(1.dp, BookAmigoColors.GoldenYellowAccent.copy(alpha = 0.7f)),
+                ) {
+                    Text(
+                        text = priceLabel,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = BookAmigoColors.NightNavyPrimary,
+                        fontWeight = FontWeight.Bold,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
             }
-            Text(priceLabel, color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.Bold)
         }
-        Text("View service details  ›", style = MaterialTheme.typography.labelLarge, color = BookAmigoColors.NightNavySecondary)
     }
 }
 

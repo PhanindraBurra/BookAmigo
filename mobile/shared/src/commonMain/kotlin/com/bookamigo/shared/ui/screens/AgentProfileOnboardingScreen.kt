@@ -78,6 +78,7 @@ import com.bookamigo.shared.network.BookAmigoApiClient
 import com.bookamigo.shared.platform.MediaCaptureAdapter
 import com.bookamigo.shared.platform.MediaPickResult
 import com.bookamigo.shared.platform.SelectedFile
+import com.bookamigo.shared.ui.components.VoiceBioAssistantCard
 import com.bookamigo.shared.platform.createMediaCaptureAdapter
 import com.bookamigo.shared.platform.decodeImageBitmap
 import com.bookamigo.shared.theme.BookAmigoBrandColors
@@ -143,6 +144,12 @@ fun AgentProfileOnboardingScreen(
 
     var fullName by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("") }
+    var bioAudioPath by remember { mutableStateOf<String?>(null) }
+    var bioAudioUrl by remember { mutableStateOf<String?>(null) }
+    var bioAudioLanguage by remember { mutableStateOf("te-IN") }
+    var pendingBioAudioFile by remember { mutableStateOf<SelectedFile?>(null) }
+    var bioAudioUploadStatus by remember { mutableStateOf(DocumentUploadStatus.NOT_SELECTED) }
+    var removeBioAudioRequested by remember { mutableStateOf(false) }
     var selectedExperienceId by remember { mutableStateOf<String?>(null) }
     var selectedLanguages by remember { mutableStateOf<Set<String>>(emptySet()) }
     var profilePhotoPath by remember { mutableStateOf<String?>(null) }
@@ -246,6 +253,42 @@ fun AgentProfileOnboardingScreen(
         }
     }
 
+    suspend fun uploadSelectedBioAudio(file: SelectedFile): String? {
+        bioAudioUploadStatus = DocumentUploadStatus.UPLOADING
+        val safeName = file.fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "voice-bio.m4a" }
+        val signRes = apiClient.requestAgentBioAudioUploadUrl(
+            fileName = safeName,
+            mimeType = file.mimeType,
+            sizeBytes = file.bytes.size,
+        )
+        return when (signRes) {
+            is ApiResult.Success -> {
+                when (val putRes = apiClient.uploadBytesToSignedUrl(signRes.data.signedUrl, file.mimeType, file.bytes)) {
+                    is ApiResult.Success -> {
+                        bioAudioUploadStatus = DocumentUploadStatus.UPLOADED
+                        bioAudioPath = signRes.data.path
+                        removeBioAudioRequested = false
+                        signRes.data.path
+                    }
+                    is ApiResult.Error -> {
+                        bioAudioUploadStatus = DocumentUploadStatus.FAILED
+                        saveError = putRes.message
+                        null
+                    }
+                }
+            }
+            is ApiResult.Error -> {
+                if (isSessionFailureCode(signRes.code)) {
+                    onSessionExpired()
+                } else {
+                    bioAudioUploadStatus = DocumentUploadStatus.FAILED
+                    saveError = signRes.message
+                }
+                null
+            }
+        }
+    }
+
     suspend fun loadProfile() {
         loading = true
         loadError = null
@@ -255,6 +298,12 @@ fun AgentProfileOnboardingScreen(
                 val p = res.data.profile
                 fullName = p.fullName
                 bio = p.bio
+                bioAudioPath = p.bioAudioPath
+                bioAudioUrl = p.bioAudioUrl
+                p.bioAudioLanguage?.takeIf { it.isNotBlank() }?.let { bioAudioLanguage = it }
+                removeBioAudioRequested = false
+                pendingBioAudioFile = null
+                bioAudioUploadStatus = if (!p.bioAudioPath.isNullOrBlank()) DocumentUploadStatus.UPLOADED else DocumentUploadStatus.NOT_SELECTED
                 val expOpts = res.data.config.experienceOptions.ifEmpty { fallbackExperiences }
                 selectedExperienceId = p.experienceLabel
                     ?: expOpts.firstOrNull { it.approxYears == p.experienceYears }?.id
@@ -320,10 +369,12 @@ fun AgentProfileOnboardingScreen(
     val languageOptions = loadedResponse?.config?.languageOptions?.ifEmpty { config.languageOptions } ?: config.languageOptions
     val maxBio = loadedResponse?.config?.maxBioLength ?: config.maxBioLength
 
+    val hasVoiceAudio = !removeBioAudioRequested && (!bioAudioPath.isNullOrBlank() || pendingBioAudioFile != null)
+    val effectiveBioForCompletion = bio.ifBlank { if (hasVoiceAudio) "Voice introduction recorded" else "" }
     val liveCompletion = calculateProfileCompletion(
         fullName = fullName,
         hasProfilePhoto = !removePhotoRequested && !profilePhotoPath.isNullOrBlank(),
-        bio = bio,
+        bio = effectiveBioForCompletion,
         selectedExperienceId = selectedExperienceId,
         selectedLanguages = selectedLanguages,
     )
@@ -339,7 +390,7 @@ fun AgentProfileOnboardingScreen(
 
         nameError = if (trimmedName.isEmpty()) "Please enter your full name." else null
         bioError = when {
-            trimmedBio.isEmpty() -> "Please describe your professional experience."
+            trimmedBio.isEmpty() && !hasVoiceAudio -> "Please describe your experience or record a voice introduction."
             trimmedBio.length > maxBio -> "Biography must be $maxBio characters or fewer."
             else -> null
         }
@@ -372,16 +423,27 @@ fun AgentProfileOnboardingScreen(
                     return@launch
                 }
             }
+            var resolvedAudioPath = bioAudioPath
+            if (pendingBioAudioFile != null && bioAudioUploadStatus != DocumentUploadStatus.UPLOADED) {
+                resolvedAudioPath = uploadSelectedBioAudio(pendingBioAudioFile!!)
+                if (resolvedAudioPath == null) {
+                    saving = false
+                    return@launch
+                }
+            }
 
             val req = UpdateAgentProfileRequest(
                 fullName = trimmedName,
-                bio = trimmedBio,
+                bio = trimmedBio.ifBlank { if (!removeBioAudioRequested && !resolvedAudioPath.isNullOrBlank()) "Voice introduction recorded for admin review." else "" },
                 experienceYears = selectedExp?.approxYears,
                 experienceLabel = selectedExp?.id,
                 languages = selectedLanguages.toList(),
                 profilePhotoPath = if (removePhotoRequested) null else resolvedPhotoPath,
                 removeProfilePhoto = removePhotoRequested,
                 verificationDocPath = resolvedDocPath,
+                bioAudioPath = if (removeBioAudioRequested) null else resolvedAudioPath,
+                bioAudioLanguage = bioAudioLanguage,
+                removeBioAudio = removeBioAudioRequested,
             )
 
             when (val res = apiClient.updateAgentOnboardingProfile(req)) {
@@ -389,8 +451,11 @@ fun AgentProfileOnboardingScreen(
                     loadedResponse = res.data
                     profilePhotoPath = res.data.profile.profilePhotoPath
                     verificationDocPath = res.data.profile.verificationDocPath
+                    bioAudioPath = res.data.profile.bioAudioPath
+                    bioAudioUrl = res.data.profile.bioAudioUrl
                     pendingPhotoFile = null
                     pendingDocFile = null
+                    pendingBioAudioFile = null
                     saveSuccess = "Professional profile saved successfully."
                     saving = false
                     if (continueNext) {
@@ -692,7 +757,42 @@ fun AgentProfileOnboardingScreen(
                 }
 
                 // SECTION C – PROFESSIONAL BIOGRAPHY
-                ProfileSectionCard(title = "Section C • About Your Professional Experience", subtitle = "Reused from registration when available. Summarize skills clearly.") {
+                ProfileSectionCard(title = "Section C • About Your Professional Experience", subtitle = "Reused from registration when available. Type or speak in Telugu / English.") {
+                    VoiceBioAssistantCard(
+                        languageTag = bioAudioLanguage,
+                        onLanguageChange = {
+                            bioAudioLanguage = it
+                            saveSuccess = null
+                        },
+                        hasAudioAttached = hasVoiceAudio,
+                        audioBytes = pendingBioAudioFile?.bytes,
+                        savedAudioUrl = if (removeBioAudioRequested) null else bioAudioUrl,
+                        onTranscriptCaptured = { transcript, capturedAudio ->
+                            bio = (if (bio.isBlank()) transcript else "${bio.trim()} $transcript").take(maxBio)
+                            if (capturedAudio != null) {
+                                pendingBioAudioFile = capturedAudio
+                                bioAudioUploadStatus = DocumentUploadStatus.READY_LOCAL
+                                removeBioAudioRequested = false
+                            }
+                            bioError = null
+                            saveSuccess = null
+                        },
+                        onAudioRecorded = { recordedFile ->
+                            pendingBioAudioFile = recordedFile
+                            bioAudioUploadStatus = DocumentUploadStatus.READY_LOCAL
+                            removeBioAudioRequested = false
+                            bioError = null
+                            saveSuccess = null
+                        },
+                        onRemoveAudio = {
+                            pendingBioAudioFile = null
+                            bioAudioPath = null
+                            bioAudioUrl = null
+                            removeBioAudioRequested = true
+                            bioAudioUploadStatus = DocumentUploadStatus.NOT_SELECTED
+                            saveSuccess = null
+                        },
+                    )
                     OutlinedTextField(
                         value = bio,
                         onValueChange = { raw ->

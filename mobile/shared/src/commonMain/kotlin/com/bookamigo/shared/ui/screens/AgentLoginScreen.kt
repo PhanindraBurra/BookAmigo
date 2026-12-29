@@ -328,17 +328,40 @@ fun AgentLoginScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = onBack) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        if (useOtpMode) {
+                                            useOtpMode = false
+                                            submissionBanner = null
+                                        } else {
+                                            onBack()
+                                        }
+                                    }
+                                    .padding(end = 10.dp),
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        if (useOtpMode) {
+                                            useOtpMode = false
+                                            submissionBanner = null
+                                        } else {
+                                            onBack()
+                                        }
+                                    },
+                                ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = "Back to role selection",
+                                        contentDescription = "Back",
                                         tint = BookAmigoBrandColors.PrimaryNavy,
                                     )
                                 }
                                 Text(
-                                    text = "Back",
+                                    text = if (useOtpMode) "Back to Password" else "Back",
                                     style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = BookAmigoBrandColors.PrimaryNavy,
                                 )
                             }

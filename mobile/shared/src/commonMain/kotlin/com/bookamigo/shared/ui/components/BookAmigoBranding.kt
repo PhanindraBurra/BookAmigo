@@ -66,7 +66,7 @@ fun BookAmigoBrandLockup(
             modifier = Modifier
                 .widthIn(max = 260.dp)
                 .heightIn(max = (logoSize * 1.45f).coerceAtLeast(108.dp))
-                .aspectRatio(855f / 873f),
+                .aspectRatio(1164f / 1020f),
         )
         if (!tagline.isNullOrBlank()) {
             Text(

@@ -66,6 +66,7 @@ fun PhoneOtpScreen(
     initialPhoneDigits: String = "",
     initialVerificationId: String? = null,
     initialCooldownSeconds: Int = 0,
+    onBack: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var phoneDigits by remember { mutableStateOf(initialPhoneDigits) }
@@ -91,7 +92,36 @@ fun PhoneOtpScreen(
         if (verificationId != null) otpFocusRequester.requestFocus()
     }
 
-    AuthAdaptiveScaffold {
+    val showTopBack = verificationId != null || agentNeedsFirstTimeOtp || selectedRole == "AGENT" || onBack != null
+    AuthAdaptiveScaffold(
+        onBack = if (showTopBack) {
+            {
+                when {
+                    verificationId != null -> {
+                        verificationId = null
+                        otpCode = ""
+                        statusMessage = null
+                    }
+                    agentNeedsFirstTimeOtp -> {
+                        agentNeedsFirstTimeOtp = false
+                        statusMessage = null
+                    }
+                    onBack != null -> onBack()
+                    selectedRole == "AGENT" -> {
+                        selectedRole = "CUSTOMER"
+                        statusMessage = null
+                    }
+                }
+            }
+        } else {
+            null
+        },
+        backLabel = when {
+            verificationId != null -> "Edit Number"
+            agentNeedsFirstTimeOtp -> "Back to Password"
+            else -> "Back"
+        },
+    ) {
         AuthBrandHeader()
         AuthHeroBanner(
             title = if (selectedRole == "AGENT") "Service Professional\nSign-In" else "Mobile Number\nSign-In",

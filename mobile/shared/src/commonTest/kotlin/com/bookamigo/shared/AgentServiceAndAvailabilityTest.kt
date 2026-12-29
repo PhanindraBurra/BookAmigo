@@ -11,7 +11,9 @@ import com.bookamigo.shared.ui.screens.buildInitialWeeklyDrafts
 import com.bookamigo.shared.ui.screens.computeServiceSettingsSummary
 import com.bookamigo.shared.ui.screens.formatIstTimeOffDisplay
 import com.bookamigo.shared.ui.screens.formatTime12hLabel
+import com.bookamigo.shared.ui.screens.istWeekdayFromIsoDate
 import com.bookamigo.shared.ui.screens.parseScheduleHhmmMinutes
+import com.bookamigo.shared.ui.screens.validateAgentServiceConfiguration
 import com.bookamigo.shared.ui.screens.validateNewBreakDraft
 import com.bookamigo.shared.ui.screens.validateWeeklyScheduleDraft
 import kotlin.test.Test
@@ -100,5 +102,33 @@ class AgentServiceAndAvailabilityTest {
         )
         assertEquals("10:00", hydrated[3]?.startTime)
         assertTrue(hydrated[4]?.isClosed == true)
+    }
+
+    @Test
+    fun `optional hourly rate configuration passes when blank and istWeekdayFromIsoDate matches calendar`() {
+        val noRateErrors = validateAgentServiceConfiguration(
+            selectedServiceIds = setOf("svc_el_fan_reg"),
+            perServiceRatesInr = emptyMap(),
+            defaultRateInrInput = "",
+            radiusKmInput = "10",
+            minRadiusKm = 1,
+            maxRadiusKm = 200,
+        )
+        assertTrue(noRateErrors.isEmpty())
+
+        val zeroRateErrors = validateAgentServiceConfiguration(
+            selectedServiceIds = setOf("svc_el_fan_reg"),
+            perServiceRatesInr = emptyMap(),
+            defaultRateInrInput = "0",
+            radiusKmInput = "10",
+            minRadiusKm = 1,
+            maxRadiusKm = 200,
+        )
+        assertTrue(zeroRateErrors.containsKey("defaultRate"))
+
+        assertEquals(1, istWeekdayFromIsoDate("2026-12-28")) // Monday
+        assertEquals(2, istWeekdayFromIsoDate("2026-12-29")) // Tuesday
+        assertEquals(0, istWeekdayFromIsoDate("2026-12-27")) // Sunday
+        assertEquals(5, istWeekdayFromIsoDate("2027-01-01")) // Friday
     }
 }

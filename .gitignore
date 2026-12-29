@@ -29,6 +29,7 @@ tsconfig.tsbuildinfo
 # Kotlin and Gradle generated files
 .gradle/
 **/build/
+*.apk
 .kotlin/
 local.properties
 

@@ -174,7 +174,7 @@ fun AgentRegistrationScreen(
 
     fun buildSubmissionPayload(): AgentRegistrationSubmission? {
         val exp = config.experienceOptions.firstOrNull { it.id == formState.selectedExperienceId } ?: return null
-        val rate = formState.defaultHourlyRateInput.trim().toIntOrNull() ?: return null
+        val rate = formState.defaultHourlyRateInput.trim().toIntOrNull()?.takeIf { it > 0 } ?: 0
         val radius = formState.serviceRadiusKmInput.trim().toIntOrNull() ?: return null
         val digits = formState.mobileDigits.trim()
         return AgentRegistrationSubmission(
@@ -188,6 +188,7 @@ fun AgentRegistrationScreen(
             mobileVerificationStatus = formState.mobileVerificationStatus,
             emailVerificationStatus = formState.emailVerificationStatus,
             bio = formState.bio.trim(),
+            bioAudioLanguage = formState.bioAudioLanguage.takeIf { formState.bioAudio != null || formState.bio.isNotBlank() },
             experienceOptionId = exp.id,
             experienceYearsApprox = exp.approxYears,
             languages = formState.selectedLanguages.toList(),
@@ -209,6 +210,7 @@ fun AgentRegistrationScreen(
             ifsc = formState.payoutIfsc.trim().uppercase().takeIf { formState.payoutType == "BANK" && it.isNotBlank() },
             profilePhotoFile = formState.profilePhoto?.file,
             aadhaarDocumentFile = formState.aadhaarDocument?.file,
+            bioAudioFile = formState.bioAudio?.file,
         )
     }
 
@@ -471,6 +473,28 @@ fun AgentRegistrationScreen(
                         onBioChange = { raw ->
                             formState = formState.copy(bio = raw)
                             fieldErrors = fieldErrors.copy(bio = null)
+                        },
+                        onBioAudioLanguageChange = { langTag ->
+                            formState = formState.copy(bioAudioLanguage = langTag)
+                        },
+                        onVoiceTranscriptCaptured = { transcript, capturedAudio ->
+                            val mergedBio = if (formState.bio.isBlank()) {
+                                transcript
+                            } else {
+                                "${formState.bio.trim()} $transcript"
+                            }.take(config.maxBioLength)
+                            formState = formState.copy(
+                                bio = mergedBio,
+                                bioAudio = capturedAudio?.let { RegistrationAttachment(file = it) } ?: formState.bioAudio,
+                            )
+                            fieldErrors = fieldErrors.copy(bio = null)
+                        },
+                        onVoiceAudioRecorded = { recordedFile ->
+                            formState = formState.copy(bioAudio = RegistrationAttachment(file = recordedFile))
+                            fieldErrors = fieldErrors.copy(bio = null)
+                        },
+                        onRemoveBioAudio = {
+                            formState = formState.copy(bioAudio = null)
                         },
                         onSelectExperience = { expId ->
                             formState = formState.copy(selectedExperienceId = expId)

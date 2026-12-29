@@ -315,6 +315,8 @@ data class AgentRegistrationFormState(
     val password: String = "",
     val confirmPassword: String = "",
     val bio: String = "",
+    val bioAudio: RegistrationAttachment? = null,
+    val bioAudioLanguage: String = "te-IN",
     val selectedExperienceId: String? = null,
     val selectedLanguages: Set<String> = emptySet(),
     val selectedWorkType: AgentWorkTypeOption? = null,
@@ -439,14 +441,14 @@ object AgentRegistrationValidator {
         }
 
         val mobileErr = AgentAuthValidator.validateMobileNumber(state.countryCode, state.mobileDigits)
-        val emailErr = AgentAuthValidator.validateEmailAddress(state.email)
+        val emailErr = AgentAuthValidator.validateOptionalEmailAddress(state.email)
         val passwordErr = AgentAuthValidator.validateStrongPassword(state.password)
         val confirmErr = AgentAuthValidator.validateConfirmPassword(state.password, state.confirmPassword)
 
         val trimmedBio = state.bio.trim()
         val bioErr = when {
-            config.isBioMandatory && trimmedBio.isEmpty() ->
-                "Please describe your experience and services."
+            config.isBioMandatory && trimmedBio.isEmpty() && state.bioAudio == null ->
+                "Please describe your experience or record a voice introduction."
             trimmedBio.length > config.maxBioLength ->
                 "Biography must be ${config.maxBioLength} characters or fewer."
             else -> null
@@ -470,7 +472,7 @@ object AgentRegistrationValidator {
 
         val rateValue = state.defaultHourlyRateInput.trim().toIntOrNull()
         val rateErr = when {
-            state.defaultHourlyRateInput.isBlank() -> "Please enter your hourly rate in ₹."
+            state.defaultHourlyRateInput.isBlank() -> null
             rateValue == null || rateValue <= 0 -> "Hourly rate must be greater than ₹0."
             else -> null
         }
@@ -549,6 +551,7 @@ data class AgentRegistrationSubmission(
     val mobileVerificationStatus: ContactVerificationStatus,
     val emailVerificationStatus: ContactVerificationStatus,
     val bio: String,
+    val bioAudioLanguage: String? = null,
     val experienceOptionId: String,
     val experienceYearsApprox: Int,
     val languages: List<String>,
@@ -570,6 +573,7 @@ data class AgentRegistrationSubmission(
     val ifsc: String? = null,
     val profilePhotoFile: com.bookamigo.shared.platform.SelectedFile? = null,
     val aadhaarDocumentFile: com.bookamigo.shared.platform.SelectedFile? = null,
+    val bioAudioFile: com.bookamigo.shared.platform.SelectedFile? = null,
 )
 
 sealed interface AgentRegistrationSubmitResult {

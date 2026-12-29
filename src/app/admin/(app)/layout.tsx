@@ -15,7 +15,10 @@ export default async function AdminAppLayout({
 
   // The stored role and status win over the session, so removing or
   // suspending a reviewer locks them out at once.
-  const user = await db.user.findUnique({ where: { id: session.userId } });
+  const user = await db.user.findUnique({
+    where: { id: session.userId },
+    select: { role: true, isSuspended: true, isSuperAdmin: true, email: true, phone: true },
+  });
   if (!user || user.role !== session.role || user.isSuspended) redirect("/admin/login");
 
   return (

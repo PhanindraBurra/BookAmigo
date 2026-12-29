@@ -98,6 +98,10 @@ import com.bookamigo.shared.auth.AgentRegistrationFieldErrors
 import com.bookamigo.shared.auth.AgentRegistrationFormState
 import com.bookamigo.shared.auth.AgentRegistrationStep
 import com.bookamigo.shared.auth.AgentRegistrationValidator
+import com.bookamigo.shared.platform.SelectedFile
+import com.bookamigo.shared.ui.components.ServiceVisualThumbnail
+import com.bookamigo.shared.ui.components.VoiceBioAssistantCard
+import com.bookamigo.shared.ui.components.serviceCategoryDrawable
 import com.bookamigo.shared.auth.AgentVerificationStatus
 import com.bookamigo.shared.auth.AgentWorkTypeOption
 import com.bookamigo.shared.auth.ContactVerificationStatus
@@ -396,7 +400,7 @@ internal fun ContactDetailsSection(
 
     RegistrationSectionCard(
         title = "Contact Information",
-        subtitle = "Provide your mobile number and email address.",
+        subtitle = "Provide your mobile number (email is optional).",
     ) {
         // B1. Mobile Number
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -476,16 +480,18 @@ internal fun ContactDetailsSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Email Address *",
+                    text = "Email Address (Optional)",
                     style = MaterialTheme.typography.labelLarge,
                     color = BookAmigoBrandColors.PrimaryText,
                 )
-                VerificationStatusBadge(label = state.emailVerificationStatus.label)
+                VerificationStatusBadge(
+                    label = if (state.email.isBlank()) "Optional" else state.emailVerificationStatus.label,
+                )
             }
             OutlinedTextField(
                 value = state.email,
                 onValueChange = onEmailChange,
-                placeholder = { Text("Enter your email address") },
+                placeholder = { Text("Enter your email address (optional)") },
                 leadingIcon = {
                     Icon(
                         imageVector = AuthIcons.Email,
@@ -720,6 +726,10 @@ internal fun ProfessionalDetailsSection(
     config: AgentRegistrationConfig,
     errors: AgentRegistrationFieldErrors,
     onBioChange: (String) -> Unit,
+    onBioAudioLanguageChange: (String) -> Unit = {},
+    onVoiceTranscriptCaptured: (transcript: String, audioFile: SelectedFile?) -> Unit = { _, _ -> },
+    onVoiceAudioRecorded: (SelectedFile) -> Unit = {},
+    onRemoveBioAudio: () -> Unit = {},
     onSelectExperience: (String) -> Unit,
     onToggleLanguage: (String) -> Unit,
     onSelectWorkType: (AgentWorkTypeOption) -> Unit,
@@ -729,8 +739,8 @@ internal fun ProfessionalDetailsSection(
         title = "Professional Information",
         subtitle = "Help customers understand your experience and skills.",
     ) {
-        // C1. About You (Multiline + Character counter)
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // C1. About You (Multiline + Voice Message & Telugu Transcription + Character counter)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -751,12 +761,21 @@ internal fun ProfessionalDetailsSection(
                     },
                 )
             }
+            VoiceBioAssistantCard(
+                languageTag = state.bioAudioLanguage,
+                onLanguageChange = onBioAudioLanguageChange,
+                hasAudioAttached = state.bioAudio != null,
+                audioBytes = state.bioAudio?.file?.bytes,
+                onTranscriptCaptured = onVoiceTranscriptCaptured,
+                onAudioRecorded = onVoiceAudioRecorded,
+                onRemoveAudio = onRemoveBioAudio,
+            )
             OutlinedTextField(
                 value = state.bio,
                 onValueChange = { raw ->
                     if (raw.length <= config.maxBioLength + 20) onBioChange(raw)
                 },
-                placeholder = { Text("Describe your professional experience and the services you provide.") },
+                placeholder = { Text("Describe your experience or tap the mic above to speak in Telugu / English.") },
                 minLines = 4,
                 maxLines = 6,
                 isError = errors.bio != null,
@@ -988,17 +1007,17 @@ internal fun ServicesAndPreferencesSection(
             title = "Service Preferences",
             subtitle = "Set your initial service preferences.",
         ) {
-            // E1. Hourly Rate
+            // E1. Hourly Rate (Optional)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Hourly Rate *",
+                    text = "Hourly Rate (Optional)",
                     style = MaterialTheme.typography.labelLarge,
                     color = BookAmigoBrandColors.PrimaryText,
                 )
                 OutlinedTextField(
                     value = state.defaultHourlyRateInput,
                     onValueChange = onHourlyRateChange,
-                    placeholder = { Text("Enter your hourly rate") },
+                    placeholder = { Text("Optional — leave blank for standard catalog rates") },
                     prefix = {
                         Text(
                             text = "₹ INR ",
@@ -1021,7 +1040,7 @@ internal fun ServicesAndPreferencesSection(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    text = "Category-specific rates can be configured per service later; platform pricing and commission rules remain server-controlled.",
+                    text = "Optional — if left blank, BookAmigo uses standard catalog rates. Category-specific rates can also be adjusted later.",
                     style = MaterialTheme.typography.bodySmall,
                     color = BookAmigoBrandColors.SecondaryText,
                 )
@@ -1340,8 +1359,8 @@ internal fun ReviewBeforeSubmissionSection(
             )
             ReviewLine(
                 "Email",
-                if (state.email.isBlank()) "Missing"
-                else "${state.email.trim()} (${state.emailVerificationStatus.label})",
+                if (state.email.isBlank()) "Not provided (Optional)"
+                else state.email.trim(),
             )
             ReviewLine(
                 "Password",
@@ -1353,7 +1372,14 @@ internal fun ReviewBeforeSubmissionSection(
             heading = "Professional Information",
             onEdit = { onEditStep(AgentRegistrationStep.PROFESSIONAL) },
         ) {
-            ReviewLine("About You", state.bio.trim().ifBlank { "Not provided" })
+            ReviewLine(
+                "About You",
+                buildString {
+                    val b = state.bio.trim()
+                    append(if (b.isNotBlank()) b else if (state.bioAudio != null) "Voice introduction attached" else "Not provided")
+                    if (state.bioAudio != null && b.isNotBlank()) append(" + Voice audio (${state.bioAudioLanguage})")
+                },
+            )
             ReviewLine("Experience", expLabel)
             ReviewLine(
                 "Languages",
@@ -1377,7 +1403,7 @@ internal fun ReviewBeforeSubmissionSection(
             )
             ReviewLine(
                 "Hourly Rate",
-                state.defaultHourlyRateInput.toIntOrNull()?.let { "₹$it / hr" } ?: "Missing",
+                state.defaultHourlyRateInput.toIntOrNull()?.takeIf { it > 0 }?.let { "₹$it / hr" } ?: "Standard rate (Optional)",
             )
             ReviewLine(
                 "Service Radius",
@@ -1612,22 +1638,13 @@ private fun CategorySelectableCard(
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        if (selected) BookAmigoBrandColors.PrimaryNavy else BookAmigoBrandColors.LightBackground,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = categoryIconFor(category.slug),
-                    contentDescription = null,
-                    tint = if (selected) BookAmigoBrandColors.SecondaryGold else BookAmigoBrandColors.PrimaryNavy,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+            ServiceVisualThumbnail(
+                drawable = serviceCategoryDrawable(category.slug.ifBlank { category.name }),
+                contentDescription = category.name,
+                size = 48.dp,
+                cornerRadius = 12.dp,
+                highlighted = selected,
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp),

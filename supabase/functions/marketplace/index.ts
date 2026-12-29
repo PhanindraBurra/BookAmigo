@@ -52,11 +52,50 @@ import {
   getAgentWorkTypeStateHandler,
   requestAgentWorkTypeChangeHandler,
 } from "../_shared/fourFeatures.ts";
+import { reverseCustomerPlace, searchCustomerPlaces } from "../_shared/places.ts";
 import { importPKCS8, SignJWT } from "https://esm.sh/jose@6.2.4";
 
-export const MARKETPLACE_BUILD_ID = "marketplace-security-v22-fixed-price-clusters";
+export const MARKETPLACE_BUILD_ID = "marketplace-security-v24-voice-bio-and-clusters";
 const CURRENT_LEGAL_VERSION = "2027-01-01";
 const CUSTOMER_PLATFORM_FEE_RATE = 0.15;
+
+function parsePositiveInt(raw: unknown, fallback: number, min: number, max: number) {
+  const n = Number(raw);
+  return Number.isInteger(n) ? Math.min(max, Math.max(min, n)) : fallback;
+}
+
+function normalizeSwitchVariant(raw: unknown) {
+  const v = typeof raw === "string" ? raw.trim().toUpperCase() : "NORMAL";
+  return v === "POWER" || v === "SMART" ? v : "NORMAL";
+}
+
+async function resolveSwitchboardSubtotalPaise(switchCount: number, socketCount: number, boardCount: number, switchVariant: string) {
+  const swServiceId = switchVariant === "POWER"
+    ? "svc_el_sw_power"
+    : switchVariant === "SMART"
+      ? "svc_el_sw_smart"
+      : "svc_el_sw_normal";
+  const pricesRes = await postgrest(
+    "Service",
+    `select=id,basePrice&id=in.(${encodeURIComponent(swServiceId)},svc_el_socket)`,
+  );
+  const rows = (pricesRes.data ?? []) as Array<{ id: string; basePrice: number }>;
+  const swPrice = Number(rows.find((r) => r.id === swServiceId)?.basePrice ?? 4900);
+  const sockPrice = Number(rows.find((r) => r.id === "svc_el_socket")?.basePrice ?? 5900);
+  return ((switchCount * swPrice) + (socketCount * sockPrice)) * Math.max(1, boardCount);
+}
+
+const TANK_SURCHARGE_SERVICE_IDS = new Set([
+  "svc_hc_tank_1000",
+  "svc_hc_conc_tank_1000",
+  "svc_hc_sump_5000",
+]);
+
+function computeFixedSubtotalPaise(serviceId: string, unitPrice: number, quantity: number, extraUnits: number) {
+  const base = Math.max(0, Math.round(unitPrice)) * Math.max(1, quantity);
+  const extra = TANK_SURCHARGE_SERVICE_IDS.has(serviceId) ? Math.max(0, extraUnits) * 10000 : 0;
+  return base + extra;
+}
 
 function buildCustomerQuotation(unitPrice: number, _durationMins: number) {
   // Fixed-price service catalog (no hourly multiplication).
@@ -252,7 +291,7 @@ function computeCompletionSummary(input: {
 async function computeAgentOnboarding(userId: string) {
   const [userRes, profileRes, legalRes] = await Promise.all([
     postgrest("User", `select=id,name,email,phone,firebaseUid,role&id=eq.${encodeURIComponent(userId)}&limit=1`),
-    postgrest("AgentProfile", `select=id,name,bio,experienceYears,experienceLabel,languages,profilePhotoPath,hourlyRateInr,coverageRadius,workType,status,verificationStatus&userId=eq.${encodeURIComponent(userId)}&limit=1`),
+    postgrest("AgentProfile", `select=id,name,bio,experienceYears,experienceLabel,languages,profilePhotoPath,hourlyRateInr,servicesConfiguredAt,coverageRadius,workType,status,verificationStatus&userId=eq.${encodeURIComponent(userId)}&limit=1`),
     postgrest("AgentLegalAcceptance", `select=id,termsVersion,privacyVersion,acceptedAt&userId=eq.${encodeURIComponent(userId)}&termsVersion=eq.${encodeURIComponent(CURRENT_LEGAL_VERSION)}&privacyVersion=eq.${encodeURIComponent(CURRENT_LEGAL_VERSION)}&limit=1`),
   ]);
   const user = userRes.data?.[0] as Record<string, unknown> | undefined;
@@ -274,7 +313,7 @@ async function computeAgentOnboarding(userId: string) {
   const activeServicesCount = svcRes.count ?? svcRes.data?.length ?? 0;
   const coverageRadius = typeof prof.coverageRadius === "number" ? prof.coverageRadius : 0;
   const hourlyRateInr = typeof prof.hourlyRateInr === "number" ? prof.hourlyRateInr : null;
-  const servicesConfigured = activeServicesCount > 0 && coverageRadius >= 1 && coverageRadius <= 200 && typeof hourlyRateInr === "number" && hourlyRateInr > 0;
+  const servicesConfigured = activeServicesCount > 0 && coverageRadius >= 1 && coverageRadius <= 200 && (Boolean(prof.servicesConfiguredAt) || (typeof hourlyRateInr === "number" && hourlyRateInr > 0));
   const verStatus = prof.verificationStatus === "APPROVED" || prof.verificationStatus === "REJECTED" || prof.verificationStatus === "SUSPENDED" ? String(prof.verificationStatus) : "PENDING";
   let currentStage = "IDENTITY_VERIFICATION_PENDING";
   if (!mobileVerified) currentStage = "MOBILE_OTP";
@@ -367,7 +406,7 @@ async function acceptAgentLegal(request: Request, claims: Awaited<ReturnType<typ
 async function getAgentOnboardingProfile(claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) {
   const [userRes, profileRes] = await Promise.all([
     postgrest("User", `select=id,name,email,phone,firebaseUid,role&id=eq.${encodeURIComponent(claims.userId)}&limit=1`),
-    postgrest("AgentProfile", `select=id,userId,name,bio,experienceYears,experienceLabel,languages,profilePhotoPath,hourlyRateInr,coverageRadius,status,verificationStatus&userId=eq.${encodeURIComponent(claims.userId)}&limit=1`),
+    postgrest("AgentProfile", `select=id,userId,name,bio,bioAudioPath,bioAudioLanguage,experienceYears,experienceLabel,languages,profilePhotoPath,hourlyRateInr,coverageRadius,status,verificationStatus&userId=eq.${encodeURIComponent(claims.userId)}&limit=1`),
   ]);
   const user = userRes.data?.[0] as Record<string, unknown> | undefined;
   const prof = profileRes.data?.[0] as Record<string, unknown> | undefined;
@@ -380,6 +419,14 @@ async function getAgentOnboardingProfile(claims: Awaited<ReturnType<typeof verif
       profilePhotoUrl = null;
     }
   }
+  let bioAudioUrl: string | null = null;
+  if (typeof prof.bioAudioPath === "string" && prof.bioAudioPath.trim()) {
+    try {
+      bioAudioUrl = (await signStorageObject("sign", "agent-voice-bios", prof.bioAudioPath.trim(), 600)).signedUrl;
+    } catch {
+      bioAudioUrl = null;
+    }
+  }
   const docRes = await postgrest("AgentProfile", `select=verificationDocPath&userId=eq.${encodeURIComponent(claims.userId)}&limit=1`).catch(() => ({ data: [] }));
   const verificationDocPath = typeof (docRes.data?.[0] as Record<string, unknown> | undefined)?.verificationDocPath === "string"
     ? String((docRes.data?.[0] as Record<string, unknown>).verificationDocPath)
@@ -387,7 +434,7 @@ async function getAgentOnboardingProfile(claims: Awaited<ReturnType<typeof verif
   const completion = computeCompletionSummary({
     fullName: (prof.name ?? user.name) as string | null,
     profilePhotoPath: prof.profilePhotoPath as string | null,
-    bio: prof.bio as string | null,
+    bio: (prof.bio as string | null) || (typeof prof.bioAudioPath === "string" && prof.bioAudioPath.trim() ? "Voice introduction uploaded" : null),
     experienceYears: prof.experienceYears as number | null,
     experienceLabel: prof.experienceLabel as string | null,
     languages: (prof.languages ?? []) as string[],
@@ -402,6 +449,9 @@ async function getAgentOnboardingProfile(claims: Awaited<ReturnType<typeof verif
       mobileVerified: Boolean(user.firebaseUid && user.phone),
       emailVerified: false,
       bio: prof.bio ?? "",
+      bioAudioPath: prof.bioAudioPath ?? null,
+      bioAudioUrl,
+      bioAudioLanguage: prof.bioAudioLanguage ?? null,
       experienceYears: typeof prof.experienceYears === "number" ? prof.experienceYears : null,
       experienceLabel: prof.experienceLabel ?? null,
       languages: Array.isArray(prof.languages) ? prof.languages : [],
@@ -429,9 +479,14 @@ async function patchAgentOnboardingProfile(request: Request, claims: Awaited<Ret
     return errorResponse("FORBIDDEN", "Protected account and verification fields cannot be changed here.", 403);
   }
   const fullName = typeof body.name === "string" ? body.name.trim() : typeof body.fullName === "string" ? body.fullName.trim() : "";
-  const bio = typeof body.bio === "string" ? body.bio.trim() : "";
+  const rawBioAudioPath = typeof body.bioAudioPath === "string" ? body.bioAudioPath.trim() : "";
+  const bio = typeof body.bio === "string" && body.bio.trim()
+    ? body.bio.trim()
+    : rawBioAudioPath
+      ? "Voice introduction recorded for admin review."
+      : "";
   if (!fullName || fullName.length > 100) return errorResponse("VALIDATION_ERROR", "Please enter a valid full name (1-100 characters).", 400);
-  if (!bio || bio.length > 500) return errorResponse("VALIDATION_ERROR", "Professional biography must be between 1 and 500 characters.", 400);
+  if (!bio || bio.length > 500) return errorResponse("VALIDATION_ERROR", "Professional biography (or voice introduction) must be 1-500 characters.", 400);
   const expOpt = typeof body.experienceLabel === "string" ? ONBOARDING_EXPERIENCE_OPTIONS.find((o) => o.id === body.experienceLabel || o.label === body.experienceLabel) : undefined;
   const expYears = typeof body.experienceYears === "number" && Number.isInteger(body.experienceYears) && body.experienceYears >= 0 && body.experienceYears <= 60 ? body.experienceYears : expOpt?.approxYears ?? null;
   if (expYears === null) return errorResponse("VALIDATION_ERROR", "Please select your years of experience.", 400);
@@ -445,6 +500,17 @@ async function patchAgentOnboardingProfile(request: Request, claims: Awaited<Ret
     languages,
     updatedAt: new Date().toISOString(),
   };
+  if (body.removeBioAudio === true) {
+    patchPayload.bioAudioPath = null;
+  } else if (rawBioAudioPath) {
+    if (!rawBioAudioPath.startsWith(`${claims.userId}/`) || rawBioAudioPath.includes("..")) {
+      return errorResponse("FORBIDDEN", "Invalid voice bio ownership path.", 403);
+    }
+    patchPayload.bioAudioPath = rawBioAudioPath;
+  }
+  if (typeof body.bioAudioLanguage === "string" && body.bioAudioLanguage.trim()) {
+    patchPayload.bioAudioLanguage = body.bioAudioLanguage.trim().slice(0, 32);
+  }
   if (body.removeProfilePhoto === true) {
     patchPayload.profilePhotoPath = null;
   } else if (typeof body.profilePhotoPath === "string" && body.profilePhotoPath.trim()) {
@@ -502,6 +568,20 @@ async function createVerificationDocUploadUrl(request: Request, claims: Awaited<
   return await signStorageObject("upload/sign", "verification-docs", objectPath, 300);
 }
 
+async function createBioAudioUploadUrl(request: Request, claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) {
+  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+  const fileName = typeof body?.fileName === "string" ? body.fileName.trim() : "";
+  const mimeType = typeof body?.mimeType === "string" ? body.mimeType.trim().toLowerCase() : "";
+  const sizeBytes = typeof body?.sizeBytes === "number" ? body.sizeBytes : 0;
+  if (!fileName || fileName.length > 128 || !/^[a-zA-Z0-9._-]+$/.test(fileName)) return errorResponse("VALIDATION_ERROR", "Valid audio file name is required.", 400);
+  if (!["audio/mp4", "audio/m4a", "audio/x-m4a", "audio/mpeg", "audio/aac", "audio/amr", "audio/3gpp", "audio/wav", "audio/webm"].includes(mimeType)) {
+    return errorResponse("VALIDATION_ERROR", "Voice bio must be M4A, MP4, AAC, AMR, WAV, MP3, or WEBM audio.", 400);
+  }
+  if (!Number.isInteger(sizeBytes) || sizeBytes <= 0 || sizeBytes > 5 * 1024 * 1024) return errorResponse("VALIDATION_ERROR", "Voice bio audio must be between 1 byte and 5 MB.", 400);
+  const objectPath = `${claims.userId}/${Date.now()}-${fileName}`;
+  return await signStorageObject("upload/sign", "agent-voice-bios", objectPath, 300);
+}
+
 async function reportExtraWorkDone(request: Request, claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>, bookingId: string) {
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   const workDescription = typeof body?.workDescription === "string" ? body.workDescription.trim() : "";
@@ -531,9 +611,9 @@ async function reportExtraWorkDone(request: Request, claims: Awaited<ReturnType<
 
 async function getAgentServicesConfig(claims: Awaited<ReturnType<typeof verifyBookAmigoJwt>>) {
   const [profRes, catsRes, svcsRes] = await Promise.all([
-    postgrest("AgentProfile", `select=id,coverageRadius,hourlyRateInr,verificationStatus&userId=eq.${encodeURIComponent(claims.userId)}&limit=1`),
+    postgrest("AgentProfile", `select=id,coverageRadius,hourlyRateInr,servicesConfiguredAt,verificationStatus&userId=eq.${encodeURIComponent(claims.userId)}&limit=1`),
     postgrest("ServiceCategory", "select=id,name,slug,icon,group,sortOrder,isActive&isActive=eq.true&order=sortOrder.asc,name.asc"),
-    postgrest("Service", "select=id,categoryId,name,slug,description,basePrice,isActive&isActive=eq.true&order=name.asc"),
+    postgrest("Service", "select=id,categoryId,name,slug,description,cluster,basePrice,isActive&isActive=eq.true&order=name.asc"),
   ]);
   const prof = profRes.data?.[0] as Record<string, unknown> | undefined;
   if (!prof) return errorResponse("NOT_FOUND", "Professional profile not found.", 404);
@@ -543,7 +623,7 @@ async function getAgentServicesConfig(claims: Awaited<ReturnType<typeof verifyBo
   for (const s of allServices) {
     const cid = String(s.categoryId);
     const list = byCategory.get(cid) ?? [];
-    list.push({ id: s.id, categoryId: cid, name: s.name, slug: s.slug, description: s.description ?? null, basePrice: Number(s.basePrice ?? 0), isActive: Boolean(s.isActive) });
+    list.push({ id: s.id, categoryId: cid, name: s.name, slug: s.slug, description: s.description ?? null, cluster: s.cluster ?? null, basePrice: Number(s.basePrice ?? 0), isActive: Boolean(s.isActive) });
     byCategory.set(cid, list);
   }
   const categoriesList = ((catsRes.data ?? []) as Array<Record<string, unknown>>).map((c) => ({
@@ -576,6 +656,7 @@ async function getAgentServicesConfig(claims: Awaited<ReturnType<typeof verifyBo
       hourlyRateInr: typeof prof.hourlyRateInr === "number" ? prof.hourlyRateInr : null,
       verificationStatus: verStatus,
       isBookableByCustomers: verStatus === "APPROVED",
+      servicesConfigured: Boolean(prof.servicesConfiguredAt) || (typeof prof.hourlyRateInr === "number" && prof.hourlyRateInr > 0),
       radiusOptionsKm: [5, 10, 15, 25, 50],
       minRadiusKm: 1,
       maxRadiusKm: 200,
@@ -587,10 +668,16 @@ async function putAgentServicesConfig(request: Request, claims: Awaited<ReturnTy
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   if (!body) return errorResponse("VALIDATION_ERROR", "Service configuration payload is required.", 400);
   const coverageRadiusKm = typeof body.coverageRadiusKm === "number" ? Math.trunc(body.coverageRadiusKm) : 0;
-  const hourlyRateInr = typeof body.hourlyRateInr === "number" ? Math.trunc(body.hourlyRateInr) : 0;
+  const rawHourly = body.hourlyRateInr;
+  let hourlyRateInr: number | null = null;
+  if (rawHourly !== undefined && rawHourly !== null) {
+    if (typeof rawHourly !== "number" || !Number.isFinite(rawHourly) || rawHourly < 0 || rawHourly > 100000) {
+      return errorResponse("VALIDATION_ERROR", "Hourly rate must be between ₹1 and ₹1,00,000, or left optional.", 400);
+    }
+    hourlyRateInr = Math.trunc(rawHourly) > 0 ? Math.trunc(rawHourly) : null;
+  }
   const rawItems = Array.isArray(body.items) ? body.items : [];
   if (coverageRadiusKm < 1 || coverageRadiusKm > 200) return errorResponse("VALIDATION_ERROR", "Service radius must be between 1 and 200 km.", 400);
-  if (hourlyRateInr < 1 || hourlyRateInr > 100000) return errorResponse("VALIDATION_ERROR", "Enter a valid positive hourly rate in INR.", 400);
   if (rawItems.length === 0) return errorResponse("VALIDATION_ERROR", "Select at least one service to offer.", 400);
   const seenIds = new Set<string>();
   const rpcItems: Array<{ serviceId: string; pricePaise: number; isActive: boolean }> = [];
@@ -598,11 +685,14 @@ async function putAgentServicesConfig(request: Request, claims: Awaited<ReturnTy
     if (!item || typeof item !== "object") continue;
     const obj = item as Record<string, unknown>;
     const serviceId = typeof obj.serviceId === "string" ? obj.serviceId.trim() : "";
-    const rateInr = typeof obj.rateInr === "number" ? Math.trunc(obj.rateInr) : hourlyRateInr;
+    const itemRate = typeof obj.rateInr === "number" && Number.isFinite(obj.rateInr) ? Math.trunc(obj.rateInr) : 0;
+    if (itemRate < 0 || itemRate > 100000) {
+      return errorResponse("VALIDATION_ERROR", "Service rate must be a positive INR amount or left optional.", 400);
+    }
+    const effectiveItemRate = itemRate > 0 ? itemRate : (hourlyRateInr ?? 0);
     if (!serviceId || seenIds.has(serviceId)) return errorResponse("VALIDATION_ERROR", "Duplicate or invalid service selection.", 400);
-    if (rateInr < 1 || rateInr > 100000) return errorResponse("VALIDATION_ERROR", "Each selected service requires a valid positive hourly rate in INR.", 400);
     seenIds.add(serviceId);
-    rpcItems.push({ serviceId, pricePaise: rateInr * 100, isActive: obj.isActive !== false });
+    rpcItems.push({ serviceId, pricePaise: effectiveItemRate > 0 ? effectiveItemRate * 100 : 0, isActive: obj.isActive !== false });
   }
   const profRes = await postgrest("AgentProfile", `select=id&userId=eq.${encodeURIComponent(claims.userId)}&limit=1`);
   const agentId = profRes.data?.[0]?.id;
@@ -953,6 +1043,13 @@ async function deleteAgentBreak(claims: Awaited<ReturnType<typeof verifyBookAmig
   const profile = await postgrest("AgentProfile", `select=id&userId=eq.${encodeURIComponent(claims.userId)}&limit=1`);
   const agentId = profile.data?.[0]?.id as string | undefined;
   if (!agentId) return errorResponse("FORBIDDEN", "Professional profile is unavailable.", 403);
+  const brRes = await postgrest("AgentBreak", `select=id,dayOfWeek&id=eq.${encodeURIComponent(breakId)}&agentId=eq.${encodeURIComponent(agentId)}&limit=1`);
+  const br = brRes.data?.[0] as { id?: string; dayOfWeek?: number } | undefined;
+  if (!br) return errorResponse("NOT_FOUND", "Break entry not found.", 404);
+  const nowIst = new Date(Date.now() + 330 * 60_000);
+  if (Number(br.dayOfWeek) === nowIst.getUTCDay()) {
+    return errorResponse("SCHEDULE_LOCKED_24H", "Today's breaks cannot be removed inside the 24-hour advance window. Changes apply from tomorrow onwards.", 409);
+  }
   await postgrest("AgentBreak", `id=eq.${encodeURIComponent(breakId)}&agentId=eq.${encodeURIComponent(agentId)}`, "DELETE");
   return { deleted: true };
 }
@@ -964,6 +1061,10 @@ async function copyAgentSchedule(request: Request, claims: Awaited<ReturnType<ty
   const sourceDay = body?.sourceDay;
   const targetDays = body?.targetDays;
   if (!agentId || !Number.isInteger(sourceDay) || !Array.isArray(targetDays) || !targetDays.every((item) => Number.isInteger(item))) return errorResponse("VALIDATION_ERROR", "Source and target days are required.", 400);
+  const todayIstDow = new Date(Date.now() + 330 * 60_000).getUTCDay();
+  if ((targetDays as number[]).includes(todayIstDow)) {
+    return errorResponse("SCHEDULE_LOCKED_24H", "Today's schedule cannot be modified inside the 24-hour advance window. Copy to tomorrow onwards.", 409);
+  }
   try {
     return { result: await rpc("bookamigo_copy_schedule", { p_agent_id: agentId, p_source_day: sourceDay, p_target_days: targetDays }) };
   } catch (error) {
@@ -1035,6 +1136,12 @@ async function slots(request: Request) {
   const serviceId = params.get("serviceId");
   const date = params.get("date");
   const duration = Number(params.get("durationMins") ?? "60");
+  const quantity = parsePositiveInt(params.get("quantity"), 1, 1, 20);
+  const extraUnits = parsePositiveInt(params.get("extraUnits"), 0, 0, 20);
+  const switchCount = parsePositiveInt(params.get("switchCount"), 0, 0, 50);
+  const socketCount = parsePositiveInt(params.get("socketCount"), 0, 0, 50);
+  const boardCount = parsePositiveInt(params.get("boardCount"), 1, 1, 20);
+  const switchVariant = normalizeSwitchVariant(params.get("switchVariant"));
   const excludeBookingId = params.get("excludeBookingId")?.trim() || null;
   if (!serviceId || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isInteger(duration) || duration < 30 || duration > 480) {
     return errorResponse("VALIDATION_ERROR", "serviceId, date and a valid duration are required.", 400);
@@ -1043,19 +1150,45 @@ async function slots(request: Request) {
   const service = serviceResult.data?.[0] as { id: string; isActive: boolean; basePrice: number } | undefined;
   if (!service || service.isActive !== true) return errorResponse("NOT_FOUND", "Active service not found.", 404);
 
-  let startMins = 9 * 60;
-  let endMins = 20 * 60;
-  const blocked: Array<{ start: number; end: number }> = [];
+  const nowMs = Date.now();
+  const istOffsetMs = 330 * 60_000;
+  const nowIst = new Date(nowMs + istOffsetMs);
+  const todayIstDate = nowIst.toISOString().slice(0, 10);
+  const isTodayIst = date === todayIstDate;
+  const nowIstMins = nowIst.getUTCHours() * 60 + nowIst.getUTCMinutes();
+  const leadTimeMins = 60;
   const day = new Date(`${date}T12:00:00+05:30`).getUTCDay();
 
-  let effectiveHourlyRate = service.basePrice;
+  let effectiveUnitPrice = service.basePrice;
+  const isCustomSwitchboard = serviceId === "svc_el_switchboard" && (switchCount > 0 || socketCount > 0);
+  const switchboardSubtotal = isCustomSwitchboard
+    ? await resolveSwitchboardSubtotalPaise(switchCount, socketCount, boardCount, switchVariant)
+    : 0;
+  const quotationPayload = () => buildCustomerQuotation(
+    isCustomSwitchboard ? switchboardSubtotal : computeFixedSubtotalPaise(serviceId, effectiveUnitPrice, quantity, extraUnits),
+    duration,
+  );
+
+  if (date < todayIstDate) {
+    return { date, timezone: "Asia/Kolkata", durationMins: duration, leadTimeMins, slots: [], quotation: quotationPayload() };
+  }
+
+  type CandidateAgent = {
+    agentId: string;
+    isClosed: boolean;
+    openMin: number;
+    closeMin: number;
+  };
+  const candidates: CandidateAgent[] = [];
+
   if (agentId) {
     const agentResult = await postgrest(
       "AgentProfile",
-      `select=id,verificationStatus,weeklyHours:AgentWeeklyHour(dayOfWeek,startTime,endTime,isClosed),services:AgentService(serviceId,price,isActive)&id=eq.${encodeURIComponent(agentId)}&limit=1`,
+      `select=id,status,verificationStatus,weeklyHours:AgentWeeklyHour(dayOfWeek,startTime,endTime,isClosed),services:AgentService(serviceId,price,isActive)&id=eq.${encodeURIComponent(agentId)}&limit=1`,
     );
     const agent = agentResult.data?.[0] as {
       id: string;
+      status?: string;
       verificationStatus: string;
       weeklyHours?: Array<Record<string, unknown>>;
       services?: Array<{ serviceId?: string; price?: number; isActive?: boolean }>;
@@ -1068,76 +1201,191 @@ async function slots(request: Request) {
         date,
         timezone: "Asia/Kolkata",
         durationMins: duration,
+        leadTimeMins,
         slots: [],
-        quotation: buildCustomerQuotation(service.basePrice, duration),
+        quotation: quotationPayload(),
         unavailableReason: "SERVICE_INACTIVE",
       };
     }
-    if (typeof matchedService.price === "number" && matchedService.price > 0) {
-      effectiveHourlyRate = matchedService.price;
+    if (!isCustomSwitchboard && typeof matchedService.price === "number" && matchedService.price > 0) {
+      effectiveUnitPrice = matchedService.price;
     }
     const weeklyRows = Array.isArray(agent.weeklyHours) ? agent.weeklyHours : [];
     const weekly = weeklyRows.find((item) => Number(item.dayOfWeek) === day) ?? null;
-    if (weeklyRows.length > 0 && (!weekly || weekly.isClosed === true)) {
-      return {
-        date,
-        timezone: "Asia/Kolkata",
-        durationMins: duration,
-        slots: [],
-        quotation: buildCustomerQuotation(effectiveHourlyRate, duration),
-      };
+    if (weeklyRows.length === 0) {
+      candidates.push({ agentId: agent.id, isClosed: false, openMin: 9 * 60, closeMin: 21 * 60 });
+    } else if (!weekly || weekly.isClosed === true) {
+      candidates.push({ agentId: agent.id, isClosed: true, openMin: 9 * 60, closeMin: 20 * 60 });
+    } else {
+      const parsedStart = parseHhmm(typeof weekly.startTime === "string" ? weekly.startTime : "09:00") ?? 9 * 60;
+      const parsedEnd = parseHhmm(typeof weekly.endTime === "string" ? weekly.endTime : "20:00") ?? 20 * 60;
+      candidates.push({
+        agentId: agent.id,
+        isClosed: parsedEnd <= parsedStart,
+        openMin: parsedStart,
+        closeMin: parsedEnd,
+      });
     }
-    const parsedStart = parseHhmm(typeof weekly?.startTime === "string" ? weekly.startTime : "08:00");
-    const parsedEnd = parseHhmm(typeof weekly?.endTime === "string" ? weekly.endTime : "21:00");
-    if (parsedStart === null || parsedEnd === null || parsedEnd <= parsedStart) {
-      return {
-        date,
-        timezone: "Asia/Kolkata",
-        durationMins: duration,
-        slots: [],
-        quotation: buildCustomerQuotation(effectiveHourlyRate, duration),
-      };
-    }
-    startMins = parsedStart;
-    endMins = parsedEnd;
-    const windowStart = new Date(`${date}T${String(Math.floor(startMins / 60)).padStart(2, "0")}:${String(startMins % 60).padStart(2, "0")}:00+05:30`);
-    const windowEnd = new Date(`${date}T${String(Math.floor(endMins / 60)).padStart(2, "0")}:${String(endMins % 60).padStart(2, "0")}:00+05:30`);
-    const [bookingsResult, timeOffResult, breaksResult] = await Promise.all([
-      postgrest("Booking", `select=id,scheduledAt,durationMins&agentId=eq.${encodeURIComponent(agentId)}&status=in.(PENDING_PAYMENT,AWAITING_AGENT,ACCEPTED,CONFIRMED,ASSIGNED,ON_THE_WAY,ARRIVED,IN_PROGRESS)&scheduledAt=gte.${encodeURIComponent(windowStart.toISOString())}&scheduledAt=lte.${encodeURIComponent(windowEnd.toISOString())}`),
-      postgrest("AgentTimeOff", `select=startAt,endAt&agentId=eq.${encodeURIComponent(agentId)}&startAt=lte.${encodeURIComponent(windowEnd.toISOString())}&endAt=gte.${encodeURIComponent(windowStart.toISOString())}`),
-      postgrest("AgentBreak", `select=startTime,endTime&agentId=eq.${encodeURIComponent(agentId)}&dayOfWeek=eq.${day}`).catch(() => ({ data: [] })),
-    ]);
-    for (const item of (bookingsResult.data ?? []) as Array<Record<string, unknown>>) {
-      if (excludeBookingId && item.id === excludeBookingId) continue;
-      const startAt = new Date(String(item.scheduledAt));
-      blocked.push({ start: startAt.getTime(), end: startAt.getTime() + Number(item.durationMins ?? 60) * 60000 });
-    }
-    for (const item of (timeOffResult.data ?? []) as Array<Record<string, unknown>>) {
-      blocked.push({ start: new Date(String(item.startAt)).getTime(), end: new Date(String(item.endAt)).getTime() });
-    }
-    for (const item of (breaksResult.data ?? []) as Array<Record<string, unknown>>) {
-      blocked.push({ start: new Date(`${date}T${String(item.startTime)}:00+05:30`).getTime(), end: new Date(`${date}T${String(item.endTime)}:00+05:30`).getTime() });
+  } else {
+    const agentSvcRes = await postgrest(
+      "AgentService",
+      `select=agentId,price,isActive,agent:AgentProfile!inner(id,status,verificationStatus,weeklyHours:AgentWeeklyHour(dayOfWeek,startTime,endTime,isClosed),user:User!inner(isDeleted,isSuspended))&serviceId=eq.${encodeURIComponent(serviceId)}&isActive=eq.true`,
+    );
+    for (const row of (agentSvcRes.data ?? []) as Array<Record<string, unknown>>) {
+      const agent = row.agent as Record<string, unknown> | undefined;
+      const usr = agent?.user as Record<string, unknown> | undefined;
+      if (!agent || agent.verificationStatus !== "APPROVED" || agent.status !== "APPROVED") continue;
+      if (usr?.isDeleted === true || usr?.isSuspended === true) continue;
+      const weeklyRows = Array.isArray(agent.weeklyHours) ? (agent.weeklyHours as Array<Record<string, unknown>>) : [];
+      const weekly = weeklyRows.find((item) => Number(item.dayOfWeek) === day) ?? null;
+      if (weeklyRows.length === 0) {
+        candidates.push({ agentId: String(agent.id), isClosed: false, openMin: 9 * 60, closeMin: 21 * 60 });
+      } else if (!weekly || weekly.isClosed === true) {
+        candidates.push({ agentId: String(agent.id), isClosed: true, openMin: 9 * 60, closeMin: 20 * 60 });
+      } else {
+        const parsedStart = parseHhmm(typeof weekly.startTime === "string" ? weekly.startTime : "09:00") ?? 9 * 60;
+        const parsedEnd = parseHhmm(typeof weekly.endTime === "string" ? weekly.endTime : "20:00") ?? 20 * 60;
+        candidates.push({
+          agentId: String(agent.id),
+          isClosed: parsedEnd <= parsedStart,
+          openMin: parsedStart,
+          closeMin: parsedEnd,
+        });
+      }
     }
   }
 
-  const windowStartMs = new Date(`${date}T${String(Math.floor(startMins / 60)).padStart(2, "0")}:${String(startMins % 60).padStart(2, "0")}:00+05:30`).getTime();
-  const windowEndMs = new Date(`${date}T${String(Math.floor(endMins / 60)).padStart(2, "0")}:${String(endMins % 60).padStart(2, "0")}:00+05:30`).getTime();
-  const step = 60 * 60000;
-  const length = duration * 60000;
-  const minStartMs = Date.now() + 5 * 60000;
-  const available = [];
-  for (let cursor = windowStartMs; cursor + length <= windowEndMs; cursor += step) {
-    if (cursor < minStartMs) continue;
-    if (!blocked.some((item) => cursor < item.end && cursor + length > item.start)) {
-      available.push({ startIso: new Date(cursor).toISOString(), endIso: new Date(cursor + length).toISOString() });
+  const dayStartMs = new Date(`${date}T00:00:00+05:30`).getTime();
+  const dayEndMs = new Date(`${date}T23:59:59+05:30`).getTime();
+  const queryStartIso = new Date(dayStartMs - 8 * 3600_000).toISOString();
+  const queryEndIso = new Date(dayEndMs).toISOString();
+
+  const blockedByAgent = new Map<string, Array<{ start: number; end: number; reason: string }>>();
+  if (candidates.length > 0) {
+    const inList = candidates.map((c) => c.agentId).join(",");
+    const [bookingsResult, timeOffResult, breaksResult] = await Promise.all([
+      postgrest(
+        "Booking",
+        `select=id,agentId,scheduledAt,durationMins&agentId=in.(${inList})&status=in.(PENDING_PAYMENT,AWAITING_AGENT,ACCEPTED,CONFIRMED,ASSIGNED,ON_THE_WAY,ARRIVED,IN_PROGRESS)&scheduledAt=gte.${encodeURIComponent(queryStartIso)}&scheduledAt=lte.${encodeURIComponent(queryEndIso)}`,
+      ),
+      postgrest(
+        "AgentTimeOff",
+        `select=agentId,startAt,endAt&agentId=in.(${inList})&startAt=lte.${encodeURIComponent(queryEndIso)}&endAt=gte.${encodeURIComponent(queryStartIso)}`,
+      ),
+      postgrest(
+        "AgentBreak",
+        `select=agentId,startTime,endTime&agentId=in.(${inList})&dayOfWeek=eq.${day}`,
+      ).catch(() => ({ data: [] })),
+    ]);
+
+    const pushBlock = (aid: string, start: number, end: number, reason: string) => {
+      const list = blockedByAgent.get(aid) ?? [];
+      list.push({ start, end, reason });
+      blockedByAgent.set(aid, list);
+    };
+
+    for (const item of (bookingsResult.data ?? []) as Array<Record<string, unknown>>) {
+      if (excludeBookingId && item.id === excludeBookingId) continue;
+      const aid = String(item.agentId ?? "");
+      const startAt = new Date(String(item.scheduledAt)).getTime();
+      if (aid && Number.isFinite(startAt)) {
+        pushBlock(aid, startAt, startAt + Number(item.durationMins ?? 60) * 60_000, "BOOKED");
+      }
+    }
+    for (const item of (timeOffResult.data ?? []) as Array<Record<string, unknown>>) {
+      const aid = String(item.agentId ?? "");
+      if (aid) {
+        pushBlock(aid, new Date(String(item.startAt)).getTime(), new Date(String(item.endAt)).getTime(), "HOLIDAY");
+      }
+    }
+    for (const item of (breaksResult.data ?? []) as Array<Record<string, unknown>>) {
+      const aid = String(item.agentId ?? "");
+      if (aid) {
+        pushBlock(
+          aid,
+          new Date(`${date}T${String(item.startTime)}:00+05:30`).getTime(),
+          new Date(`${date}T${String(item.endTime)}:00+05:30`).getTime(),
+          "ON_BREAK",
+        );
+      }
     }
   }
+
+  const workingCandidates = candidates.filter((c) => !c.isClosed && c.closeMin > c.openMin);
+  const baseOpenMin = workingCandidates.length > 0
+    ? Math.min(9 * 60, ...workingCandidates.map((c) => c.openMin))
+    : 9 * 60;
+  const baseCloseMin = workingCandidates.length > 0
+    ? Math.max(20 * 60, ...workingCandidates.map((c) => c.closeMin))
+    : 20 * 60;
+
+  const minLeadStartMin = isTodayIst ? nowIstMins + leadTimeMins : baseOpenMin;
+  const gridStartMin = isTodayIst ? Math.max(baseOpenMin, minLeadStartMin) : baseOpenMin;
+  const gridEndMin = baseCloseMin;
+
+  const slotsList: Array<{
+    startIso: string;
+    endIso: string;
+    available: boolean;
+    availableAgentsCount: number;
+    unavailableReason: string | null;
+  }> = [];
+
+  for (let startMin = gridStartMin; startMin + duration <= gridEndMin; startMin += 60) {
+    const endMin = startMin + duration;
+    const slotStartMs = dayStartMs + startMin * 60_000;
+    const slotEndMs = dayStartMs + endMin * 60_000;
+
+    let freeCount = 0;
+    let sawBooked = false;
+    let sawHoliday = false;
+    let sawBreak = false;
+
+    for (const cand of candidates) {
+      if (cand.isClosed || startMin < cand.openMin || endMin > cand.closeMin) {
+        continue;
+      }
+      const blocks = blockedByAgent.get(cand.agentId) ?? [];
+      const hit = blocks.find((b) => slotStartMs < b.end && slotEndMs > b.start);
+      if (!hit) {
+        freeCount += 1;
+      } else if (hit.reason === "BOOKED") {
+        sawBooked = true;
+      } else if (hit.reason === "HOLIDAY") {
+        sawHoliday = true;
+      } else if (hit.reason === "ON_BREAK") {
+        sawBreak = true;
+      }
+    }
+
+    const reason = freeCount > 0
+      ? null
+      : candidates.length === 0
+      ? "NO_AGENT_AVAILABLE"
+      : sawBooked
+      ? "BOOKED"
+      : sawHoliday
+      ? "HOLIDAY"
+      : sawBreak
+      ? "ON_BREAK"
+      : "NO_AGENT_WORKING";
+
+    slotsList.push({
+      startIso: new Date(slotStartMs).toISOString(),
+      endIso: new Date(slotEndMs).toISOString(),
+      available: freeCount > 0,
+      availableAgentsCount: freeCount,
+      unavailableReason: reason,
+    });
+  }
+
   return {
     date,
     timezone: "Asia/Kolkata",
     durationMins: duration,
-    slots: available,
-    quotation: buildCustomerQuotation(effectiveHourlyRate, duration),
+    leadTimeMins,
+    slots: slotsList,
+    quotation: quotationPayload(),
   };
 }
 
@@ -1184,12 +1432,22 @@ async function createBooking(request: Request, claims: Awaited<ReturnType<typeof
   const rawAgent = typeof body?.agentId === "string" && body.agentId.trim() && body.agentId !== "ANY" ? body.agentId.trim() : null;
   const notes = typeof body?.notes === "string" && body.notes.trim() ? body.notes.trim().slice(0, 500) : null;
   const couponCode = typeof body?.couponCode === "string" && body.couponCode.trim() ? body.couponCode.trim().toUpperCase() : null;
+  const quantity = parsePositiveInt(body?.quantity, 1, 1, 20);
+  const extraUnits = parsePositiveInt(body?.extraUnits, 0, 0, 20);
+  const switchCount = parsePositiveInt(body?.switchCount, 0, 0, 50);
+  const socketCount = parsePositiveInt(body?.socketCount, 0, 0, 50);
+  const boardCount = parsePositiveInt(body?.boardCount, 1, 1, 20);
+  const switchVariant = normalizeSwitchVariant(body?.switchVariant);
   const headerKey = request.headers.get("idempotency-key")?.trim();
   const bodyKey = typeof body?.idempotencyKey === "string" ? body.idempotencyKey.trim() : "";
   const key = headerKey || bodyKey || `bk_${claims.userId.slice(0, 8)}_${newId().slice(0, 16)}`;
 
   if (typeof serviceId !== "string" || typeof addressId !== "string" || typeof scheduledAt !== "string" || !Number.isInteger(durationMins)) {
     return errorResponse("VALIDATION_ERROR", "Service, address, schedule time, and duration are required.", 400);
+  }
+  const scheduledAtMs = new Date(scheduledAt).getTime();
+  if (!Number.isFinite(scheduledAtMs) || scheduledAtMs < Date.now() + 55 * 60_000) {
+    return errorResponse("VALIDATION_ERROR", "Selected booking time must be at least 1 hour from the current time.", 400);
   }
   const requestedPaymentMode = typeof body?.paymentMode === "string" ? body.paymentMode.trim().toUpperCase() : "PREPAID_ONLINE";
   if (requestedPaymentMode === "COD" || requestedPaymentMode === "CASH" || requestedPaymentMode === "CASH_ON_DELIVERY") {
@@ -1224,7 +1482,7 @@ async function createBooking(request: Request, claims: Awaited<ReturnType<typeof
     }
   }
   try {
-    let booking = await rpc("bookamigo_create_booking", {
+    let booking = await rpc("bookamigo_create_booking_with_options", {
       p_customer_id: claims.userId,
       p_service_id: serviceId,
       p_agent_id: rawAgent,
@@ -1233,6 +1491,12 @@ async function createBooking(request: Request, claims: Awaited<ReturnType<typeof
       p_duration_mins: durationMins,
       p_notes: notes,
       p_idempotency_key: key,
+      p_quantity: quantity,
+      p_extra_units: extraUnits,
+      p_switch_count: switchCount,
+      p_socket_count: socketCount,
+      p_board_count: boardCount,
+      p_switch_variant: switchVariant,
     }) as Record<string, unknown>;
 
     if (couponCode && booking?.id && !booking.couponId) {
@@ -1752,6 +2016,11 @@ export async function handleRequest(request: Request) {
       const data = await createVerificationDocUploadUrl(request, claims);
       return data instanceof Response ? data : json(withMeta({ ok: true, data }));
     }
+    if (path === "agent/profile/bio-audio-upload-url" && request.method === "POST") {
+      const claims = await verifyAgentOnboardingJwt(request);
+      const data = await createBioAudioUploadUrl(request, claims);
+      return data instanceof Response ? data : json(withMeta({ ok: true, data }));
+    }
     if (path === "agent/profile" && (request.method === "GET" || request.method === "PATCH")) {
       const claims = await verifyAgentOnboardingJwt(request);
       const data = request.method === "GET" ? await getAgentOnboardingProfile(claims) : await patchAgentOnboardingProfile(request, claims);
@@ -1768,6 +2037,21 @@ export async function handleRequest(request: Request) {
       if (claims.role !== "CUSTOMER") return errorResponse("FORBIDDEN", "This profile is not available for your role.", 403);
       const data = request.method === "GET" ? await profile(request, claims) : await updateProfile(request, claims);
       return data instanceof Response ? data : json(withMeta({ ok: true, data }));
+    }
+    if (path === "customer/places/search" && request.method === "GET") {
+      await verifyBookAmigoJwt(request);
+      const q = new URL(request.url).searchParams.get("q") ?? "";
+      return json(withMeta({ ok: true, data: await searchCustomerPlaces(q) }));
+    }
+    if (path === "customer/places/reverse" && request.method === "GET") {
+      await verifyBookAmigoJwt(request);
+      const sp = new URL(request.url).searchParams;
+      const lat = Number(sp.get("lat"));
+      const lng = Number(sp.get("lng"));
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        return errorResponse("VALIDATION_ERROR", "Valid latitude and longitude are required.", 400);
+      }
+      return json(withMeta({ ok: true, data: await reverseCustomerPlace(lat, lng) }));
     }
     if (path === "customer/addresses" && (request.method === "GET" || request.method === "POST")) {
       const claims = await verifyBookAmigoJwt(request);

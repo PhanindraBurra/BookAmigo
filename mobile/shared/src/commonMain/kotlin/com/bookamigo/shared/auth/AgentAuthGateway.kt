@@ -78,6 +78,15 @@ object AgentAuthValidator {
         return null
     }
 
+    fun validateOptionalEmailAddress(rawEmail: String): String? {
+        val email = rawEmail.trim()
+        if (email.isEmpty()) return null
+        if (email.contains(' ') || !emailRegex.matches(email)) {
+            return "Please enter a valid email address (e.g., name@example.com) or leave blank."
+        }
+        return null
+    }
+
     fun validateStrongPassword(rawPassword: String): String? {
         if (rawPassword.length < 8 || rawPassword.length > 128) {
             return "Password must be 8–128 characters long."

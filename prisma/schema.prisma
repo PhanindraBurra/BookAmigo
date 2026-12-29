@@ -160,6 +160,7 @@ model AgentProfile {
   languages          String[]    @default([])
   profilePhotoPath   String?
   hourlyRateInr      Int?
+  servicesConfiguredAt DateTime?
   baseLat            Float?
   baseLng            Float?
   coverageRadius     Int         @default(10)
@@ -402,6 +403,9 @@ model Booking {
   coupon        Coupon?       @relation(fields: [couponId], references: [id])
   notes         String?
   idempotencyKey String?
+  queueStartedAt DateTime?
+  adminEscalatedAt DateTime?
+  needsAdminAllocation Boolean @default(false)
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
@@ -419,6 +423,8 @@ model Booking {
 
   @@index([customerId, status])
   @@index([agentId, scheduledAt])
+  @@index([status, createdAt])
+  @@index([needsAdminAllocation, status, queueStartedAt])
   @@unique([customerId, idempotencyKey])
 }
 

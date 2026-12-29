@@ -79,6 +79,11 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
     private var filePickerDeferred: CompletableDeferred<SelectedFile?>? = null
     private var mediaCaptureDeferred: CompletableDeferred<MediaPickResult>? = null
     private var locationPermissionDeferred: CompletableDeferred<Boolean>? = null
+    private var audioPermissionDeferred: CompletableDeferred<Boolean>? = null
+    private var speechCaptureDeferred: CompletableDeferred<com.bookamigo.shared.platform.VoiceCaptureResult>? = null
+    private var mediaRecorder: android.media.MediaRecorder? = null
+    private var recordedAudioFile: java.io.File? = null
+    private var voicePlayer: android.media.MediaPlayer? = null
     private var locationCallback: LocationCallback? = null
     private var razorpayDeferred: CompletableDeferred<RazorpayCheckoutResult>? = null
     private var pendingRazorpayOrderId: String? = null
@@ -182,6 +187,48 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
             locationPermissionDeferred = null
         }
 
+    private val audioPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            audioPermissionDeferred?.complete(granted)
+            audioPermissionDeferred = null
+        }
+
+    private val speechRecognizeLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val deferred = speechCaptureDeferred ?: return@registerForActivityResult
+            speechCaptureDeferred = null
+            if (result.resultCode != RESULT_OK || result.data == null) {
+                deferred.complete(com.bookamigo.shared.platform.VoiceCaptureResult.Cancelled)
+                return@registerForActivityResult
+            }
+            val matches = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+            val transcript = matches?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+            val audioUri = result.data?.data
+            val audioFile = audioUri?.let { uri ->
+                readUriToSelectedFile(uri)?.let { sf ->
+                    val ext = when {
+                        sf.mimeType.contains("mp4") || sf.mimeType.contains("m4a") -> "m4a"
+                        sf.mimeType.contains("wav") -> "wav"
+                        sf.mimeType.contains("amr") -> "amr"
+                        else -> "3gp"
+                    }
+                    sf.copy(
+                        fileName = if (sf.fileName.contains('.')) sf.fileName else "voice-bio-${System.currentTimeMillis()}.$ext",
+                    )
+                }
+            }
+            if (transcript == null && audioFile == null) {
+                deferred.complete(com.bookamigo.shared.platform.VoiceCaptureResult.Error("No speech was detected. Please try speaking clearly."))
+            } else {
+                deferred.complete(
+                    com.bookamigo.shared.platform.VoiceCaptureResult.Success(
+                        transcript = transcript,
+                        audioFile = audioFile,
+                    )
+                )
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         AndroidAppContext.applicationContext = applicationContext
         AndroidDirectionsBridge.open = { lat, lng, addr, label ->
@@ -222,6 +269,7 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
         runCatching { wireFirebaseAdapters() }
         wireRazorpayAdapter()
         wireLocationAdapter()
+        wireVoiceBioAdapter()
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val handled = com.bookamigo.shared.platform.AndroidBackBridge.onBack?.invoke() ?: false
@@ -247,6 +295,7 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
                     platform = platformName(),
                     apiBaseUrl = BuildConfig.API_BASE_URL,
                     marketplaceBaseUrl = BuildConfig.MARKETPLACE_BASE_URL.takeIf { it.isNotBlank() },
+                    introVideoUri = "android.resource://$packageName/${R.raw.bookamigo_intro}",
                 )
             }
         }
@@ -698,6 +747,176 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
             override fun stopUpdates() {
                 locationCallback?.let(client::removeLocationUpdates)
                 locationCallback = null
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        runCatching { mediaRecorder?.release() }
+        mediaRecorder = null
+        runCatching { voicePlayer?.release() }
+        voicePlayer = null
+        super.onDestroy()
+    }
+
+    private suspend fun ensureAudioPermission(): Boolean {
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) return true
+        val deferred = CompletableDeferred<Boolean>()
+        audioPermissionDeferred = deferred
+        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        return deferred.await()
+    }
+
+    private fun wireVoiceBioAdapter() {
+        com.bookamigo.shared.platform.AndroidVoiceBioBridge.adapter = object : com.bookamigo.shared.platform.VoiceBioAdapter {
+            override fun isSpeechRecognitionSupported(): Boolean {
+                val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                return intent.resolveActivity(packageManager) != null
+            }
+
+            override fun isAudioRecordingSupported(): Boolean = true
+
+            override suspend fun speakAndTranscribe(languageTag: String): com.bookamigo.shared.platform.VoiceCaptureResult {
+                if (!isSpeechRecognitionSupported()) {
+                    return com.bookamigo.shared.platform.VoiceCaptureResult.Error(
+                        "Speech-to-text app is unavailable on this device. Use Record Voice Clip instead.",
+                    )
+                }
+                if (!ensureAudioPermission()) {
+                    return com.bookamigo.shared.platform.VoiceCaptureResult.PermissionDenied(
+                        "Microphone permission is needed to speak your About You introduction.",
+                    )
+                }
+                val deferred = CompletableDeferred<com.bookamigo.shared.platform.VoiceCaptureResult>()
+                speechCaptureDeferred = deferred
+                val speechIntent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(
+                        android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                        android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                    )
+                    putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+                    putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag)
+                    putExtra(android.speech.RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
+                    putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Want to talk about you? Speak now...")
+                    putExtra("android.speech.extra.GET_AUDIO", true)
+                    putExtra("android.speech.extra.GET_AUDIO_FORMAT", "audio/AMR")
+                }
+                runCatching { speechRecognizeLauncher.launch(speechIntent) }.onFailure { err ->
+                    speechCaptureDeferred = null
+                    deferred.complete(
+                        com.bookamigo.shared.platform.VoiceCaptureResult.Error(
+                            err.message ?: "Unable to launch speech recognition.",
+                        ),
+                    )
+                }
+                return deferred.await()
+            }
+
+            override suspend fun startAudioRecording(): Result<Unit> {
+                if (!ensureAudioPermission()) {
+                    return Result.failure(IllegalStateException("Microphone permission was denied."))
+                }
+                return runCatching {
+                    mediaRecorder?.release()
+                    mediaRecorder = null
+                    val outFile = java.io.File(cacheDir, "voice-bio-${System.currentTimeMillis()}.m4a")
+                    recordedAudioFile = outFile
+                    val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        android.media.MediaRecorder(this@MainActivity)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        android.media.MediaRecorder()
+                    }
+                    rec.apply {
+                        setAudioSource(android.media.MediaRecorder.AudioSource.MIC)
+                        setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
+                        setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
+                        setAudioEncodingBitRate(64000)
+                        setAudioSamplingRate(44100)
+                        setMaxDuration(90_000)
+                        setOutputFile(outFile.absolutePath)
+                        prepare()
+                        start()
+                    }
+                    mediaRecorder = rec
+                }.onFailure {
+                    runCatching { mediaRecorder?.release() }
+                    mediaRecorder = null
+                }
+            }
+
+            override suspend fun stopAudioRecording(): com.bookamigo.shared.platform.VoiceCaptureResult {
+                val rec = mediaRecorder ?: return com.bookamigo.shared.platform.VoiceCaptureResult.Error("No recording in progress.")
+                mediaRecorder = null
+                val outFile = recordedAudioFile
+                recordedAudioFile = null
+                return runCatching {
+                    rec.stop()
+                    rec.release()
+                    val bytes = outFile?.takeIf { it.exists() }?.readBytes() ?: ByteArray(0)
+                    outFile?.delete()
+                    if (bytes.isEmpty()) {
+                        com.bookamigo.shared.platform.VoiceCaptureResult.Error("Recorded audio was empty. Try again.")
+                    } else {
+                        com.bookamigo.shared.platform.VoiceCaptureResult.Success(
+                            transcript = null,
+                            audioFile = SelectedFile(
+                                fileName = "voice-bio-${System.currentTimeMillis()}.m4a",
+                                mimeType = "audio/mp4",
+                                bytes = bytes,
+                            ),
+                        )
+                    }
+                }.getOrElse { err ->
+                    runCatching { rec.release() }
+                    outFile?.delete()
+                    com.bookamigo.shared.platform.VoiceCaptureResult.Error(err.message ?: "Recording failed. Please try again.")
+                }
+            }
+
+            override suspend fun playAudio(bytes: ByteArray): Result<Unit> = runCatching {
+                stopPlayback()
+                val tmp = java.io.File(cacheDir, "preview-voice-bio-${System.currentTimeMillis()}.m4a")
+                tmp.writeBytes(bytes)
+                val mp = android.media.MediaPlayer()
+                mp.setDataSource(tmp.absolutePath)
+                mp.setOnCompletionListener {
+                    runCatching { it.release() }
+                    voicePlayer = null
+                    tmp.delete()
+                }
+                mp.prepare()
+                mp.start()
+                voicePlayer = mp
+            }
+
+            override suspend fun playAudioUrl(url: String): Result<Unit> = runCatching {
+                stopPlayback()
+                val mp = android.media.MediaPlayer()
+                mp.setAudioAttributes(
+                    android.media.AudioAttributes.Builder()
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                        .build(),
+                )
+                mp.setDataSource(url)
+                mp.setOnPreparedListener { it.start() }
+                mp.setOnCompletionListener {
+                    runCatching { it.release() }
+                    voicePlayer = null
+                }
+                mp.prepareAsync()
+                voicePlayer = mp
+            }
+
+            override fun stopPlayback() {
+                runCatching { voicePlayer?.stop() }
+                runCatching { voicePlayer?.release() }
+                voicePlayer = null
             }
         }
     }

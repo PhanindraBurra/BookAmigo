@@ -1,5 +1,8 @@
 package com.bookamigo.shared.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,6 +18,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.WorkOutline
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
@@ -25,6 +29,7 @@ import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
 import com.bookamigo.shared.platform.AppConfig
 import com.bookamigo.shared.platform.NotificationDeepLinkBus
+import com.bookamigo.shared.platform.PlatformIntroVideoOverlay
 import com.bookamigo.shared.platform.createPlatformTokenStorage
 import com.bookamigo.shared.platform.createPushNotificationAdapter
 import com.bookamigo.shared.theme.BookAmigoBrandColors
@@ -67,13 +72,18 @@ sealed class Screen {
     data class CustomerChooseBestAgent(val categoryId: String, val categoryName: String) : Screen()
     data class CustomerProfessionals(val service: ServiceDto) : Screen()
     data class CustomerProfessionalDetail(val service: ServiceDto, val agentId: String) : Screen()
-    data class CustomerBook(val service: ServiceDto, val agentId: String? = null) : Screen()
+    data class CustomerBook(
+        val service: ServiceDto,
+        val agentId: String? = null,
+        val initialSpec: BookingServiceSpec = BookingServiceSpec(),
+    ) : Screen()
     data class CustomerBookAddress(
         val service: ServiceDto,
         val durationMins: Int,
         val couponCode: String?,
         val discountPaise: Int,
         val agentId: String? = null,
+        val spec: BookingServiceSpec = BookingServiceSpec(),
     ) : Screen()
     data class CustomerBookSummary(
         val service: ServiceDto,
@@ -82,6 +92,7 @@ sealed class Screen {
         val discountPaise: Int,
         val address: AddressDto,
         val agentId: String? = null,
+        val spec: BookingServiceSpec = BookingServiceSpec(),
     ) : Screen()
     data object CustomerBookings : Screen()
     data class CustomerTracking(val bookingId: String) : Screen()
@@ -132,8 +143,13 @@ fun BookAmigoApp(
     platform: String,
     apiBaseUrl: String = "https://bndavxvdlrmfumiywbcs.supabase.co/functions/v1/auth",
     marketplaceBaseUrl: String? = null,
+    introVideoUri: String? = null,
 ) {
     BookAmigoTheme {
+        var showIntroVideo by rememberSaveable(introVideoUri) {
+            mutableStateOf(!introVideoUri.isNullOrBlank())
+        }
+        Box(modifier = Modifier.fillMaxSize()) {
         val scope = rememberCoroutineScope()
         val tokenStorage = remember { createPlatformTokenStorage() }
         val apiClient = remember(apiBaseUrl, marketplaceBaseUrl) {
@@ -592,8 +608,9 @@ fun BookAmigoApp(
                             replaceRoot(if (user.role == UserRole.AGENT) Screen.AgentDashboard else Screen.CustomerHome)
                         },
                         onNavigateRegister = { navigateTo(Screen.Register) },
-                        onNavigatePhoneOtp = { role -> replaceRoot(Screen.PhoneOtp(role)) },
+                        onNavigatePhoneOtp = { role -> navigateTo(Screen.PhoneOtp(role)) },
                         onSelectAgentLogin = { navigateTo(Screen.AgentLogin) },
+                        onBack = { if (backStack.size > 1) navigateBack() else replaceRoot(Screen.PhoneOtp("CUSTOMER")) },
                     )
 
                     is Screen.PhoneOtp -> {
@@ -665,6 +682,7 @@ fun BookAmigoApp(
                             },
                             onAgentRegister = { navigateTo(Screen.AgentRegister) },
                             onAgentEmailLogin = { navigateTo(Screen.AgentLogin) },
+                            onBack = if (backStack.size > 1) { { navigateBack() } } else null,
                         )
                     }
 
@@ -696,7 +714,14 @@ fun BookAmigoApp(
                         apiClient = apiClient,
                         onBack = { navigateBack() },
                         onSelectAddress = { navigateTo(Screen.CustomerAddresses) },
-                        onSelectService = { svc -> navigateTo(Screen.CustomerBook(svc)) },
+                        onSelectService = { svc, qty ->
+                            navigateTo(
+                                Screen.CustomerBook(
+                                    service = svc,
+                                    initialSpec = BookingServiceSpec(quantity = qty.coerceAtLeast(1)),
+                                ),
+                            )
+                        },
                         onChooseBestAgent = {
                             navigateTo(Screen.CustomerChooseBestAgent(active.categoryId, active.categoryName))
                         },
@@ -732,7 +757,8 @@ fun BookAmigoApp(
                         service = active.service,
                         apiClient = apiClient,
                         initialAgentId = active.agentId,
-                        onNextAddress = { durationMins, couponCode, discountPaise ->
+                        initialSpec = active.initialSpec,
+                        onNextAddress = { durationMins, couponCode, discountPaise, spec ->
                             navigateTo(
                                 Screen.CustomerBookAddress(
                                     service = active.service,
@@ -740,6 +766,7 @@ fun BookAmigoApp(
                                     couponCode = couponCode,
                                     discountPaise = discountPaise,
                                     agentId = active.agentId,
+                                    spec = spec,
                                 )
                             )
                         },
@@ -751,6 +778,7 @@ fun BookAmigoApp(
                         durationMins = active.durationMins,
                         discountPaise = active.discountPaise,
                         apiClient = apiClient,
+                        spec = active.spec,
                         onNextSummary = { address ->
                             navigateTo(
                                 Screen.CustomerBookSummary(
@@ -760,6 +788,7 @@ fun BookAmigoApp(
                                     discountPaise = active.discountPaise,
                                     address = address,
                                     agentId = active.agentId,
+                                    spec = active.spec,
                                 )
                             )
                         },
@@ -775,6 +804,7 @@ fun BookAmigoApp(
                         apiClient = apiClient,
                         currentUser = currentUser,
                         initialAgentId = active.agentId,
+                        spec = active.spec,
                         onBrowseProfessionals = { navigateTo(Screen.CustomerProfessionals(active.service)) },
                         onBookingCreated = { bookingId ->
                             backStack.clear()
@@ -1249,6 +1279,17 @@ fun BookAmigoApp(
                     )
                     Screen.Support -> SupportScreen(apiClient)
                 }
+            }
+        }
+
+            AnimatedVisibility(
+                visible = showIntroVideo && !introVideoUri.isNullOrBlank(),
+                exit = fadeOut(animationSpec = tween(250)),
+            ) {
+                PlatformIntroVideoOverlay(
+                    videoUri = introVideoUri.orEmpty(),
+                    onFinished = { showIntroVideo = false },
+                )
             }
         }
     }

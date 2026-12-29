@@ -27,6 +27,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -68,6 +70,9 @@ import com.bookamigo.shared.model.SaveAgentServicesRequest
 import com.bookamigo.shared.network.ApiResult
 import com.bookamigo.shared.network.BookAmigoApiClient
 import com.bookamigo.shared.theme.BookAmigoBrandColors
+import com.bookamigo.shared.ui.components.ServiceVisualThumbnail
+import com.bookamigo.shared.ui.components.serviceCategoryDrawable
+import com.bookamigo.shared.ui.components.serviceSubCategoryDrawable
 import kotlinx.coroutines.launch
 
 /**
@@ -86,18 +91,21 @@ internal fun validateAgentServiceConfiguration(
         errors["services"] = "Select at least one service category and offering."
     }
     val defaultRate = defaultRateInrInput.trim().toIntOrNull()
-    if (defaultRateInrInput.isBlank() || defaultRate == null || defaultRate <= 0) {
-        errors["defaultRate"] = "Enter a valid positive hourly rate in ₹ INR."
+    if (defaultRateInrInput.isNotBlank() && (defaultRate == null || defaultRate <= 0)) {
+        errors["defaultRate"] = "Enter a valid positive hourly rate in ₹ INR, or leave blank."
     }
     val radius = radiusKmInput.trim().toIntOrNull()
     if (radiusKmInput.isBlank() || radius == null || radius < minRadiusKm || radius > maxRadiusKm) {
         errors["radius"] = "Enter a valid service radius between $minRadiusKm and $maxRadiusKm km."
     }
     for (serviceId in selectedServiceIds) {
-        val raw = perServiceRatesInr[serviceId].orEmpty().ifBlank { defaultRateInrInput }
-        val parsed = raw.trim().toIntOrNull()
-        if (parsed == null || parsed <= 0) {
-            errors["rate:$serviceId"] = "Enter a valid positive ₹ rate."
+        val explicitRaw = perServiceRatesInr[serviceId].orEmpty().trim()
+        val effectiveRaw = explicitRaw.ifBlank { defaultRateInrInput.trim() }
+        if (effectiveRaw.isNotEmpty()) {
+            val parsed = effectiveRaw.toIntOrNull()
+            if (parsed == null || parsed <= 0) {
+                errors["rate:$serviceId"] = "Enter a valid positive ₹ rate, or leave blank."
+            }
         }
     }
     return errors
@@ -126,6 +134,8 @@ fun AgentServiceConfigScreen(
 
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
+    var expandedCategoryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedSubClusterByCat by remember { mutableStateOf<Map<String, String?>>(emptyMap()) }
     var configResponse by remember { mutableStateOf<AgentServicesConfigResponse?>(null) }
 
     var searchQuery by remember { mutableStateOf("") }
@@ -148,7 +158,7 @@ fun AgentServiceConfigScreen(
                 configResponse = res.data
                 // Only pre-check services when this agent has explicitly saved Screen 07 configuration;
                 // otherwise present every category and offering with unchecked boxes so the user selects intentionally.
-                val hasSavedConfiguration = res.data.configuration.hourlyRateInr != null
+                val hasSavedConfiguration = res.data.configuration.servicesConfigured || res.data.configuration.hourlyRateInr != null
                 val selected = if (hasSavedConfiguration) res.data.selectedServices else emptyList()
                 selectedServiceIds = selected.map { it.serviceId }.toSet()
                 serviceRatesInr = selected.associate { it.serviceId to it.rateInr.toString() }
@@ -222,10 +232,9 @@ fun AgentServiceConfigScreen(
             selectedServiceIds = selectedServiceIds + primaryService.id
             if (serviceRatesInr[primaryService.id].isNullOrBlank()) {
                 val fallbackInr = defaultRateInput.trim().toIntOrNull()?.takeIf { it > 0 }
-                    ?: (primaryService.basePrice / 100).coerceAtLeast(1)
-                serviceRatesInr = serviceRatesInr + (primaryService.id to fallbackInr.toString())
-                if (defaultRateInput.isBlank()) {
-                    defaultRateInput = fallbackInr.toString()
+                    ?: (primaryService.basePrice / 100).takeIf { it > 0 }
+                if (fallbackInr != null) {
+                    serviceRatesInr = serviceRatesInr + (primaryService.id to fallbackInr.toString())
                 }
             }
             if (primaryService.id !in serviceActiveMap) {
@@ -244,10 +253,9 @@ fun AgentServiceConfigScreen(
             selectedServiceIds = selectedServiceIds + serviceId
             if (serviceRatesInr[serviceId].isNullOrBlank()) {
                 val fallbackInr = defaultRateInput.trim().toIntOrNull()?.takeIf { it > 0 }
-                    ?: (basePricePaise / 100).coerceAtLeast(1)
-                serviceRatesInr = serviceRatesInr + (serviceId to fallbackInr.toString())
-                if (defaultRateInput.isBlank()) {
-                    defaultRateInput = fallbackInr.toString()
+                    ?: (basePricePaise / 100).takeIf { it > 0 }
+                if (fallbackInr != null) {
+                    serviceRatesInr = serviceRatesInr + (serviceId to fallbackInr.toString())
                 }
             }
             if (serviceId !in serviceActiveMap) {
@@ -275,10 +283,10 @@ fun AgentServiceConfigScreen(
         validationErrors = errors
         if (errors.isNotEmpty()) return
 
-        val defaultRate = defaultRateInput.trim().toInt()
-        val radiusKm = radiusInput.trim().toInt()
+        val defaultRate = defaultRateInput.trim().toIntOrNull()?.takeIf { it > 0 }
+        val radiusKm = radiusInput.trim().toIntOrNull() ?: return
         val items = selectedServiceIds.map { sid ->
-            val rate = (serviceRatesInr[sid].orEmpty().ifBlank { defaultRateInput }).trim().toInt()
+            val rate = (serviceRatesInr[sid].orEmpty().ifBlank { defaultRateInput }).trim().toIntOrNull()?.takeIf { it > 0 } ?: 0
             AgentServiceItemRequest(
                 serviceId = sid,
                 rateInr = rate,
@@ -470,11 +478,21 @@ fun AgentServiceConfigScreen(
                     Text(err, style = MaterialTheme.typography.bodySmall, color = BookAmigoBrandColors.Error)
                 }
 
-                // Authoritative 18 Categories List
+                // Authoritative 18 Categories List with Document-Based Sub-Categories
                 filteredCategories.forEach { category ->
                     val catSelectedCount = category.services.count { it.id in selectedServiceIds }
                     val isCategorySelected = catSelectedCount > 0
+                    val isCategoryExpanded = (category.id in expandedCategoryIds) || isCategorySelected || searchQuery.isNotBlank()
                     val description = descriptionBySlug[category.slug.lowercase()].orEmpty()
+                    val subGroups = category.services.groupBy { svc ->
+                        svc.cluster?.takeIf { it.isNotBlank() } ?: "General Services"
+                    }
+                    val activeSubFilter = selectedSubClusterByCat[category.id]
+                    val displayedSubGroups = if (activeSubFilter != null && subGroups.containsKey(activeSubFilter)) {
+                        subGroups.filterKeys { it == activeSubFilter }
+                    } else {
+                        subGroups
+                    }
 
                     Surface(
                         shape = RoundedCornerShape(18.dp),
@@ -494,7 +512,11 @@ fun AgentServiceConfigScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable(enabled = category.isActive && category.services.isNotEmpty()) {
-                                        toggleCategorySelection(category)
+                                        expandedCategoryIds = if (isCategoryExpanded && !isCategorySelected) {
+                                            expandedCategoryIds - category.id
+                                        } else {
+                                            expandedCategoryIds + category.id
+                                        }
                                     },
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -502,7 +524,10 @@ fun AgentServiceConfigScreen(
                                 Checkbox(
                                     checked = isCategorySelected,
                                     onCheckedChange = if (category.isActive && category.services.isNotEmpty()) {
-                                        { toggleCategorySelection(category) }
+                                        {
+                                            toggleCategorySelection(category)
+                                            expandedCategoryIds = expandedCategoryIds + category.id
+                                        }
                                     } else null,
                                     enabled = category.isActive && category.services.isNotEmpty(),
                                     colors = CheckboxDefaults.colors(
@@ -510,6 +535,13 @@ fun AgentServiceConfigScreen(
                                         checkmarkColor = BookAmigoBrandColors.PrimaryNavy,
                                         uncheckedColor = BookAmigoBrandColors.SecondaryText,
                                     ),
+                                )
+                                ServiceVisualThumbnail(
+                                    drawable = serviceCategoryDrawable(category.slug.ifBlank { category.name }),
+                                    contentDescription = category.name,
+                                    size = 44.dp,
+                                    cornerRadius = 11.dp,
+                                    highlighted = isCategorySelected,
                                 )
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
@@ -525,96 +557,221 @@ fun AgentServiceConfigScreen(
                                             color = BookAmigoBrandColors.SecondaryText,
                                         )
                                     }
+                                    if (subGroups.size > 1) {
+                                        Text(
+                                            text = "${subGroups.size} sub-categories · $catSelectedCount/${category.services.size} selected",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = BookAmigoBrandColors.PrimaryNavy,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
                                 }
                                 if (!category.isActive) {
                                     VerificationStatusBadge(label = "Inactive", isPositive = false, isWarning = true)
+                                } else if (category.services.isNotEmpty()) {
+                                    Icon(
+                                        imageVector = if (isCategoryExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.ExpandMore,
+                                        contentDescription = if (isCategoryExpanded) "Collapse sub-categories" else "Expand sub-categories",
+                                        tint = BookAmigoBrandColors.PrimaryNavy,
+                                    )
                                 }
                             }
 
-                            if (isCategorySelected && category.services.isNotEmpty()) {
-                                category.services.forEach { service ->
-                                    val serviceSelected = service.id in selectedServiceIds
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = if (serviceSelected) BookAmigoBrandColors.LightBackground else BookAmigoBrandColors.White,
-                                        border = BorderStroke(1.dp, BookAmigoBrandColors.BorderSubtle),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(12.dp),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            if (isCategoryExpanded && category.services.isNotEmpty()) {
+                                if (subGroups.size > 1) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = "Sub-categories",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = BookAmigoBrandColors.PrimaryNavy,
+                                        )
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable { toggleSingleService(service.id, service.basePrice) },
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            FilterChip(
+                                                selected = activeSubFilter == null,
+                                                onClick = {
+                                                    selectedSubClusterByCat = selectedSubClusterByCat + (category.id to null)
+                                                },
+                                                label = { Text("All (${subGroups.size})") },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = BookAmigoBrandColors.PrimaryNavy,
+                                                    selectedLabelColor = BookAmigoBrandColors.GoldenYellowHighlight,
+                                                ),
+                                            )
+                                            subGroups.forEach { (clusterName, clusterSvcs) ->
+                                                val clusterSelCount = clusterSvcs.count { it.id in selectedServiceIds }
+                                                val selected = activeSubFilter == clusterName
+                                                FilterChip(
+                                                    selected = selected,
+                                                    onClick = {
+                                                        selectedSubClusterByCat = selectedSubClusterByCat + (
+                                                            category.id to if (selected) null else clusterName
+                                                        )
+                                                    },
+                                                    label = {
+                                                        Text(
+                                                            if (clusterSelCount > 0) "$clusterName ($clusterSelCount/${clusterSvcs.size})"
+                                                            else clusterName,
+                                                        )
+                                                    },
+                                                    colors = FilterChipDefaults.filterChipColors(
+                                                        selectedContainerColor = BookAmigoBrandColors.PrimaryNavy,
+                                                        selectedLabelColor = BookAmigoBrandColors.GoldenYellowHighlight,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                displayedSubGroups.forEach { (clusterName, clusterSvcs) ->
+                                    val allClusterSelected = clusterSvcs.all { it.id in selectedServiceIds }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            ServiceVisualThumbnail(
+                                                drawable = serviceSubCategoryDrawable(clusterName, category.slug.ifBlank { category.name }),
+                                                contentDescription = clusterName,
+                                                size = 30.dp,
+                                                cornerRadius = 8.dp,
+                                            )
+                                            Text(
+                                                text = clusterName,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = BookAmigoBrandColors.PrimaryNavy,
+                                            )
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                val ids = clusterSvcs.map { it.id }.toSet()
+                                                if (allClusterSelected) {
+                                                    selectedServiceIds = selectedServiceIds - ids
+                                                } else {
+                                                    selectedServiceIds = selectedServiceIds + ids
+                                                    clusterSvcs.forEach { s ->
+                                                        if (!serviceRatesInr.containsKey(s.id)) {
+                                                            val defRate = (s.basePrice / 100).takeIf { it > 0 }?.toString()
+                                                                ?: defaultRateInput.ifBlank { "149" }
+                                                            serviceRatesInr = serviceRatesInr + (s.id to defRate)
+                                                        }
+                                                    }
+                                                }
+                                                validationErrors = validationErrors - "services"
+                                            },
+                                        ) {
+                                            Text(
+                                                text = if (allClusterSelected) "Clear" else "Select all (${clusterSvcs.size})",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = BookAmigoBrandColors.PrimaryNavy,
+                                            )
+                                        }
+                                    }
+
+                                    clusterSvcs.forEach { service ->
+                                        val serviceSelected = service.id in selectedServiceIds
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (serviceSelected) BookAmigoBrandColors.LightBackground else BookAmigoBrandColors.White,
+                                            border = BorderStroke(1.dp, BookAmigoBrandColors.BorderSubtle),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp),
                                             ) {
                                                 Row(
-                                                    modifier = Modifier.weight(1f),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clickable { toggleSingleService(service.id, service.basePrice) },
                                                     verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
                                                 ) {
-                                                    Checkbox(
-                                                        checked = serviceSelected,
-                                                        onCheckedChange = { toggleSingleService(service.id, service.basePrice) },
-                                                        colors = CheckboxDefaults.colors(
-                                                            checkedColor = BookAmigoBrandColors.SecondaryGold,
-                                                            checkmarkColor = BookAmigoBrandColors.PrimaryNavy,
-                                                            uncheckedColor = BookAmigoBrandColors.SecondaryText,
-                                                        ),
-                                                    )
-                                                    Text(
-                                                        text = service.name,
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = BookAmigoBrandColors.PrimaryText,
-                                                    )
-                                                }
-                                            }
-                                            if (serviceSelected) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                                ) {
-                                                    OutlinedTextField(
-                                                        value = serviceRatesInr[service.id].orEmpty(),
-                                                        onValueChange = { raw ->
-                                                            val clean = raw.filter { it.isDigit() }.take(6)
-                                                            serviceRatesInr = serviceRatesInr + (service.id to clean)
-                                                            validationErrors = validationErrors - "rate:${service.id}"
-                                                        },
-                                                        label = { Text("Hourly Rate (₹)") },
-                                                        prefix = { Text("₹ ") },
-                                                        singleLine = true,
-                                                        isError = validationErrors.containsKey("rate:${service.id}"),
-                                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                        colors = serviceFieldColors(),
-                                                        shape = RoundedCornerShape(10.dp),
+                                                    Row(
                                                         modifier = Modifier.weight(1f),
-                                                    )
-                                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                        Text(
-                                                            text = if (serviceActiveMap[service.id] != false) "Active" else "Paused",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = BookAmigoBrandColors.SecondaryText,
-                                                        )
-                                                        Switch(
-                                                            checked = serviceActiveMap[service.id] ?: true,
-                                                            onCheckedChange = { checked ->
-                                                                serviceActiveMap = serviceActiveMap + (service.id to checked)
-                                                            },
-                                                            colors = SwitchDefaults.colors(
-                                                                checkedThumbColor = BookAmigoBrandColors.White,
-                                                                checkedTrackColor = BookAmigoBrandColors.PrimaryNavy,
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    ) {
+                                                        Checkbox(
+                                                            checked = serviceSelected,
+                                                            onCheckedChange = { toggleSingleService(service.id, service.basePrice) },
+                                                            colors = CheckboxDefaults.colors(
+                                                                checkedColor = BookAmigoBrandColors.SecondaryGold,
+                                                                checkmarkColor = BookAmigoBrandColors.PrimaryNavy,
+                                                                uncheckedColor = BookAmigoBrandColors.SecondaryText,
                                                             ),
+                                                        )
+                                                        ServiceVisualThumbnail(
+                                                            drawable = serviceSubCategoryDrawable(service.cluster ?: clusterName, category.slug.ifBlank { category.name }, service.name),
+                                                            contentDescription = service.name,
+                                                            size = 38.dp,
+                                                            cornerRadius = 10.dp,
+                                                            highlighted = serviceSelected,
+                                                        )
+                                                        Text(
+                                                            text = service.name,
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = BookAmigoBrandColors.PrimaryText,
+                                                            modifier = Modifier.weight(1f),
                                                         )
                                                     }
                                                 }
-                                                validationErrors["rate:${service.id}"]?.let { err ->
-                                                    Text(err, style = MaterialTheme.typography.bodySmall, color = BookAmigoBrandColors.Error)
+                                                if (serviceSelected) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                    ) {
+                                                        OutlinedTextField(
+                                                            value = serviceRatesInr[service.id].orEmpty(),
+                                                            onValueChange = { raw ->
+                                                                val clean = raw.filter { it.isDigit() }.take(6)
+                                                                serviceRatesInr = serviceRatesInr + (service.id to clean)
+                                                                validationErrors = validationErrors - "rate:${service.id}"
+                                                            },
+                                                            label = { Text("Service Rate ₹ (Optional)") },
+                                                            placeholder = { Text(if (service.basePrice > 0) "Std ₹${service.basePrice / 100}" else "Optional") },
+                                                            prefix = { Text("₹ ") },
+                                                            singleLine = true,
+                                                            isError = validationErrors.containsKey("rate:${service.id}"),
+                                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                            colors = serviceFieldColors(),
+                                                            shape = RoundedCornerShape(10.dp),
+                                                            modifier = Modifier.weight(1f),
+                                                        )
+                                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                            Text(
+                                                                text = if (serviceActiveMap[service.id] != false) "Active" else "Paused",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = BookAmigoBrandColors.SecondaryText,
+                                                            )
+                                                            Switch(
+                                                                checked = serviceActiveMap[service.id] ?: true,
+                                                                onCheckedChange = { checked ->
+                                                                    serviceActiveMap = serviceActiveMap + (service.id to checked)
+                                                                },
+                                                                colors = SwitchDefaults.colors(
+                                                                    checkedThumbColor = BookAmigoBrandColors.White,
+                                                                    checkedTrackColor = BookAmigoBrandColors.PrimaryNavy,
+                                                                ),
+                                                            )
+                                                        }
+                                                    }
+                                                    validationErrors["rate:${service.id}"]?.let { err ->
+                                                        Text(err, style = MaterialTheme.typography.bodySmall, color = BookAmigoBrandColors.Error)
+                                                    }
                                                 }
                                             }
                                         }
@@ -648,9 +805,9 @@ fun AgentServiceConfigScreen(
                                 defaultRateInput = raw.filter { it.isDigit() }.take(6)
                                 validationErrors = validationErrors - "defaultRate"
                             },
-                            label = { Text("Standard Hourly Rate (₹ INR)") },
+                            label = { Text("Standard Hourly Rate ₹ INR (Optional)") },
                             prefix = { Text("₹ ") },
-                            placeholder = { Text("Enter hourly rate") },
+                            placeholder = { Text("Optional — uses service rate if blank") },
                             singleLine = true,
                             isError = validationErrors.containsKey("defaultRate"),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

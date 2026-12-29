@@ -156,9 +156,10 @@ fun AgentMobileOtpScreen(
         val regPayload = registration?.let {
             AgentRegistrationPayloadDto(
                 fullName = it.fullName,
-                email = it.email,
+                email = it.email.takeIf { em -> em.isNotBlank() },
                 password = it.password.takeIf { pw -> pw.isNotBlank() },
-                bio = it.bio,
+                bio = it.bio.ifBlank { if (it.bioAudioFile != null) "Voice introduction recorded" else "" },
+                bioAudioLanguage = it.bioAudioLanguage,
                 experienceYearsApprox = it.experienceYearsApprox,
                 experienceLabel = it.experienceOptionId,
                 languages = it.languages,
@@ -195,10 +196,12 @@ fun AgentMobileOtpScreen(
                     // Upload registration profile photo & verification ID document right after session is created
                     val photoFile = registration?.profilePhotoFile
                     val docFile = registration?.aadhaarDocumentFile
-                    if (photoFile != null || docFile != null) {
-                        statusMessage = "Uploading your profile photo & verification document for Admin review…"
+                    val audioFile = registration?.bioAudioFile
+                    if (photoFile != null || docFile != null || audioFile != null) {
+                        statusMessage = "Uploading your profile photo, voice intro & verification document…"
                         var uploadedPhotoPath: String? = null
                         var uploadedDocPath: String? = null
+                        var uploadedAudioPath: String? = null
                         if (photoFile != null) {
                             val safeName = photoFile.fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "profile.jpg" }
                             val signRes = apiClient.requestAgentProfilePhotoUploadUrl(safeName, photoFile.mimeType, photoFile.bytes.size)
@@ -215,7 +218,15 @@ fun AgentMobileOtpScreen(
                                 if (putRes is ApiResult.Success) uploadedDocPath = signRes.data.path
                             }
                         }
-                        if (uploadedPhotoPath != null || uploadedDocPath != null) {
+                        if (audioFile != null) {
+                            val safeName = audioFile.fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "voice-bio.m4a" }
+                            val signRes = apiClient.requestAgentBioAudioUploadUrl(safeName, audioFile.mimeType, audioFile.bytes.size)
+                            if (signRes is ApiResult.Success) {
+                                val putRes = apiClient.uploadBytesToSignedUrl(signRes.data.signedUrl, audioFile.mimeType, audioFile.bytes)
+                                if (putRes is ApiResult.Success) uploadedAudioPath = signRes.data.path
+                            }
+                        }
+                        if (uploadedPhotoPath != null || uploadedDocPath != null || uploadedAudioPath != null) {
                             apiClient.updateAgentOnboardingProfile(
                                 UpdateAgentProfileRequest(
                                     fullName = registration?.fullName?.trim().orEmpty().ifBlank { res.data.user.name.orEmpty() },
@@ -225,6 +236,8 @@ fun AgentMobileOtpScreen(
                                     languages = registration?.languages?.ifEmpty { listOf("English") } ?: listOf("English"),
                                     profilePhotoPath = uploadedPhotoPath,
                                     verificationDocPath = uploadedDocPath,
+                                    bioAudioPath = uploadedAudioPath,
+                                    bioAudioLanguage = registration?.bioAudioLanguage,
                                 )
                             )
                         }

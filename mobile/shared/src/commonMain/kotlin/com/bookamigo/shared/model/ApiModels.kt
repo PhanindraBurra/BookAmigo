@@ -126,6 +126,9 @@ data class ServicesResponse(
 data class AvailableSlotDto(
     val startIso: String,
     val endIso: String,
+    val available: Boolean = true,
+    val availableAgentsCount: Int = 1,
+    val unavailableReason: String? = null,
 )
 
 @Serializable
@@ -142,6 +145,7 @@ data class AvailabilityResponse(
     val date: String = "",
     val timezone: String = "Asia/Kolkata",
     val durationMins: Int = 60,
+    val leadTimeMins: Int = 60,
     val slots: List<AvailableSlotDto> = emptyList(),
     val quotation: QuotationDto? = null,
 )
@@ -588,6 +592,37 @@ data class CreateAddressResponse(
 )
 
 @Serializable
+data class PlaceSuggestionDto(
+    val placeId: String,
+    val title: String,
+    val subtitle: String = "",
+    val fullAddress: String = "",
+    val line1: String = "",
+    val landmark: String = "",
+    val city: String = "",
+    val pincode: String = "",
+    val lat: Double,
+    val lng: Double,
+)
+
+@Serializable
+data class PlaceSearchResponse(
+    val suggestions: List<PlaceSuggestionDto> = emptyList(),
+)
+
+@Serializable
+data class BookingServiceSpec(
+    val quantity: Int = 1,
+    val houseSizeBhk: Int? = null,
+    val extraUnits: Int = 0,
+    val switchCount: Int = 0,
+    val socketCount: Int = 0,
+    val boardCount: Int = 1,
+    val switchVariant: String = "NORMAL",
+    val summaryNote: String? = null,
+)
+
+@Serializable
 data class CreateBookingRequest(
     val serviceId: String,
     val addressId: String,
@@ -596,6 +631,12 @@ data class CreateBookingRequest(
     val agentId: String? = null,
     val notes: String? = null,
     val couponCode: String? = null,
+    val quantity: Int = 1,
+    val extraUnits: Int = 0,
+    val switchCount: Int = 0,
+    val socketCount: Int = 0,
+    val boardCount: Int = 1,
+    val switchVariant: String = "NORMAL",
 )
 
 @Serializable
@@ -759,9 +800,10 @@ data class SupportTicketResponse(val ticket: SupportTicketDto)
 @Serializable
 data class AgentRegistrationPayloadDto(
     val fullName: String,
-    val email: String,
+    val email: String? = null,
     val password: String? = null,
     val bio: String = "",
+    val bioAudioLanguage: String? = null,
     val experienceYearsApprox: Int = 0,
     val experienceLabel: String? = null,
     val languages: List<String> = emptyList(),
@@ -910,6 +952,9 @@ data class AgentProfileDetailDto(
     val mobileVerified: Boolean = false,
     val emailVerified: Boolean = false,
     val bio: String = "",
+    val bioAudioPath: String? = null,
+    val bioAudioUrl: String? = null,
+    val bioAudioLanguage: String? = null,
     val experienceYears: Int? = null,
     val experienceLabel: String? = null,
     val languages: List<String> = emptyList(),
@@ -947,6 +992,9 @@ data class UpdateAgentProfileRequest(
     val profilePhotoPath: String? = null,
     val removeProfilePhoto: Boolean = false,
     val verificationDocPath: String? = null,
+    val bioAudioPath: String? = null,
+    val bioAudioLanguage: String? = null,
+    val removeBioAudio: Boolean = false,
 )
 
 @Serializable
@@ -969,6 +1017,7 @@ data class CatalogServiceDto(
     val name: String,
     val slug: String,
     val description: String? = null,
+    val cluster: String? = null,
     val basePrice: Int = 0,
     val isActive: Boolean = true,
 )
@@ -1001,6 +1050,7 @@ data class AgentServiceConfigSettingsDto(
     val hourlyRateInr: Int? = null,
     val verificationStatus: String = "PENDING",
     val isBookableByCustomers: Boolean = false,
+    val servicesConfigured: Boolean = false,
     val radiusOptionsKm: List<Int> = listOf(5, 10, 15, 25, 50),
     val minRadiusKm: Int = 1,
     val maxRadiusKm: Int = 200,
@@ -1025,7 +1075,7 @@ data class AgentServiceItemRequest(
 @Serializable
 data class SaveAgentServicesRequest(
     val coverageRadiusKm: Int,
-    val hourlyRateInr: Int,
+    val hourlyRateInr: Int? = null,
     val items: List<AgentServiceItemRequest>,
 )
 
@@ -1400,6 +1450,9 @@ data class AgentSettingsProfileDto(
     val mobileVerified: Boolean = false,
     val emailVerified: Boolean = false,
     val bio: String = "",
+    val bioAudioPath: String? = null,
+    val bioAudioUrl: String? = null,
+    val bioAudioLanguage: String? = null,
     val experienceYears: Int? = null,
     val experienceLabel: String? = null,
     val languages: List<String> = emptyList(),

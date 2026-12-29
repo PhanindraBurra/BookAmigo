@@ -584,8 +584,12 @@ export async function agentRequestsListHandler(request: Request, claims: BookAmi
   const { page, limit, offset } = pagination(request.url);
   const now = new Date();
 
-  if (tab === "NEW" && Boolean(prof.isOnline)) {
-    await rpc("bookamigo_dispatch_queued_bookings_for_agent", { p_agent_id: agentId }).catch(() => null);
+  if (tab === "NEW") {
+    if (Boolean(prof.isOnline)) {
+      await rpc("bookamigo_dispatch_queued_bookings_for_agent", { p_agent_id: agentId }).catch(() => null);
+    } else {
+      await rpc("bookamigo_escalate_expired_queue_bookings").catch(() => null);
+    }
   }
 
   await postgrest(
@@ -1352,9 +1356,10 @@ export async function updateAgentWeeklyScheduleHandler(request: Request, claims:
   }
   const profRes = await postgrest(
     "AgentProfile",
-    `select=id&userId=eq.${encodeURIComponent(claims.userId)}&limit=1`,
+    `select=id,weeklyHours:AgentWeeklyHour(dayOfWeek,startTime,endTime,isClosed)&userId=eq.${encodeURIComponent(claims.userId)}&limit=1`,
   );
-  const agentId = profRes.data?.[0]?.id as string | undefined;
+  const profRow = profRes.data?.[0] as { id?: string; weeklyHours?: Array<{ dayOfWeek?: number; startTime?: string; endTime?: string; isClosed?: boolean }> } | undefined;
+  const agentId = profRow?.id;
   if (!agentId) return errorResponse("FORBIDDEN", "Professional profile is unavailable.", 403);
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
@@ -1385,6 +1390,28 @@ export async function updateAgentWeeklyScheduleHandler(request: Request, claims:
     }
     seenDays.add(dayOfWeek);
     normalizedDays.push({ dayOfWeek, startTime, endTime, isClosed });
+  }
+
+  // Enforce 24-hour advance notice lock: today's active day in Asia/Kolkata cannot be modified.
+  const nowIst = new Date(Date.now() + 330 * 60_000);
+  const todayIstDow = nowIst.getUTCDay();
+  const submittedToday = normalizedDays.find((d) => d.dayOfWeek === todayIstDow);
+  if (submittedToday) {
+    const existingHours = Array.isArray(profRow?.weeklyHours) ? profRow!.weeklyHours! : [];
+    const existingToday = existingHours.find((h) => Number(h.dayOfWeek) === todayIstDow);
+    const exStart = existingToday?.startTime ?? "09:00";
+    const exEnd = existingToday?.endTime ?? "18:00";
+    const exClosed = existingToday ? existingToday.isClosed === true : false;
+    if (
+      submittedToday.isClosed !== exClosed ||
+      (!exClosed && (submittedToday.startTime !== exStart || submittedToday.endTime !== exEnd))
+    ) {
+      return errorResponse(
+        "SCHEDULE_LOCKED_24H",
+        `Today's schedule (${DAY_NAMES_SHORT[todayIstDow]}) is locked within the 24-hour advance window. You can modify ${DAY_NAMES_SHORT[(todayIstDow + 1) % 7]} onwards.`,
+        409,
+      );
+    }
   }
 
   try {
@@ -1447,6 +1474,14 @@ export async function createAgentBreakValidatedHandler(request: Request, claims:
   const bEnd = parseHhmmMins(endTime);
   if (!Number.isInteger(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6 || bStart === null || bEnd === null || bEnd <= bStart) {
     return errorResponse("VALIDATION_ERROR", "Valid dayOfWeek (0-6), startTime, and endTime (end after start) are required.", 400);
+  }
+  const todayIstDow = new Date(Date.now() + 330 * 60_000).getUTCDay();
+  if (dayOfWeek === todayIstDow) {
+    return errorResponse(
+      "SCHEDULE_LOCKED_24H",
+      `Breaks for today (${DAY_NAMES_SHORT[dayOfWeek]}) cannot be added within the 24-hour advance window. Schedule breaks from ${DAY_NAMES_SHORT[(dayOfWeek + 1) % 7]} onwards.`,
+      409,
+    );
   }
 
   const weekly = Array.isArray(prof?.weeklyHours)
@@ -1547,6 +1582,15 @@ export async function createAgentTimeOffHandler(request: Request, claims: BookAm
   const endMs = new Date(endAtIso).getTime();
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
     return errorResponse("VALIDATION_ERROR", "Valid start and end date/time are required (end must be after start).", 400);
+  }
+  const todayIstDate = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+  const startPartsIst = toIstParts(new Date(startMs).toISOString());
+  if ((startDate && startDate <= todayIstDate) || (startPartsIst && startPartsIst.dateIso <= todayIstDate)) {
+    return errorResponse(
+      "SCHEDULE_LOCKED_24H",
+      "Today's schedule cannot be modified inside the 24-hour advance window. Holidays and time off can be scheduled starting from tomorrow onwards.",
+      409,
+    );
   }
 
   const [existingRes, commitments] = await Promise.all([
