@@ -8,13 +8,25 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.interop.UIKitView
 import androidx.compose.ui.unit.dp
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.value
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import platform.CoreFoundation.CFDictionaryRef
+import platform.CoreFoundation.CFRelease
+import platform.CoreFoundation.CFTypeRefVar
+import platform.CoreFoundation.kCFBooleanFalse
+import platform.CoreFoundation.kCFBooleanTrue
 import platform.CoreLocation.CLLocationCoordinate2DMake
+import platform.Foundation.*
 import platform.MapKit.MKCoordinateRegionMakeWithDistance
 import platform.MapKit.MKMapView
 import platform.MapKit.MKPointAnnotation
-import platform.UIKit.UIApplication
-import platform.Foundation.NSURL
-import platform.Foundation.NSData
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
 import platform.Security.SecItemDelete
@@ -25,15 +37,8 @@ import platform.Security.kSecMatchLimit
 import platform.Security.kSecMatchLimitOne
 import platform.Security.kSecReturnData
 import platform.Security.kSecValueData
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
-import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.CFTypeRefVar
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.usePinned
-import kotlinx.cinterop.addressOf
-import platform.CoreFoundation.kCFBooleanTrue
+import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationOpenSettingsURLString
 
 actual fun platformName(): String = "iOS"
 
@@ -42,34 +47,79 @@ private class IosKeychainSessionStorage : SecureTokenStorage {
     private val service = "com.bookamigo.session"
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun query(returnData: Boolean = false): MutableMap<Any?, Any?> = mutableMapOf(
-        kSecClass as Any? to kSecClassGenericPassword as Any?,
-        kSecAttrAccount as Any? to service,
-        kSecMatchLimit as Any? to kSecMatchLimitOne,
-        kSecReturnData as Any? to if (returnData) kCFBooleanTrue else false,
+    private fun queryMap(returnData: Boolean = false): MutableMap<Any?, Any?> = mutableMapOf(
+        kSecClass to kSecClassGenericPassword,
+        kSecAttrAccount to service,
+        kSecMatchLimit to kSecMatchLimitOne,
+        kSecReturnData to if (returnData) kCFBooleanTrue else kCFBooleanFalse,
     )
 
-    override suspend fun saveSession(token: String, user: com.bookamigo.shared.model.AuthUser, refreshToken: String?) {
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> withCFDictionary(map: Map<Any?, Any?>, block: (CFDictionaryRef?) -> T): T {
+        val cfRef = CFBridgingRetain(map)
+        return try {
+            block(cfRef as CFDictionaryRef?)
+        } finally {
+            if (cfRef != null) CFRelease(cfRef)
+        }
+    }
+
+    override suspend fun saveSession(
+        token: String,
+        user: com.bookamigo.shared.model.AuthUser,
+        refreshToken: String?,
+    ) {
         val bytes = json.encodeToString(StoredAuthSession(token, user, refreshToken)).encodeToByteArray()
-        val data = bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
-        SecItemDelete(query().toMap())
-        val item = query().apply { put(kSecValueData as Any?, data) }
-        check(SecItemAdd(item.toMap(), null) == 0) { "Unable to persist Keychain session." }
+        if (bytes.isEmpty()) return
+        val data = bytes.usePinned { pinned ->
+            NSData.dataWithBytes(bytes = pinned.addressOf(0), length = bytes.size.toULong())
+        }
+        val deleteQuery = mutableMapOf<Any?, Any?>(
+            kSecClass to kSecClassGenericPassword,
+            kSecAttrAccount to service,
+        )
+        withCFDictionary(deleteQuery) { cfDel ->
+            SecItemDelete(cfDel)
+        }
+        val addQuery = mutableMapOf<Any?, Any?>(
+            kSecClass to kSecClassGenericPassword,
+            kSecAttrAccount to service,
+            kSecValueData to data,
+        )
+        val status = withCFDictionary(addQuery) { cfAdd ->
+            SecItemAdd(cfAdd, null)
+        }
+        check(status == 0) { "Unable to persist Keychain session (status=$status)." }
     }
 
     override suspend fun getSession(): StoredAuthSession? = memScoped {
-        val result = alloc<CFTypeRefVar<Any?>>()
-        if (SecItemCopyMatching(query(returnData = true).toMap(), result.ptr) != 0) return@memScoped null
-        val data = result.value as? NSData ?: return@memScoped null
-        val bytes = ByteArray(data.length.toInt())
-        bytes.usePinned { data.getBytes(it.addressOf(0), data.length) }
+        val result = alloc<CFTypeRefVar>()
+        val status = withCFDictionary(queryMap(returnData = true)) { cfQuery ->
+            SecItemCopyMatching(cfQuery, result.ptr)
+        }
+        if (status != 0) return@memScoped null
+        val data = CFBridgingRelease(result.value) as? NSData ?: return@memScoped null
+        val length = data.length.toInt()
+        if (length <= 0) return@memScoped null
+        val bytes = ByteArray(length)
+        bytes.usePinned { pinned ->
+            data.getBytes(pinned.addressOf(0), data.length)
+        }
         runCatching { json.decodeFromString<StoredAuthSession>(bytes.decodeToString()) }.getOrNull()
     }
-    override suspend fun clearSession() { SecItemDelete(query().toMap()) }
+
+    override suspend fun clearSession() {
+        val deleteQuery = mutableMapOf<Any?, Any?>(
+            kSecClass to kSecClassGenericPassword,
+            kSecAttrAccount to service,
+        )
+        withCFDictionary(deleteQuery) { cfDel ->
+            SecItemDelete(cfDel)
+        }
+    }
 }
 
 actual fun createPlatformTokenStorage(): SecureTokenStorage = IosKeychainSessionStorage()
-
 
 /**
  * Native iOS Firebase bridge populated by `BookAmigoApp.swift` using `FirebaseAuth`
@@ -96,13 +146,21 @@ actual fun createLocationProvider(): LocationProvider = DefaultIosLocationProvid
 @OptIn(ExperimentalForeignApi::class)
 @Composable
 actual fun AuthorizedMap(latitude: Double, longitude: Double, label: String) {
-    UIKitView(factory = {
-        MKMapView().apply {
-            val coordinate = CLLocationCoordinate2DMake(latitude, longitude)
-            setRegion(MKCoordinateRegionMakeWithDistance(coordinate, 1200.0, 1200.0), animated = false)
-            addAnnotation(MKPointAnnotation().apply { setCoordinate(coordinate); title = label })
-        }
-    })
+    UIKitView(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(220.dp),
+        factory = {
+            MKMapView().apply {
+                val coordinate = CLLocationCoordinate2DMake(latitude, longitude)
+                setRegion(MKCoordinateRegionMakeWithDistance(coordinate, 1200.0, 1200.0), animated = false)
+                addAnnotation(MKPointAnnotation().apply {
+                    setCoordinate(coordinate)
+                    setTitle(label)
+                })
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -120,14 +178,14 @@ actual fun InteractiveLocationPickerMap(
             MKMapView().apply {
                 val coordinate = CLLocationCoordinate2DMake(latitude, longitude)
                 setRegion(MKCoordinateRegionMakeWithDistance(coordinate, 900.0, 900.0), animated = false)
-                addAnnotation(MKPointAnnotation().apply { setCoordinate(coordinate); title = markerLabel })
+                addAnnotation(MKPointAnnotation().apply { setCoordinate(coordinate); setTitle(markerLabel) })
             }
         },
         update = { mapView ->
             val coordinate = CLLocationCoordinate2DMake(latitude, longitude)
             mapView.setRegion(MKCoordinateRegionMakeWithDistance(coordinate, 900.0, 900.0), animated = true)
             mapView.removeAnnotations(mapView.annotations)
-            mapView.addAnnotation(MKPointAnnotation().apply { setCoordinate(coordinate); title = markerLabel })
+            mapView.addAnnotation(MKPointAnnotation().apply { setCoordinate(coordinate); setTitle(markerLabel) })
         },
     )
 }
@@ -188,21 +246,20 @@ actual fun createPushNotificationAdapter(): PushNotificationAdapter =
     DefaultIosPushNotificationAdapter()
 
 actual fun upcomingIstDates(days: Int): List<Pair<String, String>> {
-    val tz = platform.Foundation.NSTimeZone.timeZoneWithName("Asia/Kolkata")
-        ?: platform.Foundation.NSTimeZone.localTimeZone
-    val cal = platform.Foundation.NSCalendar.currentCalendar.apply { timeZone = tz }
-    val now = platform.Foundation.NSDate()
-    val isoFmt = platform.Foundation.NSDateFormatter().apply {
-        timeZone = tz
-        dateFormat = "yyyy-MM-dd"
+    val tz = NSTimeZone.timeZoneWithName("Asia/Kolkata") ?: NSTimeZone.localTimeZone
+    val cal = NSCalendar.currentCalendar.apply { setTimeZone(tz) }
+    val now = NSDate()
+    val isoFmt = NSDateFormatter().apply {
+        setTimeZone(tz)
+        setDateFormat("yyyy-MM-dd")
     }
-    val labelFmt = platform.Foundation.NSDateFormatter().apply {
-        timeZone = tz
-        dateFormat = "MMM d"
+    val labelFmt = NSDateFormatter().apply {
+        setTimeZone(tz)
+        setDateFormat("MMM d")
     }
     return (0 until days).map { offset ->
         val target = cal.dateByAddingUnit(
-            platform.Foundation.NSCalendarUnitDay,
+            NSCalendarUnitDay,
             offset.toLong(),
             now,
             0uL,
@@ -286,15 +343,14 @@ actual fun decodeImageBitmap(bytes: ByteArray): ImageBitmap? = runCatching {
 }.getOrNull()
 
 actual fun currentUtcMillis(): Long =
-    (platform.Foundation.NSDate().timeIntervalSinceReferenceDate + 978307200.0).toLong() * 1000L
+    (NSDate().timeIntervalSinceReferenceDate + 978307200.0).toLong() * 1000L
 
 actual fun formatEpochMillisToDisplayDate(utcMillis: Long): String {
     val secondsSince1970 = utcMillis.toDouble() / 1000.0
-    val date = platform.Foundation.NSDate(timeIntervalSince1970 = secondsSince1970)
-    val formatter = platform.Foundation.NSDateFormatter().apply {
-        timeZone = platform.Foundation.NSTimeZone.timeZoneWithName("UTC")
-            ?: platform.Foundation.NSTimeZone.localTimeZone
-        dateFormat = "dd MMM yyyy"
+    val date = NSDate(timeIntervalSince1970 = secondsSince1970)
+    val formatter = NSDateFormatter().apply {
+        setTimeZone(NSTimeZone.timeZoneWithName("UTC") ?: NSTimeZone.localTimeZone)
+        setDateFormat("dd MMM yyyy")
     }
     return formatter.stringFromDate(date)
 }
@@ -334,6 +390,6 @@ actual fun areNotificationsEnabled(): Boolean = IosFirebaseBridge.pushAdapter?.i
 
 actual fun openNotificationSettings(): Boolean {
     val app = UIApplication.sharedApplication
-    val settingsUrl = NSURL(string = platform.UIKit.UIApplicationOpenSettingsURLString) ?: return false
+    val settingsUrl = NSURL(string = UIApplicationOpenSettingsURLString) ?: return false
     return if (app.canOpenURL(settingsUrl)) app.openURL(settingsUrl) else false
 }
