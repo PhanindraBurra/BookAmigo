@@ -305,6 +305,10 @@ private final class IosNativeFirebaseAuthAdapter: FirebaseAuthAdapter {
         FirebaseApp.app() != nil
     }
 
+    func setAutoVerifiedListener(listener: ((String, FirebasePhoneAuthResult) -> Void)?) {
+        // Optional SMS auto-verification callback (Android SMS Retriever only).
+    }
+
     func sendOtp(phoneNumber: String) async throws -> FirebasePhoneAuthResult {
         try await withCheckedThrowingContinuation { continuation in
             PhoneAuthProvider.provider().verifyPhoneNumber(phoneNumber, uiDelegate: nil) { verificationID, error in
