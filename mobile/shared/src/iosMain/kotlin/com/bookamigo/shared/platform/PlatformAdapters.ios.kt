@@ -347,7 +347,7 @@ actual fun currentUtcMillis(): Long =
 
 actual fun formatEpochMillisToDisplayDate(utcMillis: Long): String {
     val secondsSince1970 = utcMillis.toDouble() / 1000.0
-    val date = NSDate(timeIntervalSince1970 = secondsSince1970)
+    val date = NSDate.dateWithTimeIntervalSince1970(secondsSince1970)
     val formatter = NSDateFormatter().apply {
         setTimeZone(NSTimeZone.timeZoneWithName("UTC") ?: NSTimeZone.localTimeZone)
         setDateFormat("dd MMM yyyy")
