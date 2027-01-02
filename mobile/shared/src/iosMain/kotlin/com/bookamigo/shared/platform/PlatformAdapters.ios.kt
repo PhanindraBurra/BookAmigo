@@ -17,11 +17,17 @@ import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import platform.CoreFoundation.CFDictionaryCreateMutable
 import platform.CoreFoundation.CFDictionaryRef
+import platform.CoreFoundation.CFDictionarySetValue
+import platform.CoreFoundation.CFMutableDictionaryRef
 import platform.CoreFoundation.CFRelease
+import platform.CoreFoundation.CFTypeRef
 import platform.CoreFoundation.CFTypeRefVar
-import platform.CoreFoundation.kCFBooleanFalse
+import platform.CoreFoundation.kCFAllocatorDefault
 import platform.CoreFoundation.kCFBooleanTrue
+import platform.CoreFoundation.kCFTypeDictionaryKeyCallBacks
+import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
 import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.Foundation.*
 import platform.MapKit.MKCoordinateRegionMakeWithDistance
@@ -30,7 +36,13 @@ import platform.MapKit.MKPointAnnotation
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
 import platform.Security.SecItemDelete
+import platform.Security.SecItemUpdate
+import platform.Security.errSecDuplicateItem
+import platform.Security.errSecSuccess
+import platform.Security.kSecAttrAccessible
+import platform.Security.kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
 import platform.Security.kSecAttrAccount
+import platform.Security.kSecAttrService
 import platform.Security.kSecClass
 import platform.Security.kSecClassGenericPassword
 import platform.Security.kSecMatchLimit
@@ -44,23 +56,47 @@ actual fun platformName(): String = "iOS"
 
 @OptIn(ExperimentalForeignApi::class)
 private class IosKeychainSessionStorage : SecureTokenStorage {
-    private val service = "com.bookamigo.session"
+    private val service = "com.bookamigo.app.auth"
+    private val account = "com.bookamigo.session"
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun queryMap(returnData: Boolean = false): MutableMap<Any?, Any?> = mutableMapOf(
-        kSecClass to kSecClassGenericPassword,
-        kSecAttrAccount to service,
-        kSecMatchLimit to kSecMatchLimitOne,
-        kSecReturnData to if (returnData) kCFBooleanTrue else kCFBooleanFalse,
-    )
+    // Safe in-memory mirror so restricted Keychain entitlements (e.g. free Personal Team)
+    // or simulator glitches never crash the app to a blank screen right after login/OTP.
+    private var memoryCache: StoredAuthSession? = null
 
-    @Suppress("UNCHECKED_CAST")
-    private fun <T> withCFDictionary(map: Map<Any?, Any?>, block: (CFDictionaryRef?) -> T): T {
-        val cfRef = CFBridgingRetain(map)
-        return try {
-            block(cfRef as CFDictionaryRef?)
+    private fun withBaseQuery(
+        includeData: NSData? = null,
+        returnData: Boolean = false,
+        block: (CFDictionaryRef?) -> Unit,
+    ) {
+        val dict: CFMutableDictionaryRef = CFDictionaryCreateMutable(
+            kCFAllocatorDefault,
+            0,
+            kCFTypeDictionaryKeyCallBacks.ptr,
+            kCFTypeDictionaryValueCallBacks.ptr,
+        ) ?: return
+        val retainedRefs = mutableListOf<CFTypeRef>()
+        fun retain(obj: Any): CFTypeRef? {
+            val r = CFBridgingRetain(obj)
+            if (r != null) retainedRefs.add(r)
+            return r
+        }
+        try {
+            CFDictionarySetValue(dict, kSecClass, kSecClassGenericPassword)
+            retain(service)?.let { CFDictionarySetValue(dict, kSecAttrService, it) }
+            retain(account)?.let { CFDictionarySetValue(dict, kSecAttrAccount, it) }
+            if (includeData != null) {
+                CFDictionarySetValue(dict, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
+                retain(includeData)?.let { CFDictionarySetValue(dict, kSecValueData, it) }
+            }
+            if (returnData) {
+                CFDictionarySetValue(dict, kSecMatchLimit, kSecMatchLimitOne)
+                CFDictionarySetValue(dict, kSecReturnData, kCFBooleanTrue)
+            }
+            block(dict)
         } finally {
-            if (cfRef != null) CFRelease(cfRef)
+            retainedRefs.forEach { CFRelease(it) }
+            CFRelease(dict)
         }
     }
 
@@ -69,52 +105,75 @@ private class IosKeychainSessionStorage : SecureTokenStorage {
         user: com.bookamigo.shared.model.AuthUser,
         refreshToken: String?,
     ) {
-        val bytes = json.encodeToString(StoredAuthSession(token, user, refreshToken)).encodeToByteArray()
-        if (bytes.isEmpty()) return
-        val data = bytes.usePinned { pinned ->
-            NSData.dataWithBytes(bytes = pinned.addressOf(0), length = bytes.size.toULong())
+        val session = StoredAuthSession(token, user, refreshToken)
+        memoryCache = session
+        runCatching {
+            val bytes = json.encodeToString(session).encodeToByteArray()
+            if (bytes.isEmpty()) return@runCatching
+            val data = bytes.usePinned { pinned ->
+                NSData.dataWithBytes(bytes = pinned.addressOf(0), length = bytes.size.toULong())
+            }
+            var addStatus = -1
+            withBaseQuery(includeData = data) { addQuery ->
+                addStatus = SecItemAdd(addQuery, null)
+            }
+            if (addStatus == errSecDuplicateItem) {
+                val attrsDict: CFMutableDictionaryRef = CFDictionaryCreateMutable(
+                    kCFAllocatorDefault,
+                    0,
+                    kCFTypeDictionaryKeyCallBacks.ptr,
+                    kCFTypeDictionaryValueCallBacks.ptr,
+                ) ?: return@runCatching
+                val retainedData = CFBridgingRetain(data)
+                try {
+                    if (retainedData != null) {
+                        CFDictionarySetValue(attrsDict, kSecValueData, retainedData)
+                    }
+                    CFDictionarySetValue(
+                        attrsDict,
+                        kSecAttrAccessible,
+                        kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+                    )
+                    withBaseQuery { matchQuery ->
+                        SecItemUpdate(matchQuery, attrsDict)
+                    }
+                } finally {
+                    if (retainedData != null) CFRelease(retainedData)
+                    CFRelease(attrsDict)
+                }
+            }
         }
-        val deleteQuery = mutableMapOf<Any?, Any?>(
-            kSecClass to kSecClassGenericPassword,
-            kSecAttrAccount to service,
-        )
-        withCFDictionary(deleteQuery) { cfDel ->
-            SecItemDelete(cfDel)
-        }
-        val addQuery = mutableMapOf<Any?, Any?>(
-            kSecClass to kSecClassGenericPassword,
-            kSecAttrAccount to service,
-            kSecValueData to data,
-        )
-        val status = withCFDictionary(addQuery) { cfAdd ->
-            SecItemAdd(cfAdd, null)
-        }
-        check(status == 0) { "Unable to persist Keychain session (status=$status)." }
     }
 
     override suspend fun getSession(): StoredAuthSession? = memScoped {
-        val result = alloc<CFTypeRefVar>()
-        val status = withCFDictionary(queryMap(returnData = true)) { cfQuery ->
-            SecItemCopyMatching(cfQuery, result.ptr)
-        }
-        if (status != 0) return@memScoped null
-        val data = CFBridgingRelease(result.value) as? NSData ?: return@memScoped null
-        val length = data.length.toInt()
-        if (length <= 0) return@memScoped null
-        val bytes = ByteArray(length)
-        bytes.usePinned { pinned ->
-            data.getBytes(pinned.addressOf(0), data.length)
-        }
-        runCatching { json.decodeFromString<StoredAuthSession>(bytes.decodeToString()) }.getOrNull()
+        memoryCache?.let { return@memScoped it }
+        val parsed = runCatching {
+            val result = alloc<CFTypeRefVar>()
+            var status = -1
+            withBaseQuery(returnData = true) { query ->
+                status = SecItemCopyMatching(query, result.ptr)
+            }
+            if (status != errSecSuccess) return@runCatching null
+            val rawValue = result.value ?: return@runCatching null
+            val data = CFBridgingRelease(rawValue) as? NSData ?: return@runCatching null
+            val length = data.length.toInt()
+            if (length <= 0) return@runCatching null
+            val bytes = ByteArray(length)
+            bytes.usePinned { pinned ->
+                data.getBytes(pinned.addressOf(0), data.length)
+            }
+            json.decodeFromString<StoredAuthSession>(bytes.decodeToString())
+        }.getOrNull()
+        if (parsed != null) memoryCache = parsed
+        parsed
     }
 
     override suspend fun clearSession() {
-        val deleteQuery = mutableMapOf<Any?, Any?>(
-            kSecClass to kSecClassGenericPassword,
-            kSecAttrAccount to service,
-        )
-        withCFDictionary(deleteQuery) { cfDel ->
-            SecItemDelete(cfDel)
+        memoryCache = null
+        runCatching {
+            withBaseQuery { query ->
+                SecItemDelete(query)
+            }
         }
     }
 }
@@ -159,6 +218,15 @@ actual fun AuthorizedMap(latitude: Double, longitude: Double, label: String) {
                     setTitle(label)
                 })
             }
+        },
+        update = { mapView ->
+            val coordinate = CLLocationCoordinate2DMake(latitude, longitude)
+            mapView.setRegion(MKCoordinateRegionMakeWithDistance(coordinate, 1200.0, 1200.0), animated = false)
+            mapView.removeAnnotations(mapView.annotations)
+            mapView.addAnnotation(MKPointAnnotation().apply {
+                setCoordinate(coordinate)
+                setTitle(label)
+            })
         },
     )
 }
@@ -217,27 +285,31 @@ private class DefaultIosFirebaseAuthAdapter : FirebaseAuthAdapter {
     override fun isConfigured(): Boolean = IosFirebaseBridge.authAdapter?.isConfigured() ?: false
 
     override suspend fun sendOtp(phoneNumber: String): FirebasePhoneAuthResult =
-        IosFirebaseBridge.authAdapter?.sendOtp(phoneNumber)
-            ?: FirebasePhoneAuthResult.Unavailable(
-                "iOS FirebaseAuth bridge is not initialized."
-            )
+        runCatching {
+            IosFirebaseBridge.authAdapter?.sendOtp(phoneNumber)
+                ?: FirebasePhoneAuthResult.Unavailable("iOS FirebaseAuth bridge is not initialized.")
+        }.getOrElse { err ->
+            FirebasePhoneAuthResult.Error(err.message ?: "Unable to send OTP on iOS right now.")
+        }
 
     override suspend fun verifyOtp(
         verificationId: String,
         code: String,
     ): FirebasePhoneAuthResult =
-        IosFirebaseBridge.authAdapter?.verifyOtp(verificationId, code)
-            ?: FirebasePhoneAuthResult.Unavailable(
-                "iOS FirebaseAuth bridge is not initialized."
-            )
+        runCatching {
+            IosFirebaseBridge.authAdapter?.verifyOtp(verificationId, code)
+                ?: FirebasePhoneAuthResult.Unavailable("iOS FirebaseAuth bridge is not initialized.")
+        }.getOrElse { err ->
+            FirebasePhoneAuthResult.Error(err.message ?: "Unable to verify OTP on iOS right now.")
+        }
 }
 
 private class DefaultIosPushNotificationAdapter : PushNotificationAdapter {
     override fun isConfigured(): Boolean = IosFirebaseBridge.pushAdapter?.isConfigured() ?: false
     override suspend fun requestPermission(): Boolean =
-        IosFirebaseBridge.pushAdapter?.requestPermission() ?: false
+        runCatching { IosFirebaseBridge.pushAdapter?.requestPermission() ?: false }.getOrDefault(false)
     override suspend fun getFcmToken(): String? =
-        IosFirebaseBridge.pushAdapter?.getFcmToken()
+        runCatching { IosFirebaseBridge.pushAdapter?.getFcmToken() }.getOrNull()
 }
 
 actual fun createFirebaseAuthAdapter(): FirebaseAuthAdapter = DefaultIosFirebaseAuthAdapter()
@@ -275,7 +347,7 @@ object IosFilePickerBridge {
 actual fun createFilePickerAdapter(): FilePickerAdapter = object : FilePickerAdapter {
     override fun isConfigured(): Boolean = IosFilePickerBridge.pickerAdapter?.isConfigured() ?: false
     override suspend fun pickFile(allowedMimeTypes: List<String>): SelectedFile? =
-        IosFilePickerBridge.pickerAdapter?.pickFile(allowedMimeTypes)
+        runCatching { IosFilePickerBridge.pickerAdapter?.pickFile(allowedMimeTypes) }.getOrNull()
 }
 
 object IosMediaCaptureBridge {
@@ -287,19 +359,25 @@ actual fun createMediaCaptureAdapter(): MediaCaptureAdapter = object : MediaCapt
         IosMediaCaptureBridge.captureAdapter?.isCameraSupported() ?: false
 
     override suspend fun capturePhoto(): MediaPickResult =
-        IosMediaCaptureBridge.captureAdapter?.capturePhoto()
-            ?: MediaPickResult.Error("Camera capture is unavailable on this device.")
+        runCatching {
+            IosMediaCaptureBridge.captureAdapter?.capturePhoto()
+                ?: MediaPickResult.Error("Camera capture is unavailable on this device.")
+        }.getOrElse { MediaPickResult.Error(it.message ?: "Unable to capture photo.") }
 
     override suspend fun pickImageFromGallery(): MediaPickResult =
-        IosMediaCaptureBridge.captureAdapter?.pickImageFromGallery()
-            ?: MediaPickResult.Error("Photo library picker is unavailable on this device.")
+        runCatching {
+            IosMediaCaptureBridge.captureAdapter?.pickImageFromGallery()
+                ?: MediaPickResult.Error("Photo library picker is unavailable on this device.")
+        }.getOrElse { MediaPickResult.Error(it.message ?: "Unable to open photo library.") }
 
     override suspend fun pickDocument(allowedMimeTypes: List<String>): MediaPickResult =
-        IosMediaCaptureBridge.captureAdapter?.pickDocument(allowedMimeTypes)
-            ?: IosFilePickerBridge.pickerAdapter?.pickFile(allowedMimeTypes)?.let {
-                MediaPickResult.Success(it)
-            }
-            ?: MediaPickResult.Cancelled
+        runCatching {
+            IosMediaCaptureBridge.captureAdapter?.pickDocument(allowedMimeTypes)
+                ?: IosFilePickerBridge.pickerAdapter?.pickFile(allowedMimeTypes)?.let {
+                    MediaPickResult.Success(it)
+                }
+                ?: MediaPickResult.Cancelled
+        }.getOrElse { MediaPickResult.Error(it.message ?: "Unable to pick document.") }
 }
 
 object IosVoiceBioBridge {
@@ -319,7 +397,7 @@ actual fun createVoiceBioAdapter(): VoiceBioAdapter = object : VoiceBioAdapter {
 
     override suspend fun startAudioRecording(): Result<Unit> =
         IosVoiceBioBridge.adapter?.startAudioRecording()
-            ?: Result.failure(IllegalStateException("Audio recording is unavailable on iOS simulator."))
+            ?: Result.failure(IllegalStateException("Audio recording is unavailable on this device."))
 
     override suspend fun stopAudioRecording(): VoiceCaptureResult =
         IosVoiceBioBridge.adapter?.stopAudioRecording()
@@ -374,16 +452,20 @@ actual fun createRazorpayCheckoutAdapter(): RazorpayCheckoutAdapter = object : R
         customerName: String?,
         customerEmail: String?,
         customerPhone: String?,
-    ): RazorpayCheckoutResult = IosRazorpayBridge.adapter?.openCheckout(
-        keyId = keyId,
-        orderId = orderId,
-        amountPaise = amountPaise,
-        currency = currency,
-        description = description,
-        customerName = customerName,
-        customerEmail = customerEmail,
-        customerPhone = customerPhone,
-    ) ?: RazorpayCheckoutResult.Error(-1, "Razorpay checkout is not initialized on iOS.")
+    ): RazorpayCheckoutResult = runCatching {
+        IosRazorpayBridge.adapter?.openCheckout(
+            keyId = keyId,
+            orderId = orderId,
+            amountPaise = amountPaise,
+            currency = currency,
+            description = description,
+            customerName = customerName,
+            customerEmail = customerEmail,
+            customerPhone = customerPhone,
+        ) ?: RazorpayCheckoutResult.Error(-1, "Razorpay checkout is not initialized on iOS.")
+    }.getOrElse { err ->
+        RazorpayCheckoutResult.Error(-1, err.message ?: "Payment checkout failed on iOS.")
+    }
 }
 
 actual fun areNotificationsEnabled(): Boolean = IosFirebaseBridge.pushAdapter?.isConfigured() ?: false

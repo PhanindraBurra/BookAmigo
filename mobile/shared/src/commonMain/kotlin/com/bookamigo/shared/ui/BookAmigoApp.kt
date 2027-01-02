@@ -687,6 +687,7 @@ fun BookAmigoApp(
                     )
 
                     is Screen.PhoneOtp -> {
+                        var phoneOtpConsentError by remember { mutableStateOf<String?>(null) }
                         pendingCustomerConsent?.let { (consentIdToken, consentRole) ->
                             TermsConsentDialog(
                                 requireAcceptance = true,
@@ -694,6 +695,7 @@ fun BookAmigoApp(
                                 onboardingSubtitle = "Almost done! Review and accept the terms below to open your BookAmigo account.",
                                 onAccept = { marketingConsent ->
                                     pendingCustomerConsent = null
+                                    phoneOtpConsentError = null
                                     scope.launch {
                                         when (val res = apiClient.verifyOtp(consentIdToken, consentRole, termsAccepted = true, marketingConsent = marketingConsent)) {
                                             is ApiResult.Success -> {
@@ -701,13 +703,29 @@ fun BookAmigoApp(
                                                 if (user != null) {
                                                     currentUser = user
                                                     replaceRoot(if (user.role == UserRole.AGENT) Screen.AgentDashboard else Screen.CustomerHome)
+                                                } else {
+                                                    phoneOtpConsentError = res.data.message ?: "Unable to complete sign-in."
                                                 }
                                             }
-                                            is ApiResult.Error -> Unit
+                                            is ApiResult.Error -> {
+                                                phoneOtpConsentError = res.message
+                                            }
                                         }
                                     }
                                 },
                                 onDismiss = { pendingCustomerConsent = null },
+                            )
+                        }
+                        phoneOtpConsentError?.let { consentErr ->
+                            AlertDialog(
+                                onDismissRequest = { phoneOtpConsentError = null },
+                                title = { Text("Sign-in issue") },
+                                text = { Text(consentErr) },
+                                confirmButton = {
+                                    TextButton(onClick = { phoneOtpConsentError = null }) {
+                                        Text("OK")
+                                    }
+                                },
                             )
                         }
                         PhoneOtpScreen(
@@ -1323,14 +1341,16 @@ fun BookAmigoApp(
                                             text = "Save Address",
                                             onClick = {
                                                 scope.launch {
-                                                    when (apiClient.updateAddress(addr.id, editLabel.trim(), editLine1.trim(), addr.city, addr.pincode)) {
+                                                    when (val res = apiClient.updateAddress(addr.id, editLabel.trim(), editLine1.trim(), addr.city, addr.pincode)) {
                                                         is ApiResult.Success -> {
                                                             savedAddresses = savedAddresses.map {
                                                                 if (it.id == addr.id) it.copy(label = editLabel.trim(), line1 = editLine1.trim()) else it
                                                             }
                                                             editing = false
                                                         }
-                                                        is ApiResult.Error -> Unit
+                                                        is ApiResult.Error -> {
+                                                            errorMessage = res.message
+                                                        }
                                                     }
                                                 }
                                             },

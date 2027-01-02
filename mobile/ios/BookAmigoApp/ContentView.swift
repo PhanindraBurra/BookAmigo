@@ -5,7 +5,9 @@ import BookAmigoShared
 
 struct ComposeView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController()
+        let controller = MainViewControllerKt.MainViewController()
+        controller.view.backgroundColor = UIColor(red: 250.0 / 255.0, green: 246.0 / 255.0, blue: 238.0 / 255.0, alpha: 1.0)
+        return controller
     }
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 }
@@ -13,8 +15,12 @@ struct ComposeView: UIViewControllerRepresentable {
 final class IntroPlayerUIView: UIView {
     private let playerLayer = AVPlayerLayer()
     private var endObserver: NSObjectProtocol?
+    private var failObserver: NSObjectProtocol?
+    private var didFinish = false
+    private let onFinished: () -> Void
 
     init(url: URL, onFinished: @escaping () -> Void) {
+        self.onFinished = onFinished
         super.init(frame: .zero)
         backgroundColor = UIColor(red: 11.0 / 255.0, green: 23.0 / 255.0, blue: 57.0 / 255.0, alpha: 1.0)
         let player = AVPlayer(url: url)
@@ -27,10 +33,25 @@ final class IntroPlayerUIView: UIView {
             forName: .AVPlayerItemDidPlayToEndTime,
             object: player.currentItem,
             queue: .main
-        ) { _ in
-            onFinished()
+        ) { [weak self] _ in
+            self?.finishOnce()
+        }
+        failObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime,
+            object: player.currentItem,
+            queue: .main
+        ) { [weak self] _ in
+            self?.finishOnce()
         }
         player.play()
+    }
+
+    private func finishOnce() {
+        guard !didFinish else { return }
+        didFinish = true
+        DispatchQueue.main.async {
+            self.onFinished()
+        }
     }
 
     required init?(coder: NSCoder) {
@@ -45,6 +66,9 @@ final class IntroPlayerUIView: UIView {
     deinit {
         if let endObserver {
             NotificationCenter.default.removeObserver(endObserver)
+        }
+        if let failObserver {
+            NotificationCenter.default.removeObserver(failObserver)
         }
         playerLayer.player?.pause()
     }
@@ -66,7 +90,12 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            ComposeView().ignoresSafeArea(.keyboard)
+            Color(red: 250.0 / 255.0, green: 246.0 / 255.0, blue: 238.0 / 255.0)
+                .ignoresSafeArea()
+
+            ComposeView()
+                .ignoresSafeArea(.keyboard)
+
             if showIntroVideo, let url = Bundle.main.url(forResource: "bookamigo_intro", withExtension: "mp4") {
                 ZStack(alignment: .topTrailing) {
                     Color(red: 11.0 / 255.0, green: 23.0 / 255.0, blue: 57.0 / 255.0)

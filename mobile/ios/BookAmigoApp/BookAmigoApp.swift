@@ -49,7 +49,9 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             FirebaseApp.configure()
         }
         UNUserNotificationCenter.current().delegate = self
-        Messaging.messaging().delegate = self
+        if FirebaseApp.app() != nil {
+            Messaging.messaging().delegate = self
+        }
         wireIosBridges(application: application)
         return true
     }
@@ -58,7 +60,40 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         _ application: UIApplication,
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {
-        Messaging.messaging().apnsToken = deviceToken
+        if FirebaseApp.app() != nil {
+            Messaging.messaging().apnsToken = deviceToken
+            Auth.auth().setAPNSToken(deviceToken, type: .unknown)
+        }
+    }
+
+    func application(
+        _ application: UIApplication,
+        didFailToRegisterForRemoteNotificationsWithError error: Error
+    ) {
+        // Free Personal Teams do not provide APNs entitlements; keep app functional without crashing.
+    }
+
+    func application(
+        _ application: UIApplication,
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+        fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+    ) {
+        if FirebaseApp.app() != nil, Auth.auth().canHandleNotification(userInfo) {
+            completionHandler(.noData)
+            return
+        }
+        completionHandler(.newData)
+    }
+
+    func application(
+        _ app: UIApplication,
+        open url: URL,
+        options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+    ) -> Bool {
+        if FirebaseApp.app() != nil, Auth.auth().canHandle(url) {
+            return true
+        }
+        return false
     }
 
     func userNotificationCenter(
@@ -129,12 +164,19 @@ private final class IosNativeLocationProvider: NSObject, LocationProvider, CLLoc
         let status = manager.authorizationStatus
         guard status == .authorizedAlways || status == .authorizedWhenInUse else { return nil }
         return await withCheckedContinuation { continuation in
-            if let existing = oneShotContinuation {
-                existing.resume(returning: nil)
-            }
-            oneShotContinuation = continuation
             DispatchQueue.main.async {
+                if let existing = self.oneShotContinuation {
+                    self.oneShotContinuation = nil
+                    existing.resume(returning: nil)
+                }
+                self.oneShotContinuation = continuation
                 self.manager.requestLocation()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 8.0) {
+                    if let pending = self.oneShotContinuation {
+                        self.oneShotContinuation = nil
+                        pending.resume(returning: nil)
+                    }
+                }
             }
         }
     }
@@ -142,32 +184,39 @@ private final class IosNativeLocationProvider: NSObject, LocationProvider, CLLoc
     func reverseGeocode(latitude: Double, longitude: Double) async throws -> GeocodedAddress? {
         let location = CLLocation(latitude: latitude, longitude: longitude)
         return await withCheckedContinuation { continuation in
-            geocoder.reverseGeocodeLocation(location) { placemarks, _ in
-                guard let placemark = placemarks?.first else {
-                    continuation.resume(returning: nil)
-                    return
+            var resumed = false
+            DispatchQueue.main.async {
+                self.geocoder.reverseGeocodeLocation(location) { placemarks, _ in
+                    DispatchQueue.main.async {
+                        guard !resumed else { return }
+                        resumed = true
+                        guard let placemark = placemarks?.first else {
+                            continuation.resume(returning: nil)
+                            return
+                        }
+                        let streetParts = [
+                            placemark.subThoroughfare,
+                            placemark.thoroughfare,
+                            placemark.subLocality,
+                        ].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                        let line1 = streetParts.joined(separator: ", ")
+                        let city = (placemark.locality ?? placemark.subAdministrativeArea ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        let pincode = (placemark.postalCode ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        let landmark = placemark.areasOfInterest?.first?.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if line1.isEmpty && city.isEmpty && pincode.isEmpty {
+                            continuation.resume(returning: nil)
+                            return
+                        }
+                        continuation.resume(
+                            returning: GeocodedAddress(
+                                line1: line1.isEmpty ? city : line1,
+                                city: city,
+                                pincode: pincode,
+                                landmark: landmark?.isEmpty == true ? nil : landmark
+                            )
+                        )
+                    }
                 }
-                let streetParts = [
-                    placemark.subThoroughfare,
-                    placemark.thoroughfare,
-                    placemark.subLocality,
-                ].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-                let line1 = streetParts.joined(separator: ", ")
-                let city = (placemark.locality ?? placemark.subAdministrativeArea ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                let pincode = (placemark.postalCode ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                let landmark = placemark.areasOfInterest?.first?.trimmingCharacters(in: .whitespacesAndNewlines)
-                if line1.isEmpty && city.isEmpty && pincode.isEmpty {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                continuation.resume(
-                    returning: GeocodedAddress(
-                        line1: line1.isEmpty ? city : line1,
-                        city: city,
-                        pincode: pincode,
-                        landmark: landmark?.isEmpty == true ? nil : landmark
-                    )
-                )
             }
         }
     }
@@ -245,6 +294,7 @@ private final class IosNativeRazorpayAdapter: NSObject, RazorpayCheckoutAdapter 
                     return
                 }
                 if let existing = self.continuation {
+                    self.continuation = nil
                     existing.resume(returning: RazorpayCheckoutResultCancelled(reason: "Replaced by a new checkout request."))
                 }
                 self.continuation = cont
@@ -279,23 +329,25 @@ extension IosNativeRazorpayAdapter: RazorpayPaymentCompletionProtocolWithData {
     func onPaymentSuccess(_ payment_id: String, andData response: [AnyHashable: Any]?) {
         let resolvedOrderId = (response?["razorpay_order_id"] as? String) ?? pendingOrderId
         let signature = (response?["razorpay_signature"] as? String) ?? ""
-        continuation?.resume(returning: RazorpayCheckoutResultSuccess(
+        let cont = continuation
+        continuation = nil
+        razorpay = nil
+        cont?.resume(returning: RazorpayCheckoutResultSuccess(
             orderId: resolvedOrderId,
             paymentId: payment_id,
             signature: signature
         ))
-        continuation = nil
-        razorpay = nil
     }
 
     func onPaymentError(_ code: Int32, description str: String, andData response: [AnyHashable: Any]?) {
-        if code == 0 || str.lowercased().contains("cancel") {
-            continuation?.resume(returning: RazorpayCheckoutResultCancelled(reason: str))
-        } else {
-            continuation?.resume(returning: RazorpayCheckoutResultError(code: code, message: str, reason: str))
-        }
+        let cont = continuation
         continuation = nil
         razorpay = nil
+        if code == 0 || str.lowercased().contains("cancel") {
+            cont?.resume(returning: RazorpayCheckoutResultCancelled(reason: str))
+        } else {
+            cont?.resume(returning: RazorpayCheckoutResultError(code: code, message: str, reason: str))
+        }
     }
 }
 #endif
@@ -310,36 +362,66 @@ private final class IosNativeFirebaseAuthAdapter: FirebaseAuthAdapter {
     }
 
     func sendOtp(phoneNumber: String) async throws -> FirebasePhoneAuthResult {
-        try await withCheckedThrowingContinuation { continuation in
-            PhoneAuthProvider.provider().verifyPhoneNumber(phoneNumber, uiDelegate: nil) { verificationID, error in
-                if let error = error {
-                    continuation.resume(returning: FirebasePhoneAuthResultError(message: error.localizedDescription))
-                    return
-                }
-                if let verificationID = verificationID {
-                    continuation.resume(returning: FirebasePhoneAuthResultCodeSent(verificationId: verificationID))
-                } else {
-                    continuation.resume(returning: FirebasePhoneAuthResultError(message: "Missing verification ID."))
+        guard FirebaseApp.app() != nil else {
+            return FirebasePhoneAuthResultUnavailable(reason: "Firebase is not configured on this iOS build.")
+        }
+        return await withCheckedContinuation { continuation in
+            var resumed = false
+            DispatchQueue.main.async {
+                PhoneAuthProvider.provider().verifyPhoneNumber(phoneNumber, uiDelegate: nil) { verificationID, error in
+                    DispatchQueue.main.async {
+                        guard !resumed else { return }
+                        resumed = true
+                        if let error = error {
+                            continuation.resume(returning: FirebasePhoneAuthResultError(message: error.localizedDescription))
+                            return
+                        }
+                        if let verificationID = verificationID {
+                            continuation.resume(returning: FirebasePhoneAuthResultCodeSent(verificationId: verificationID))
+                        } else {
+                            continuation.resume(returning: FirebasePhoneAuthResultError(message: "Missing verification ID. Please try again."))
+                        }
+                    }
                 }
             }
         }
     }
 
     func verifyOtp(verificationId: String, code: String) async throws -> FirebasePhoneAuthResult {
+        guard FirebaseApp.app() != nil else {
+            return FirebasePhoneAuthResultUnavailable(reason: "Firebase is not configured on this iOS build.")
+        }
         let credential = PhoneAuthProvider.provider().credential(withVerificationID: verificationId, verificationCode: code)
-        return try await withCheckedThrowingContinuation { continuation in
-            Auth.auth().signIn(with: credential) { authResult, error in
-                if let error = error {
-                    continuation.resume(returning: FirebasePhoneAuthResultError(message: error.localizedDescription))
-                    return
-                }
-                authResult?.user.getIDToken { idToken, tokenError in
-                    if let tokenError = tokenError {
-                        continuation.resume(returning: FirebasePhoneAuthResultError(message: tokenError.localizedDescription))
-                    } else if let idToken = idToken {
-                        continuation.resume(returning: FirebasePhoneAuthResultVerified(idToken: idToken))
-                    } else {
-                        continuation.resume(returning: FirebasePhoneAuthResultError(message: "Missing ID token."))
+        return await withCheckedContinuation { continuation in
+            var resumed = false
+            DispatchQueue.main.async {
+                Auth.auth().signIn(with: credential) { authResult, error in
+                    DispatchQueue.main.async {
+                        if let error = error {
+                            guard !resumed else { return }
+                            resumed = true
+                            continuation.resume(returning: FirebasePhoneAuthResultError(message: error.localizedDescription))
+                            return
+                        }
+                        guard let user = authResult?.user else {
+                            guard !resumed else { return }
+                            resumed = true
+                            continuation.resume(returning: FirebasePhoneAuthResultError(message: "Verification succeeded, but user session was missing."))
+                            return
+                        }
+                        user.getIDToken { idToken, tokenError in
+                            DispatchQueue.main.async {
+                                guard !resumed else { return }
+                                resumed = true
+                                if let tokenError = tokenError {
+                                    continuation.resume(returning: FirebasePhoneAuthResultError(message: tokenError.localizedDescription))
+                                } else if let idToken = idToken {
+                                    continuation.resume(returning: FirebasePhoneAuthResultVerified(idToken: idToken))
+                                } else {
+                                    continuation.resume(returning: FirebasePhoneAuthResultError(message: "Missing ID token."))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -359,55 +441,87 @@ private final class IosNativePushNotificationAdapter: PushNotificationAdapter {
     }
 
     func requestPermission() async throws -> KotlinBoolean {
-        let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
-        if granted {
-            await MainActor.run {
-                application.registerForRemoteNotifications()
+        guard FirebaseApp.app() != nil else { return KotlinBoolean(bool: false) }
+        do {
+            let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
+            if granted {
+                await MainActor.run {
+                    application.registerForRemoteNotifications()
+                }
             }
+            return KotlinBoolean(bool: granted)
+        } catch {
+            return KotlinBoolean(bool: false)
         }
-        return KotlinBoolean(bool: granted)
     }
 
     func getFcmToken() async throws -> String? {
-        try await withCheckedThrowingContinuation { continuation in
+        guard FirebaseApp.app() != nil, Messaging.messaging().apnsToken != nil else {
+            return nil
+        }
+        return await withCheckedContinuation { continuation in
+            var resumed = false
             Messaging.messaging().token { token, _ in
-                continuation.resume(returning: token)
+                DispatchQueue.main.async {
+                    guard !resumed else { return }
+                    resumed = true
+                    continuation.resume(returning: token)
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                guard !resumed else { return }
+                resumed = true
+                continuation.resume(returning: nil)
             }
         }
     }
 }
 
-private final class IosNativeFilePickerAdapter: NSObject, FilePickerAdapter, UIDocumentPickerDelegate {
+private final class IosNativeFilePickerAdapter: NSObject, FilePickerAdapter, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
     private var continuation: CheckedContinuation<SelectedFile?, Never>?
 
     func isConfigured() -> Bool {
         true
     }
 
+    private func finish(_ file: SelectedFile?) {
+        let cont = continuation
+        continuation = nil
+        cont?.resume(returning: file)
+    }
+
     func pickFile(allowedMimeTypes: [String]) async throws -> SelectedFile? {
         await withCheckedContinuation { cont in
+            self.finish(nil)
             self.continuation = cont
             DispatchQueue.main.async {
+                guard let presenter = topMostViewController() else {
+                    self.finish(nil)
+                    return
+                }
                 var types: [UTType] = [.pdf, .jpeg, .png]
                 if #available(iOS 14.0, *) {
                     types.append(.webP)
                 }
                 let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
                 picker.delegate = self
-                topMostViewController()?.present(picker, animated: true)
+                picker.presentationController?.delegate = self
+                presenter.present(picker, animated: true)
             }
         }
     }
 
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        finish(nil)
+    }
+
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        continuation?.resume(returning: nil)
-        continuation = nil
+        finish(nil)
     }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let url = urls.first else {
-            continuation?.resume(returning: nil)
-            continuation = nil
+            finish(nil)
             return
         }
         let scoped = url.startAccessingSecurityScopedResource()
@@ -415,13 +529,11 @@ private final class IosNativeFilePickerAdapter: NSObject, FilePickerAdapter, UID
         let maxBytes = 5 * 1024 * 1024
         if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
            let fileSize = attrs[.size] as? Int, fileSize > maxBytes {
-            continuation?.resume(returning: nil)
-            continuation = nil
+            finish(nil)
             return
         }
         guard let data = try? Data(contentsOf: url), data.count <= maxBytes else {
-            continuation?.resume(returning: nil)
-            continuation = nil
+            finish(nil)
             return
         }
         let ext = url.pathExtension.lowercased()
@@ -432,17 +544,22 @@ private final class IosNativeFilePickerAdapter: NSObject, FilePickerAdapter, UID
         case "webp": mime = "image/webp"
         default: mime = "image/jpeg"
         }
-        continuation?.resume(returning: SelectedFile(fileName: url.lastPathComponent, mimeType: mime, bytes: toKotlinByteArray(data)))
-        continuation = nil
+        finish(SelectedFile(fileName: url.lastPathComponent, mimeType: mime, bytes: toKotlinByteArray(data)))
     }
 }
 
-private final class IosNativeMediaCaptureAdapter: NSObject, MediaCaptureAdapter, UIImagePickerControllerDelegate, UINavigationControllerDelegate, PHPickerViewControllerDelegate {
+private final class IosNativeMediaCaptureAdapter: NSObject, MediaCaptureAdapter, UIImagePickerControllerDelegate, UINavigationControllerDelegate, PHPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate {
     private let documentDelegate: IosNativeFilePickerAdapter
     private var continuation: CheckedContinuation<MediaPickResult, Never>?
 
     init(documentDelegate: IosNativeFilePickerAdapter) {
         self.documentDelegate = documentDelegate
+    }
+
+    private func finish(_ result: MediaPickResult) {
+        let cont = continuation
+        continuation = nil
+        cont?.resume(returning: result)
     }
 
     func isCameraSupported() -> Bool {
@@ -464,26 +581,38 @@ private final class IosNativeMediaCaptureAdapter: NSObject, MediaCaptureAdapter,
             }
         }
         return await withCheckedContinuation { cont in
+            self.finish(MediaPickResultCancelled.shared)
             self.continuation = cont
             DispatchQueue.main.async {
+                guard let presenter = topMostViewController() else {
+                    self.finish(MediaPickResultError(message: "Unable to open camera."))
+                    return
+                }
                 let picker = UIImagePickerController()
                 picker.sourceType = .camera
                 picker.delegate = self
-                topMostViewController()?.present(picker, animated: true)
+                picker.presentationController?.delegate = self
+                presenter.present(picker, animated: true)
             }
         }
     }
 
     func pickImageFromGallery() async throws -> MediaPickResult {
         await withCheckedContinuation { cont in
+            self.finish(MediaPickResultCancelled.shared)
             self.continuation = cont
             DispatchQueue.main.async {
+                guard let presenter = topMostViewController() else {
+                    self.finish(MediaPickResultError(message: "Unable to open photo library."))
+                    return
+                }
                 var config = PHPickerConfiguration(photoLibrary: .shared())
                 config.filter = .images
                 config.selectionLimit = 1
                 let picker = PHPickerViewController(configuration: config)
                 picker.delegate = self
-                topMostViewController()?.present(picker, animated: true)
+                picker.presentationController?.delegate = self
+                presenter.present(picker, animated: true)
             }
         }
     }
@@ -495,49 +624,45 @@ private final class IosNativeMediaCaptureAdapter: NSObject, MediaCaptureAdapter,
         return MediaPickResultCancelled.shared
     }
 
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        finish(MediaPickResultCancelled.shared)
+    }
+
     func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
         picker.dismiss(animated: true)
-        continuation?.resume(returning: MediaPickResultCancelled.shared)
-        continuation = nil
+        finish(MediaPickResultCancelled.shared)
     }
 
     func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
         picker.dismiss(animated: true)
         guard let image = info[.originalImage] as? UIImage,
               let data = image.jpegData(compressionQuality: 0.85) else {
-            continuation?.resume(returning: MediaPickResultError(message: "Failed to process captured photo."))
-            continuation = nil
+            finish(MediaPickResultError(message: "Failed to process captured photo."))
             return
         }
         if data.count > 5 * 1024 * 1024 {
-            continuation?.resume(returning: MediaPickResultError(message: "Selected photo exceeds the 5 MB limit."))
-            continuation = nil
+            finish(MediaPickResultError(message: "Selected photo exceeds the 5 MB limit."))
             return
         }
-        continuation?.resume(returning: MediaPickResultSuccess(file: SelectedFile(fileName: "camera-photo.jpg", mimeType: "image/jpeg", bytes: toKotlinByteArray(data))))
-        continuation = nil
+        finish(MediaPickResultSuccess(file: SelectedFile(fileName: "camera-photo.jpg", mimeType: "image/jpeg", bytes: toKotlinByteArray(data))))
     }
 
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         picker.dismiss(animated: true)
         guard let provider = results.first?.itemProvider else {
-            continuation?.resume(returning: MediaPickResultCancelled.shared)
-            continuation = nil
+            finish(MediaPickResultCancelled.shared)
             return
         }
         provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
             guard let data else {
-                self.continuation?.resume(returning: MediaPickResultError(message: "Could not load selected image."))
-                self.continuation = nil
+                self.finish(MediaPickResultError(message: "Could not load selected image."))
                 return
             }
             if data.count > 5 * 1024 * 1024 {
-                self.continuation?.resume(returning: MediaPickResultError(message: "Selected image exceeds the 5 MB limit."))
-                self.continuation = nil
+                self.finish(MediaPickResultError(message: "Selected image exceeds the 5 MB limit."))
                 return
             }
-            self.continuation?.resume(returning: MediaPickResultSuccess(file: SelectedFile(fileName: "gallery-image.jpg", mimeType: "image/jpeg", bytes: toKotlinByteArray(data))))
-            self.continuation = nil
+            self.finish(MediaPickResultSuccess(file: SelectedFile(fileName: "gallery-image.jpg", mimeType: "image/jpeg", bytes: toKotlinByteArray(data))))
         }
     }
 }
