@@ -675,6 +675,11 @@ struct BookAmigoApp: App {
         WindowGroup {
             ContentView()
                 .preferredColorScheme(.light)
+                .onOpenURL { url in
+                    if FirebaseApp.app() != nil {
+                        _ = Auth.auth().canHandle(url)
+                    }
+                }
         }
     }
 }
