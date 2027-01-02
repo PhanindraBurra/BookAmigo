@@ -193,21 +193,21 @@ fun serviceSubCategoryDrawable(
         // Plumber items
         "svc_pl_consult", "svc_pl_drain_consult", "svc_pl_gen_consult" -> return Res.drawable.subcat_consult_photo
         "svc_pl_seat_cover" -> return Res.drawable.subcat_pl_seat_cover_photo
-        "svc_pl_flush_tank", "svc_pl_flush_replace" -> return Res.drawable.subcat_pl_flush_tank_photo
+        "svc_pl_flush_tank", "svc_pl_flush_install", "svc_pl_flush_replace" -> return Res.drawable.subcat_pl_flush_tank_photo
         "svc_pl_jet_spray" -> return Res.drawable.subcat_pl_jet_spray_photo
-        "svc_pl_indian_toilet", "svc_pl_indian_toilet_repair", "svc_pl_indian_toilet_install",
-        "svc_pl_western_toilet", "svc_pl_western_toilet_repair", "svc_pl_western_toilet_install" -> return Res.drawable.subcat_pl_toilet_photo
+        "svc_pl_indian_toilet", "svc_pl_indian_toilet_repair", "svc_pl_indian_toilet_install", "svc_pl_indian_toilet_replace",
+        "svc_pl_western_toilet", "svc_pl_western_toilet_repair", "svc_pl_western_toilet_install", "svc_pl_western_toilet_replace" -> return Res.drawable.subcat_pl_toilet_photo
         "svc_pl_tap_repair", "svc_pl_tap_replace" -> return Res.drawable.subcat_pl_tap_mixer_photo
         "svc_pl_mixer_repair", "svc_pl_mixer_replace" -> return Res.drawable.subcat_pl_mixer_photo
         "svc_pl_shower_repair", "svc_pl_shower_replace" -> return Res.drawable.subcat_pl_bath_shower_photo
         "svc_pl_hand_shower_repair", "svc_pl_hand_shower_replace" -> return Res.drawable.subcat_pl_hand_shower_photo
         "svc_pl_geyser_conn" -> return Res.drawable.subcat_pl_geyser_photo
-        "svc_pl_bath_accessories", "svc_pl_bath_fixtures" -> return Res.drawable.subcat_pl_accessories_photo
-        "svc_pl_basin_install", "svc_pl_basin_repair", "svc_pl_basin_leak", "svc_pl_sink_install", "svc_pl_sink_leak" -> return Res.drawable.subcat_pl_basin_sink_photo
+        "svc_pl_bath_accessories", "svc_pl_shelf_install", "svc_pl_towel_rack_install", "svc_pl_bath_fixtures" -> return Res.drawable.subcat_pl_accessories_photo
+        "svc_pl_basin_install", "svc_pl_basin_replace", "svc_pl_basin_repair", "svc_pl_basin_leak", "svc_pl_sink_install", "svc_pl_sink_leak" -> return Res.drawable.subcat_pl_basin_sink_photo
         "svc_pl_drain_cover", "svc_pl_sink_coupling", "svc_pl_waste_coupling" -> return Res.drawable.subcat_pl_drain_cover_photo
         "svc_pl_pvc_leak" -> return Res.drawable.subcat_pl_pvc_pipe_photo
-        "svc_pl_tank_install", "svc_pl_tank_repair" -> return Res.drawable.subcat_pl_water_tank_photo
-        "svc_pl_motor_install", "svc_pl_motor_replace" -> return Res.drawable.subcat_pl_water_motor_photo
+        "svc_pl_tank_install", "svc_pl_tank_repair", "svc_pl_tank_replace" -> return Res.drawable.subcat_pl_water_tank_photo
+        "svc_pl_motor_install", "svc_pl_motor_replace", "svc_el_motor_consult" -> return Res.drawable.subcat_pl_water_motor_photo
 
         // House Cleaning items
         "svc_hc_full_home" -> return Res.drawable.subcat_hc_full_house_photo

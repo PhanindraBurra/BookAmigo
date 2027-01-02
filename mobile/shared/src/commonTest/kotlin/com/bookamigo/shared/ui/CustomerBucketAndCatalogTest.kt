@@ -31,13 +31,14 @@ class CustomerBucketAndCatalogTest {
         ServiceDto(id = "svc_el_mcb_119", name = "MCB 3", basePrice = 11900, cluster = "MCB & Submeter"),
         ServiceDto(id = "svc_el_mcb_149", name = "MCB 4", basePrice = 14900, cluster = "MCB & Submeter"),
         ServiceDto(id = "svc_pl_flush_tank", name = "Flush Tank Repair", basePrice = 19900, cluster = "Toilet"),
+        ServiceDto(id = "svc_pl_flush_install", name = "Flush Tank Installation", basePrice = 29900, cluster = "Toilet"),
         ServiceDto(id = "svc_pl_flush_replace", name = "Flush Tank Replacement", basePrice = 29900, cluster = "Toilet"),
     )
 
     @Test
     fun switchBracketFanMcbAndFlushTankConsolidateIntoSingleParentCards() {
         val (grouped, byId) = groupExpandableServices(sampleServices)
-        assertEquals(15, byId.size)
+        assertEquals(16, byId.size)
         assertEquals(
             listOf(
                 "svc_el_sw_normal",
@@ -49,8 +50,15 @@ class CustomerBucketAndCatalogTest {
             ),
             grouped.map { it.id },
         )
-        assertEquals(21, UNIVERSAL_PARENT_GROUP_SPECS.size)
+        assertEquals(22, UNIVERSAL_PARENT_GROUP_SPECS.size)
         assertEquals(399, UNIVERSAL_PARENT_GROUP_SPECS["svc_hc_full_kitchen"]?.startingPriceRupeesOverride)
+        listOf("svc_pl_flush_tank", "svc_pl_indian_toilet_repair", "svc_pl_western_toilet_repair").forEach { leaderId ->
+            val spec = UNIVERSAL_PARENT_GROUP_SPECS[leaderId]!!
+            assertEquals(3, spec.children.size)
+            assertEquals(null, spec.children[0].nestedSubGroupTitle)
+            assertEquals("Installation and Replacement", spec.children[1].nestedSubGroupTitle)
+            assertEquals("Installation and Replacement", spec.children[2].nestedSubGroupTitle)
+        }
     }
 
     @Test
@@ -102,18 +110,19 @@ class CustomerBucketAndCatalogTest {
             "svc_el_doorbell_reg", "svc_el_doorbell_video", "svc_el_cctv",
             "svc_el_mcb_79", "svc_el_mcb_99", "svc_el_mcb_119", "svc_el_mcb_149",
             "svc_el_mainboard", "svc_el_submeter",
-            "svc_el_inv_install", "svc_el_inv_repair", "svc_el_inv_service", "svc_el_stabiliser",
+            "svc_el_inv_install", "svc_el_inv_repair", "svc_el_inv_service", "svc_el_stabiliser", "svc_el_motor_consult",
             "svc_el_festival",
             "svc_pl_consult", "svc_pl_drain_consult", "svc_pl_gen_consult",
-            "svc_pl_seat_cover", "svc_pl_flush_tank", "svc_pl_flush_replace",
-            "svc_pl_indian_toilet_repair", "svc_pl_indian_toilet_install",
-            "svc_pl_western_toilet_repair", "svc_pl_western_toilet_install",
+            "svc_pl_seat_cover", "svc_pl_flush_tank", "svc_pl_flush_install", "svc_pl_flush_replace",
+            "svc_pl_indian_toilet_repair", "svc_pl_indian_toilet_install", "svc_pl_indian_toilet_replace",
+            "svc_pl_western_toilet_repair", "svc_pl_western_toilet_install", "svc_pl_western_toilet_replace",
             "svc_pl_jet_spray", "svc_pl_tap_repair", "svc_pl_tap_replace",
             "svc_pl_shower_repair", "svc_pl_shower_replace", "svc_pl_mixer_repair", "svc_pl_mixer_replace",
-            "svc_pl_hand_shower_repair", "svc_pl_hand_shower_replace", "svc_pl_bath_accessories", "svc_pl_geyser_conn",
-            "svc_pl_basin_repair", "svc_pl_basin_install", "svc_pl_basin_leak",
+            "svc_pl_hand_shower_repair", "svc_pl_hand_shower_replace",
+            "svc_pl_bath_accessories", "svc_pl_shelf_install", "svc_pl_towel_rack_install", "svc_pl_geyser_conn",
+            "svc_pl_basin_repair", "svc_pl_basin_install", "svc_pl_basin_replace", "svc_pl_basin_leak",
             "svc_pl_sink_install", "svc_pl_sink_leak", "svc_pl_sink_coupling", "svc_pl_waste_coupling", "svc_pl_drain_cover", "svc_pl_pvc_leak",
-            "svc_pl_tank_install", "svc_pl_tank_repair", "svc_pl_motor_install", "svc_pl_motor_replace",
+            "svc_pl_tank_install", "svc_pl_tank_repair", "svc_pl_tank_replace", "svc_pl_motor_install", "svc_pl_motor_replace",
             "svc_hc_full_home", "svc_hc_dust_mop", "svc_hc_window_combo",
             "svc_hc_bathroom", "svc_hc_bath_deep", "svc_hc_bath_complete", "svc_hc_move_in",
             "svc_hc_full_kitchen", "svc_hc_vessels_stove", "svc_hc_kitchen_appl",

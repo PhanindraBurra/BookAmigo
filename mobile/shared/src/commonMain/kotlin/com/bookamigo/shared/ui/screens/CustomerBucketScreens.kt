@@ -189,7 +189,157 @@ fun ServiceScopeBulletsSection(
 }
 
 @Composable
+private fun VariantOptionItemCard(
+    opt: ExpandableVariantOption,
+    groupTitle: String,
+    categorySlug: String,
+    isSelected: Boolean,
+    browseState: CustomerBrowseStateHolder,
+    addingServiceId: String?,
+    onSelectOption: (String) -> Unit,
+    onAddOptionToBucket: (ExpandableVariantOption, Int) -> Unit,
+    onConsultOption: (ServiceDto) -> Unit,
+) {
+    val isPendingPrice = opt.service.isPricePending || opt.service.basePrice <= 0
+    val qty = browseState.quantityFor(opt.service.id, 1)
+    val lineTotalPaise = if (isPendingPrice) 0 else computeBucketLineSubtotalPaise(opt.service.basePrice, qty)
+    val isAdding = addingServiceId == opt.service.id
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (isSelected) Color(0xFFFFFBEB) else Color(0xFFFAFAFC),
+        border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) BookAmigoColors.NightNavyPrimary else BookAmigoBrandColors.BorderSubtle,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onSelectOption(opt.subcategoryKey) },
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ServiceVisualThumbnail(
+                    drawable = serviceSubCategoryDrawable(groupTitle, categorySlug, opt.service.id),
+                    contentDescription = opt.displayTitle,
+                    size = 56.dp,
+                    cornerRadius = 12.dp,
+                    highlighted = isSelected,
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = opt.displayTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = BookAmigoColors.NightNavyPrimary,
+                    )
+                    Text(
+                        text = opt.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BookAmigoColors.NightNavySecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (isPendingPrice) {
+                            "Consultation Quote (pending inspection)"
+                        } else {
+                            "₹${opt.service.basePrice / 100} per unit · Total ₹${lineTotalPaise / 100}"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = BookAmigoColors.NightNavyPrimary,
+                    )
+                }
+            }
+            if (isPendingPrice) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFFFFF8E6),
+                        border = BorderStroke(1.dp, BookAmigoColors.GoldenYellowAccent),
+                        modifier = Modifier.clickable {
+                            onSelectOption(opt.subcategoryKey)
+                            onConsultOption(opt.service)
+                        },
+                    ) {
+                        Text(
+                            text = "Consultation Details",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = BookAmigoColors.NightNavyPrimary,
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BookAmigoQuantityStepper(
+                        value = qty,
+                        minValue = 1,
+                        maxValue = 20,
+                        compact = true,
+                        onDecrement = {
+                            onSelectOption(opt.subcategoryKey)
+                            if (qty > 1) browseState.setQuantity(opt.service.id, qty - 1)
+                        },
+                        onIncrement = {
+                            onSelectOption(opt.subcategoryKey)
+                            if (qty < 20) browseState.setQuantity(opt.service.id, qty + 1)
+                        },
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = BookAmigoColors.NightNavyPrimary,
+                        modifier = Modifier.clickable(enabled = !isAdding) {
+                            onSelectOption(opt.subcategoryKey)
+                            onAddOptionToBucket(opt, qty)
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (isAdding) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                    color = BookAmigoColors.GoldenYellowAccent,
+                                )
+                            }
+                            Text(
+                                text = if (isAdding) "Adding…" else "Add to Bucket · ₹${lineTotalPaise / 100}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = BookAmigoColors.GoldenYellowAccent,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun ExpandableServiceVariantGroupCard(
+    groupKey: String,
     title: String,
     description: String,
     startingPriceRupees: Int?,
@@ -207,6 +357,8 @@ fun ExpandableServiceVariantGroupCard(
     onConsultOption: (ServiceDto) -> Unit = {},
 ) {
     val activeOption = options.firstOrNull { it.subcategoryKey == selectedOptionKey } ?: options.firstOrNull()
+    val directOptions = options.filter { it.nestedSubGroupTitle == null }
+    val nestedGroups = options.filter { it.nestedSubGroupTitle != null }.groupBy { it.nestedSubGroupTitle!! }
     BookAmigoCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -301,138 +453,111 @@ fun ExpandableServiceVariantGroupCard(
                         fontWeight = FontWeight.Bold,
                         color = BookAmigoColors.NightNavyPrimary,
                     )
-                    options.forEach { opt ->
-                        val isSelected = activeOption?.subcategoryKey == opt.subcategoryKey
-                        val isPendingPrice = opt.service.isPricePending || opt.service.basePrice <= 0
-                        val qty = browseState.quantityFor(opt.service.id, 1)
-                        val lineTotalPaise = if (isPendingPrice) 0 else computeBucketLineSubtotalPaise(opt.service.basePrice, qty)
-                        val isAdding = addingServiceId == opt.service.id
+                    directOptions.forEach { opt ->
+                        VariantOptionItemCard(
+                            opt = opt,
+                            groupTitle = title,
+                            categorySlug = categorySlug,
+                            isSelected = activeOption?.subcategoryKey == opt.subcategoryKey,
+                            browseState = browseState,
+                            addingServiceId = addingServiceId,
+                            onSelectOption = onSelectOption,
+                            onAddOptionToBucket = onAddOptionToBucket,
+                            onConsultOption = onConsultOption,
+                        )
+                    }
+                    nestedGroups.forEach { (nestedTitle, nestedOptions) ->
+                        val nestedStateKey = "$groupKey::$nestedTitle"
+                        val hasSelectedChild = nestedOptions.any { it.subcategoryKey == activeOption?.subcategoryKey }
+                        val nestedExpanded = browseState.expandedNestedSubGroups[nestedStateKey] ?: hasSelectedChild
+                        val nestedMinRupees = nestedOptions
+                            .filter { !it.service.isPricePending && it.service.basePrice > 0 }
+                            .minOfOrNull { it.service.basePrice }
+                            ?.div(100)
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = if (isSelected) Color(0xFFFFFBEB) else Color(0xFFFAFAFC),
+                            color = if (nestedExpanded || hasSelectedChild) Color(0xFFF5F8FF) else Color(0xFFFAFAFC),
                             border = BorderStroke(
-                                width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) BookAmigoColors.NightNavyPrimary else BookAmigoBrandColors.BorderSubtle,
+                                width = if (nestedExpanded || hasSelectedChild) 1.5.dp else 1.dp,
+                                color = if (nestedExpanded || hasSelectedChild) BookAmigoColors.NightNavyPrimary else BookAmigoBrandColors.BorderSubtle,
                             ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectOption(opt.subcategoryKey) },
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
                                 modifier = Modifier.padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            browseState.expandedNestedSubGroups[nestedStateKey] = !nestedExpanded
+                                        },
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    ServiceVisualThumbnail(
-                                        drawable = serviceSubCategoryDrawable(title, categorySlug, opt.service.id),
-                                        contentDescription = opt.displayTitle,
-                                        size = 56.dp,
-                                        cornerRadius = 12.dp,
-                                        highlighted = isSelected,
-                                    )
                                     Column(
                                         modifier = Modifier.weight(1f),
                                         verticalArrangement = Arrangement.spacedBy(2.dp),
                                     ) {
                                         Text(
-                                            text = opt.displayTitle,
+                                            text = nestedTitle,
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = BookAmigoColors.NightNavyPrimary,
                                         )
                                         Text(
-                                            text = opt.subtitle,
+                                            text = if (nestedMinRupees != null && nestedMinRupees > 0) {
+                                                "Tap to choose Installation or Replacement · From ₹$nestedMinRupees"
+                                            } else {
+                                                "Tap to view options"
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = BookAmigoColors.NightNavySecondary,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = if (isPendingPrice) {
-                                                "Price pending owner approval"
-                                            } else {
-                                                "₹${opt.service.basePrice / 100} per unit · Total ₹${lineTotalPaise / 100}"
-                                            },
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = BookAmigoColors.NightNavyPrimary,
                                         )
                                     }
-                                }
-                                if (isPendingPrice) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End,
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (nestedExpanded) BookAmigoColors.NightNavyPrimary else Color(0xFFFFF8E6),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (nestedExpanded) BookAmigoColors.NightNavyPrimary else BookAmigoColors.GoldenYellowAccent,
+                                        ),
                                     ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = Color(0xFFFFF8E6),
-                                            border = BorderStroke(1.dp, BookAmigoColors.GoldenYellowAccent),
-                                            modifier = Modifier.clickable {
-                                                onSelectOption(opt.subcategoryKey)
-                                                onConsultOption(opt.service)
-                                            },
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
                                             Text(
-                                                text = "Consultation Details",
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                                text = if (nestedExpanded) "Hide" else "View",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = BookAmigoColors.NightNavyPrimary,
+                                                color = if (nestedExpanded) BookAmigoColors.GoldenYellowAccent else BookAmigoColors.NightNavyPrimary,
+                                            )
+                                            Icon(
+                                                imageVector = if (nestedExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                                contentDescription = null,
+                                                tint = if (nestedExpanded) BookAmigoColors.GoldenYellowAccent else BookAmigoColors.NightNavyPrimary,
+                                                modifier = Modifier.size(16.dp),
                                             )
                                         }
                                     }
-                                } else {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        BookAmigoQuantityStepper(
-                                            value = qty,
-                                            minValue = 1,
-                                            maxValue = 20,
-                                            compact = true,
-                                            onDecrement = {
-                                                onSelectOption(opt.subcategoryKey)
-                                                if (qty > 1) browseState.setQuantity(opt.service.id, qty - 1)
-                                            },
-                                            onIncrement = {
-                                                onSelectOption(opt.subcategoryKey)
-                                                if (qty < 20) browseState.setQuantity(opt.service.id, qty + 1)
-                                            },
-                                        )
-                                        Surface(
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = BookAmigoColors.NightNavyPrimary,
-                                            modifier = Modifier.clickable(enabled = !isAdding) {
-                                                onSelectOption(opt.subcategoryKey)
-                                                onAddOptionToBucket(opt, qty)
-                                            },
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            ) {
-                                                if (isAdding) {
-                                                    CircularProgressIndicator(
-                                                        modifier = Modifier.size(14.dp),
-                                                        strokeWidth = 2.dp,
-                                                        color = BookAmigoColors.GoldenYellowAccent,
-                                                    )
-                                                }
-                                                Text(
-                                                    text = if (isAdding) "Adding…" else "Add to Bucket · ₹${lineTotalPaise / 100}",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = BookAmigoColors.GoldenYellowAccent,
-                                                )
-                                            }
+                                }
+                                AnimatedVisibility(visible = nestedExpanded) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        nestedOptions.forEach { opt ->
+                                            VariantOptionItemCard(
+                                                opt = opt,
+                                                groupTitle = title,
+                                                categorySlug = categorySlug,
+                                                isSelected = activeOption?.subcategoryKey == opt.subcategoryKey,
+                                                browseState = browseState,
+                                                addingServiceId = addingServiceId,
+                                                onSelectOption = onSelectOption,
+                                                onAddOptionToBucket = onAddOptionToBucket,
+                                                onConsultOption = onConsultOption,
+                                            )
                                         }
                                     }
                                 }

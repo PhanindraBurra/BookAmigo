@@ -1908,6 +1908,7 @@ fun CustomerServicesScreen(
                                     subcategoryKey = meta.subcategoryKey,
                                     displayTitle = meta.displayTitle,
                                     subtitle = meta.subtitle,
+                                    nestedSubGroupTitle = meta.nestedSubGroupTitle,
                                 )
                             }
                         }
@@ -1927,6 +1928,7 @@ fun CustomerServicesScreen(
                             ?: parentSpec.policy
 
                         ExpandableServiceVariantGroupCard(
+                            groupKey = parentSpec.groupKey,
                             title = parentSpec.title,
                             description = parentSpec.description,
                             startingPriceRupees = startingRupees,

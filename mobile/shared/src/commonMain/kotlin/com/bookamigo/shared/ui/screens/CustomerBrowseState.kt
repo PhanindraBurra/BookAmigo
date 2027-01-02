@@ -27,6 +27,7 @@ class CustomerBrowseStateHolder {
     val selectedBhkByService = mutableStateMapOf<String, Int>()
     val selectedTankExtraByService = mutableStateMapOf<String, Int>()
     val expandedGroupKeyByCategory = mutableStateMapOf<String, String?>()
+    val expandedNestedSubGroups = mutableStateMapOf<String, Boolean>()
     val selectedSubcategoryByGroup = mutableStateMapOf<String, String>()
     val expandedPolicyServiceIds = mutableStateMapOf<String, Boolean>()
     val quantitiesByKey = mutableStateMapOf<String, Int>()
@@ -74,6 +75,7 @@ class CustomerBrowseStateHolder {
         selectedBhkByService.clear()
         selectedTankExtraByService.clear()
         expandedGroupKeyByCategory.clear()
+        expandedNestedSubGroups.clear()
         selectedSubcategoryByGroup.clear()
         expandedPolicyServiceIds.clear()
         quantitiesByKey.clear()
@@ -90,6 +92,7 @@ data class ExpandableVariantOption(
     val subcategoryKey: String,
     val displayTitle: String,
     val subtitle: String,
+    val nestedSubGroupTitle: String? = null,
 )
 
 fun computeBucketLineSubtotalPaise(unitPricePaise: Int, quantity: Int, extraUnits: Int = 0): Int =
@@ -137,15 +140,16 @@ private val PARENT_GROUP_LEADERS: List<Pair<String, List<String>>> = listOf(
     "svc_el_chandelier_small" to listOf("svc_el_chandelier_small", "svc_el_chandelier_medium", "svc_el_chandelier_large"),
     "svc_el_doorbell_reg" to listOf("svc_el_doorbell_reg", "svc_el_doorbell_video"),
     "svc_el_inv_install" to listOf("svc_el_inv_install", "svc_el_inv_repair", "svc_el_inv_service"),
-    "svc_pl_flush_tank" to listOf("svc_pl_flush_tank", "svc_pl_flush_replace"),
-    "svc_pl_indian_toilet_repair" to listOf("svc_pl_indian_toilet_repair", "svc_pl_indian_toilet_install"),
-    "svc_pl_western_toilet_repair" to listOf("svc_pl_western_toilet_repair", "svc_pl_western_toilet_install"),
+    "svc_pl_flush_tank" to listOf("svc_pl_flush_tank", "svc_pl_flush_install", "svc_pl_flush_replace"),
+    "svc_pl_indian_toilet_repair" to listOf("svc_pl_indian_toilet_repair", "svc_pl_indian_toilet_install", "svc_pl_indian_toilet_replace"),
+    "svc_pl_western_toilet_repair" to listOf("svc_pl_western_toilet_repair", "svc_pl_western_toilet_install", "svc_pl_western_toilet_replace"),
     "svc_pl_tap_repair" to listOf("svc_pl_tap_repair", "svc_pl_tap_replace"),
     "svc_pl_shower_repair" to listOf("svc_pl_shower_repair", "svc_pl_shower_replace"),
     "svc_pl_mixer_repair" to listOf("svc_pl_mixer_repair", "svc_pl_mixer_replace"),
     "svc_pl_hand_shower_repair" to listOf("svc_pl_hand_shower_repair", "svc_pl_hand_shower_replace"),
-    "svc_pl_basin_repair" to listOf("svc_pl_basin_repair", "svc_pl_basin_install"),
-    "svc_pl_tank_repair" to listOf("svc_pl_tank_repair", "svc_pl_tank_install"),
+    "svc_pl_bath_accessories" to listOf("svc_pl_bath_accessories", "svc_pl_shelf_install", "svc_pl_towel_rack_install"),
+    "svc_pl_basin_repair" to listOf("svc_pl_basin_repair", "svc_pl_basin_install", "svc_pl_basin_replace"),
+    "svc_pl_tank_repair" to listOf("svc_pl_tank_repair", "svc_pl_tank_install", "svc_pl_tank_replace"),
     "svc_pl_motor_install" to listOf("svc_pl_motor_install", "svc_pl_motor_replace"),
     "svc_hc_bathroom" to listOf("svc_hc_bathroom", "svc_hc_bath_deep", "svc_hc_bath_complete"),
     "svc_hc_full_kitchen" to listOf("svc_hc_full_kitchen", "svc_hc_kitchen_appl"),
@@ -172,6 +176,7 @@ data class ExpandableChildMeta(
     val subcategoryKey: String,
     val displayTitle: String,
     val subtitle: String,
+    val nestedSubGroupTitle: String? = null,
 )
 
 data class ExpandableParentGroupSpec(
@@ -306,36 +311,39 @@ val UNIVERSAL_PARENT_GROUP_SPECS: Map<String, ExpandableParentGroupSpec> = listO
         leaderServiceId = "svc_pl_flush_tank",
         groupKey = "FLUSH_TANK_GROUP",
         title = "Flush Tank Repair & Replacement",
-        description = "Independent Flush Tank Repair (₹199) or Flush Tank Replacement (₹299).",
+        description = "Repair (₹199) or open Installation & Replacement (Installation ₹299 / Replacement ₹299).",
         headerServiceId = "svc_pl_flush_tank",
         policy = ServiceCatalogPolicies.flushTankGroupPolicy,
         children = listOf(
-            ExpandableChildMeta("svc_pl_flush_tank", "REPAIR", "Flush Tank Repair", "Internal siphon, ballcock, and cistern leak repair."),
-            ExpandableChildMeta("svc_pl_flush_replace", "REPLACE", "Flush Tank Replacement", "Old cistern removal & new flush tank fitting."),
+            ExpandableChildMeta("svc_pl_flush_tank", "REPAIR", "Flush Tank Repair", "Internal siphon, float valve, flush handle & leak repair."),
+            ExpandableChildMeta("svc_pl_flush_install", "INSTALL", "Flush Tank Installation", "New flush tank installation at existing suitable point.", nestedSubGroupTitle = "Installation and Replacement"),
+            ExpandableChildMeta("svc_pl_flush_replace", "REPLACE", "Flush Tank Replacement", "Old flush tank removal & compatible tank installation.", nestedSubGroupTitle = "Installation and Replacement"),
         ),
     ),
     ExpandableParentGroupSpec(
         leaderServiceId = "svc_pl_indian_toilet_repair",
         groupKey = "INDIAN_TOILET_GROUP",
-        title = "Indian Toilet Repair & Installation",
-        description = "Choose Indian WC repair (₹500) or full installation (₹1500).",
+        title = "Indian Toilet Repair & Replacement",
+        description = "Repair (₹500) or open Installation & Replacement (Installation ₹1,500 / Replacement ₹1,500).",
         headerServiceId = "svc_pl_indian_toilet_repair",
         policy = ServiceCatalogPolicies.toiletGroupPolicy,
         children = listOf(
-            ExpandableChildMeta("svc_pl_indian_toilet_repair", "REPAIR", "Indian Toilet Repair", "Leak, flush, and pan outlet seal repair."),
-            ExpandableChildMeta("svc_pl_indian_toilet_install", "INSTALL", "Indian Toilet Installation", "New Indian squatting pan setting & plumbing connection."),
+            ExpandableChildMeta("svc_pl_indian_toilet_repair", "REPAIR", "Indian Toilet Repair", "Leak, minor fitting & pan outlet seal repair."),
+            ExpandableChildMeta("svc_pl_indian_toilet_install", "INSTALL", "Indian Toilet Installation", "New Indian toilet setting & drainage connection.", nestedSubGroupTitle = "Installation and Replacement"),
+            ExpandableChildMeta("svc_pl_indian_toilet_replace", "REPLACE", "Indian Toilet Replacement", "Old toilet removal & new Indian toilet installation.", nestedSubGroupTitle = "Installation and Replacement"),
         ),
     ),
     ExpandableParentGroupSpec(
         leaderServiceId = "svc_pl_western_toilet_repair",
         groupKey = "WESTERN_TOILET_GROUP",
-        title = "Western Toilet Repair & Installation",
-        description = "Choose Western commode repair (₹600) or full installation (₹1600).",
+        title = "Western Toilet Repair & Replacement",
+        description = "Repair (₹600) or open Installation & Replacement (Installation ₹1,600 / Replacement ₹1,600).",
         headerServiceId = "svc_pl_western_toilet_repair",
         policy = ServiceCatalogPolicies.toiletGroupPolicy,
         children = listOf(
-            ExpandableChildMeta("svc_pl_western_toilet_repair", "REPAIR", "Western Toilet Repair", "Commode leak, wax-seal & flush repair."),
-            ExpandableChildMeta("svc_pl_western_toilet_install", "INSTALL", "Western Toilet Installation", "New western commode installation & pressure test."),
+            ExpandableChildMeta("svc_pl_western_toilet_repair", "REPAIR", "Western Toilet Repair", "Commode flushing issue, loose fitting & leak repair."),
+            ExpandableChildMeta("svc_pl_western_toilet_install", "INSTALL", "Western Toilet Installation", "New Western commode installation & pressure test.", nestedSubGroupTitle = "Installation and Replacement"),
+            ExpandableChildMeta("svc_pl_western_toilet_replace", "REPLACE", "Western Toilet Replacement", "Old commode removal & new Western commode fitting.", nestedSubGroupTitle = "Installation and Replacement"),
         ),
     ),
     ExpandableParentGroupSpec(
@@ -387,27 +395,42 @@ val UNIVERSAL_PARENT_GROUP_SPECS: Map<String, ExpandableParentGroupSpec> = listO
         ),
     ),
     ExpandableParentGroupSpec(
+        leaderServiceId = "svc_pl_bath_accessories",
+        groupKey = "BATHROOM_ACCESSORIES_GROUP",
+        title = "Bathroom Accessories (Soap Holder / Shelf / Towel Rack)",
+        description = "Installation or replacement for Soap Holder, Bathroom Shelf, or Towel Rack.",
+        headerServiceId = "svc_pl_bath_accessories",
+        policy = ServiceCatalogPolicies.bathroomAccessoriesGroupPolicy,
+        children = listOf(
+            ExpandableChildMeta("svc_pl_bath_accessories", "SOAP_HOLDER", "Soap Holder Replacement / Installation", "Drilling & wall mounting of bathroom soap holder."),
+            ExpandableChildMeta("svc_pl_shelf_install", "SHELF", "Shelf Replacement / Installation", "Drilling, alignment & mounting of bathroom shelf."),
+            ExpandableChildMeta("svc_pl_towel_rack_install", "TOWEL_RACK", "Towel Rack Replacement / Installation", "Removal & wall fixing of bathroom towel rack."),
+        ),
+    ),
+    ExpandableParentGroupSpec(
         leaderServiceId = "svc_pl_basin_repair",
         groupKey = "WASH_BASIN_GROUP",
-        title = "Wash Basin Repair & Installation",
-        description = "Wash basin leak/bracket repair (₹249) or new basin installation (₹399).",
+        title = "Wash Basin Repair, Installation & Replacement",
+        description = "Wash basin repair (₹249), new installation (₹399), or full replacement (₹399).",
         headerServiceId = "svc_pl_basin_repair",
         policy = ServiceCatalogPolicies.basinGroupPolicy,
         children = listOf(
             ExpandableChildMeta("svc_pl_basin_repair", "REPAIR", "Wash Basin Repair", "Bottle trap, drain pipe & bracket repair."),
             ExpandableChildMeta("svc_pl_basin_install", "INSTALL", "Wash Basin Installation", "New wash basin mounting & drainage setup."),
+            ExpandableChildMeta("svc_pl_basin_replace", "REPLACE", "Wash Basin Replacement", "Old basin removal & compatible new basin fitting."),
         ),
     ),
     ExpandableParentGroupSpec(
         leaderServiceId = "svc_pl_tank_repair",
         groupKey = "OVERHEAD_TANK_PLUMBING_GROUP",
-        title = "Overhead Water Tank Repair & Installation",
-        description = "Overhead tank valve/leak repair (₹99) or tank installation (₹299).",
+        title = "Overhead Water Tank Repair, Installation & Replacement",
+        description = "Tank repair (₹99), installation (₹299), or tank replacement (Quote).",
         headerServiceId = "svc_pl_tank_repair",
         policy = ServiceCatalogPolicies.waterTankPlumbingGroupPolicy,
         children = listOf(
             ExpandableChildMeta("svc_pl_tank_repair", "REPAIR", "Overhead Water Tank Repair", "Float valve & tank connector leakage repair."),
             ExpandableChildMeta("svc_pl_tank_install", "INSTALL", "Overhead Water Tank Installation", "Tank positioning & inlet/outlet pipe connection."),
+            ExpandableChildMeta("svc_pl_tank_replace", "REPLACE", "Overhead Water Tank Replacement", "Quote based on tank capacity, accessibility & lifting requirements."),
         ),
     ),
     ExpandableParentGroupSpec(

@@ -9,232 +9,286 @@ data class ServiceScopePolicy(
 
 object ServiceCatalogPolicies {
     val switchInstallationPolicy = ServiceScopePolicy(
-        title = "Switch Installation & Replacement",
+        title = "Switches",
         whatsIncluded = listOf(
-            "Removal of the faulty switch and installation/replacement of the selected switch (Normal, Power, or Smart).",
-            "Safe terminal wiring connection inside the existing compatible switchboard.",
-            "Post-installation testing of switch operation, indicator LED, and load continuity.",
-            "Securing and wiping the switchboard faceplate.",
+            "Replacement of existing switches.",
+            "Installation of switches at existing points.",
+            "Basic connection checking and testing.",
         ),
         whatsNotIncluded = listOf(
-            "Full switchboard replacement or new concealed/surface electrical wiring (book Wiring or Full Switchboard separately).",
-            "Cost of switches, regulators, sockets, faceplates, or additional spare materials (charged separately if supplied).",
-            "Switchboard frame cutting, wall chiseling, plastering, or electrical load upgrades.",
-            "Resolving upstream mainboard/MCB short-circuit faults outside the target switch.",
+            "New wiring or switchboard installation.",
+            "Wall cutting or concealed wiring.",
+            "Switch and material costs unless specified.",
+        ),
+    )
+
+    val switchboardPolicy = ServiceScopePolicy(
+        title = "Switchboard",
+        whatsIncluded = listOf(
+            "Replacement or installation of a switchboard at an existing location.",
+            "Fitting switches and sockets.",
+            "Basic internal connection and testing.",
+        ),
+        whatsNotIncluded = listOf(
+            "New concealed wiring.",
+            "Major wall cutting or plastering.",
+            "Main electrical board installation.",
         ),
     )
 
     val bracketReplacementPolicy = ServiceScopePolicy(
-        title = "Bracket Replacement (2 Pin or Regular)",
+        title = "Plugs",
         whatsIncluded = listOf(
-            "Removal of the damaged plug and installation of the selected 2-Pin or Regular 3-Pin plug.",
-            "Strip, insulation sleeving, and terminal screw tightening on the appliance/extension cord.",
-            "Earthing terminal check (for Regular 3-Pin plugs) and live operational safety test.",
+            "Replacement of damaged plugs.",
+            "Installation of new plugs.",
+            "Basic connection testing.",
         ),
         whatsNotIncluded = listOf(
-            "Cost of the replacement plug top, extension board, or power cable.",
-            "Wall socket replacement or internal appliance motor/PCB repairs.",
-            "Rewiring long extension cords beyond the plug termination.",
+            "Appliance repair.",
+            "Cable replacement for appliances.",
+            "New electrical point creation.",
         ),
     )
 
     val ceilingFanGroupPolicy = ServiceScopePolicy(
-        title = "Ceiling Fan Installation & Replacement",
+        title = "Fans",
         whatsIncluded = listOf(
-            "Dismantling the old fan (for replacement) and assembling blades & downrod of the chosen fan (Standard, Smart, or Decorative).",
-            "Secure ceiling hook mounting, electrical wiring connection, and balance check.",
-            "Testing speed settings, remote/smart pairing readiness (Customer Wi-Fi credentials), and noise-free rotation.",
+            "Ceiling fan installation or replacement.",
+            "Basic fan connection and testing.",
+            "Basic troubleshooting of fan operation.",
         ),
         whatsNotIncluded = listOf(
-            "Cost of fan unit, downrod extension, fan regulator, or false-ceiling anchor fasteners.",
-            "False-ceiling reinforcement, heavy POP cutting, or new fan-point wiring.",
-            "Internal motor rewinding or capacitor repair (covered under Fan Repair).",
+            "Motor rewinding.",
+            "New electrical point creation.",
+            "Ceiling reinforcement or major drilling.",
+            "Fan and spare-part costs.",
         ),
     )
 
     val bulbAndHolderGroupPolicy = ServiceScopePolicy(
-        title = "Bulb & Holder Installation / Replacement",
+        title = "Bulb & Holder",
         whatsIncluded = listOf(
-            "Replacement of fused bulb or installation of bulb & B22/E27 holder on the existing light point.",
-            "Terminal wire connection, holder fixing onto the junction box, and switch-on test.",
+            "Bulb and holder installation or replacement.",
+            "Basic connection checking.",
+            "Lighting test.",
         ),
         whatsNotIncluded = listOf(
-            "Cost of LED bulb, smart bulb, or new holder (supplied by customer or billed as material).",
-            "New electrical wiring or ceiling concealed point creation.",
-            "High-altitude scaffolding above standard domestic ladder reach.",
+            "New wiring.",
+            "Ceiling modifications.",
+            "Decorative light installation.",
         ),
     )
 
     val mcbFuseGroupPolicy = ServiceScopePolicy(
         title = "MCB / Fuse Replacement",
         whatsIncluded = listOf(
-            "Isolation of power circuit and safe removal of tripped/burnt MCB or fuse unit.",
-            "Installation and tightening of the selected MCB/fuse tier inside the existing distribution box.",
-            "Circuit load & trip verification on the protected branch.",
+            "Replacement of existing MCB or fuse.",
+            "Basic connection checking.",
+            "Testing after replacement.",
         ),
         whatsNotIncluded = listOf(
-            "Cost of new MCB, RCCB/ELCB, busbar, or distribution board enclosure.",
-            "Rewiring short-circuited concealed house wiring (requires fault-tracing & wiring charges).",
-            "Utility electricity board meter sealing or external pole/service-line work (subject to site conditions).",
+            "Complete distribution board replacement.",
+            "Major electrical fault diagnosis.",
+            "Main cable replacement.",
+            "Supply of MCBs or fuses unless specified.",
         ),
     )
 
     val hangingLightGroupPolicy = ServiceScopePolicy(
-        title = "Hanging Light Installation & Replacement",
+        title = "Hanging Lamps",
         whatsIncluded = listOf(
-            "Assembly and secure mounting of Single Lamp, Cluster (2–5 lamps), or Large (>10 lamps) hanging fixture.",
-            "Canopy plate fixing, height cord/chain adjustment, and live circuit wiring check.",
+            "Installation or replacement of hanging lamps at existing points.",
+            "Basic mounting and electrical connections.",
+            "Lighting test.",
         ),
         whatsNotIncluded = listOf(
-            "Cost of hanging light fixture, canopy hardware, bulbs, or extra suspension cables.",
-            "Double-height scaffolding, false-ceiling structural framing, or concealed wiring (requires site inspection).",
+            "Ceiling reinforcement.",
+            "New wiring.",
+            "High-ceiling scaffolding or specialised lifting equipment.",
         ),
     )
 
     val chandelierGroupPolicy = ServiceScopePolicy(
-        title = "Chandelier / Decorative Candle Light Installation",
+        title = "Chandelier Light",
         whatsIncluded = listOf(
-            "Careful assembly, ceiling hook/anchor mounting, and electrical connection of Small, Medium (up to 6 lights), or Large (6+ lights) chandelier.",
-            "Verification of multi-circuit switching and fixture stability.",
+            "Installation or replacement of a chandelier at an existing suitable point.",
+            "Basic mounting and electrical connection.",
+            "Lighting test.",
         ),
         whatsNotIncluded = listOf(
-            "Cost of chandelier unit, decorative candle/LED bulbs, or heavy metal truss reinforcement.",
-            "Scaffolding above 12 feet ceiling height or POP gypsum cut-out carpentry.",
+            "Heavy ceiling reinforcement.",
+            "New wiring.",
+            "Specialised scaffolding or lifting equipment.",
+            "Chandelier supply.",
         ),
     )
 
     val doorbellGroupPolicy = ServiceScopePolicy(
-        title = "Doorbell Installation & Replacement",
+        title = "Regular Doorbell – Replacement / Installation",
         whatsIncluded = listOf(
-            "Mounting outdoor bell push/video doorbell camera bracket and indoor chime unit.",
-            "Low-voltage bell wire termination or battery/Wi-Fi smart doorbell setup check.",
+            "Replacement or installation of a regular doorbell.",
+            "Connection to existing wiring.",
+            "Basic bell operation testing.",
         ),
         whatsNotIncluded = listOf(
-            "Cost of doorbell/video doorbell hardware, chimes, or adapter/battery.",
-            "Long-distance concealed trenching or masonry drilling through RCC pillars (subject to site inspection).",
+            "New concealed wiring.",
+            "Long-distance wiring.",
+            "Video doorbell installation.",
+            "Door or wall modifications.",
         ),
     )
 
     val inverterGroupPolicy = ServiceScopePolicy(
-        title = "Inverter Installation, Repair & Servicing",
+        title = "Inverter Installation – ₹229",
         whatsIncluded = listOf(
-            "Inverter & battery terminal connection, AC input/output wiring check, or fault diagnosis based on chosen service.",
-            "Battery distilled-water check, lug cleaning, backup load test, and voltage verification.",
+            "Placement and installation of an inverter at an accessible location.",
+            "Basic battery and inverter connections.",
+            "Basic output testing.",
         ),
         whatsNotIncluded = listOf(
-            "Cost of inverter unit, tubular battery, battery water, changeover switch, or spare PCBs.",
-            "Whole-home dedicated inverter-phase separation rewiring across rooms.",
-            "Company warranty replacement decisions (handled with manufacturer).",
+            "Battery supply.",
+            "New house wiring.",
+            "Heavy-duty cable installation.",
+            "Wall drilling or structural modifications.",
+            "Battery repair.",
         ),
     )
 
     val flushTankGroupPolicy = ServiceScopePolicy(
         title = "Flush Tank Repair & Replacement",
         whatsIncluded = listOf(
-            "Flush Tank Repair: Inspection and repair of siphon valve, float/ballcock, flush handle/button, and cistern leak.",
-            "Flush Tank Replacement: Safe dismantling of old cistern tank, mounting new cistern, inlet/flush-pipe alignment & leak test.",
+            "Inspection of the existing flush tank.",
+            "Repair of minor water leakage.",
+            "Repair of flush button or handle issues.",
+            "Float valve and water-level adjustment.",
+            "Minor flushing mechanism troubleshooting.",
+            "Testing water filling and flushing.",
         ),
         whatsNotIncluded = listOf(
-            "Cost of new cistern tank, internal siphon kit, flush bend pipe, angle valve, or silicone sealant.",
-            "Breaking tiles for concealed cistern frames or major bathroom wall masonry.",
+            "Complete flush tank replacement.",
+            "Major tank body damage.",
+            "Complete internal mechanism replacement.",
+            "Concealed pipeline repairs.",
+            "Spare parts and additional materials.",
         ),
     )
 
     val toiletGroupPolicy = ServiceScopePolicy(
-        title = "Toilet Repair & Installation",
+        title = "Toilet Repair, Installation & Replacement",
         whatsIncluded = listOf(
-            "Repair: Resolving flush/inlet leaks, seal tightening, and pan outlet joint sealing.",
-            "Installation: Floor pan or commode alignment, wax-ring/mortar bed fixing, inlet & soil-pipe connection, and leak test.",
+            "Repair: Inspection of existing toilet, minor fitting/flushing issues, loose fittings & accessible leak repair.",
+            "Installation / Replacement: Removal (if replacing), installation at suitable location, water/drainage connections & leakage testing.",
         ),
         whatsNotIncluded = listOf(
-            "Cost of WC pan/commode, seat cover, wax ring, white cement, or plumbing fittings.",
-            "Major floor tile breaking, waterproof membrane laying, or municipal sewer line excavation.",
+            "New drainage pipeline installation.",
+            "Floor/wall breaking, tile reconstruction, waterproofing & major modifications.",
+            "Toilet ceramic supply, spare parts & additional materials.",
         ),
     )
 
     val tapGroupPolicy = ServiceScopePolicy(
         title = "Tap Repair & Replacement",
         whatsIncluded = listOf(
-            "Shutting off water valve and repairing dripping spindle/aerator OR replacing the tap with Teflon sealing.",
-            "Pressure & drip-free test on completion.",
+            "Repair of minor tap leakage, tightening loose connections, minor water-flow fixes OR compatible new tap installation.",
+            "Water-flow and leakage testing.",
         ),
         whatsNotIncluded = listOf(
-            "Cost of new tap, cartridge spindle, brass extension nipple, or flange.",
-            "Concealed pipe wall-breaking if threaded socket inside wall is rusted/cracked.",
+            "New water pipeline installation.",
+            "Concealed plumbing repairs and wall/tile modifications.",
+            "Tap supply, spare parts and additional materials.",
         ),
     )
 
     val showerGroupPolicy = ServiceScopePolicy(
         title = "Shower Repair & Replacement",
         whatsIncluded = listOf(
-            "Cleaning clogged nozzles, tightening shower arm leaks, OR installing a new overhead shower head.",
+            "Minor shower leakage repair, tightening & cleaning outlet blockages OR compatible new showerhead replacement.",
+            "Basic sealing and water-flow testing.",
         ),
         whatsNotIncluded = listOf(
-            "Cost of shower head, shower arm, flange, or concealed diverter cartridge.",
-            "Concealed tile breaking or pressure pump installation.",
+            "New shower pipeline installation & concealed plumbing repairs.",
+            "Wall or tile modifications.",
+            "Showerhead supply, spare parts and additional materials.",
         ),
     )
 
     val mixerGroupPolicy = ServiceScopePolicy(
         title = "Hot & Cold Mixer Repair & Replacement",
         whatsIncluded = listOf(
-            "Replacing worn cartridges/seals or mounting wall hot & cold mixer onto existing inlet legs.",
-            "Hot/cold flow and diverter leak check.",
+            "Mixer inspection, minor leakage repair OR compatible wall mixer replacement on hot and cold water connections.",
+            "Hot and cold water-flow testing.",
         ),
         whatsNotIncluded = listOf(
-            "Cost of mixer unit, spindle/cartridge spare parts, or leg bend adapters.",
-            "Concealed piping changes or tile cutting to shift hot/cold pipeline spacing.",
+            "New hot/cold pipeline installation & concealed plumbing repairs.",
+            "Wall or tile reconstruction.",
+            "Mixer supply, spare parts and additional materials.",
         ),
     )
 
     val handShowerGroupPolicy = ServiceScopePolicy(
         title = "Hand Shower Repair & Replacement",
         whatsIncluded = listOf(
-            "Flexible hose washer replacement/repair or installation of hand shower wand, hose, and wall hook.",
+            "Minor leakage repair, hose & connection check OR compatible new hand shower kit installation.",
+            "Basic leakage and water-flow testing.",
         ),
         whatsNotIncluded = listOf(
-            "Cost of hand shower set, flexible steel hose, or diverter valve.",
-            "Concealed wall plumbing repair behind the outlet point.",
+            "New water pipeline installation & concealed plumbing repairs.",
+            "Wall modifications.",
+            "Hand shower supply, spare parts and additional materials.",
+        ),
+    )
+
+    val bathroomAccessoriesGroupPolicy = ServiceScopePolicy(
+        title = "Bathroom Accessories",
+        whatsIncluded = listOf(
+            "Removal of an existing soap holder, shelf, or towel rack, if replacing.",
+            "Installation of a new accessory with basic drilling and mounting on a suitable wall.",
+            "Alignment and fixing.",
+        ),
+        whatsNotIncluded = listOf(
+            "Major wall or tile reconstruction, waterproofing & structural wall repairs.",
+            "Accessory supply (soap holder / shelf / towel rack) unless specified.",
         ),
     )
 
     val basinGroupPolicy = ServiceScopePolicy(
-        title = "Wash Basin Repair & Installation",
+        title = "Wash Basin Repair, Installation & Replacement",
         whatsIncluded = listOf(
-            "Repair: Fixing bottle-trap/waste-pipe drips, tightening wall brackets, and resealing rim joints.",
-            "Installation: Drilling wall rag-bolts, mounting wash basin, connecting outlet waste pipe & inlet tap.",
+            "Repair: Inspection, minor leakage & drain adjustments OR Installation/Replacement at suitable location with inlet/drainage connections & leakage test.",
         ),
         whatsNotIncluded = listOf(
-            "Cost of wash basin, pedestal, bottle trap, angle valve, or silicone sealant.",
-            "Granite countertop cut-outs or concealed wall pipe relocation.",
+            "New water or drainage pipeline creation, countertop construction & waterproofing/tile cutting.",
+            "Washbasin supply, spare parts and additional materials.",
         ),
     )
 
     val waterTankPlumbingGroupPolicy = ServiceScopePolicy(
-        title = "Overhead Water Tank Repair & Installation",
+        title = "Overhead Water Tank Repair, Installation & Replacement",
         whatsIncluded = listOf(
-            "Repair: Sealing minor tank inlet/outlet nipple leaks, float valve adjustment, and joint tightening.",
-            "Installation: Positioning plastic tank on prepared flat platform and connecting inlet, outlet & overflow pipes.",
+            "Repair: Accessible tank fitting leaks & joint tightening. Installation/Replacement: Positioning tank and connecting existing inlet & outlet pipelines with leak testing.",
         ),
         whatsNotIncluded = listOf(
-            "Cost of water tank, tank nipples, ballcock float valve, PVC/CPVC pipes, or lifting crane if required.",
-            "Civil platform/slab construction or tank interior sludge cleaning (book Water Tank Cleaning separately).",
+            "Construction or modification of tank platforms, structural roof modifications & new pipeline creation.",
+            "Crane or heavy/specialised lifting equipment.",
+            "Water tank and additional materials.",
         ),
     )
 
     val waterMotorGroupPolicy = ServiceScopePolicy(
         title = "Water Motor Installation & Replacement",
         whatsIncluded = listOf(
-            "Mounting domestic water motor pump, connecting suction/delivery union joints, priming, and leak check.",
+            "Installation or compatible replacement of a water motor connected to existing inlet and outlet water pipelines.",
+            "Basic fitting, leakage and motor operation/water-flow testing.",
         ),
         whatsNotIncluded = listOf(
-            "Cost of water pump/motor, non-return valve (NRV), unions, PVC pipes, or dedicated starter switch.",
-            "Motor coil rewinding or underground borewell extraction.",
+            "Motor rewinding or internal repair & borewell motor extraction requiring special equipment.",
+            "New electrical wiring & new/major pipeline modifications.",
+            "Motor and additional materials.",
         ),
     )
 
     private val exactPolicies = mapOf(
-        // ==================== ELECTRICIANS ====================
+        // ==================== ELECTRICIANS (26-Page Document Pages 1-10) ====================
         "svc_el_consult" to ServiceScopePolicy(
             title = "Electrical Consultation",
             whatsIncluded = listOf(
@@ -247,17 +301,19 @@ object ServiceCatalogPolicies {
             ),
         ),
         "svc_el_socket" to ServiceScopePolicy(
-            title = "Socket Replacement/Installation",
+            title = "Sockets",
             whatsIncluded = listOf(
-                "Removal of burnt/loose socket and installation of 6A/16A socket module with live/neutral/earth check.",
-                "Testing socket power output with load tester.",
+                "Replacement of existing sockets.",
+                "Installation at existing electrical points.",
+                "Basic connection testing.",
             ),
             whatsNotIncluded = listOf(
-                "Cost of socket module, switchboard box replacement, or extra wiring.",
-                "Mainboard earthing rod installation.",
+                "New electrical point creation.",
+                "Concealed wiring.",
+                "Wall cutting or switchboard modifications.",
             ),
         ),
-        "svc_el_switchboard" to switchInstallationPolicy,
+        "svc_el_switchboard" to switchboardPolicy,
         "svc_el_sw_normal" to switchInstallationPolicy,
         "svc_el_sw_power" to switchInstallationPolicy,
         "svc_el_sw_smart" to switchInstallationPolicy,
@@ -267,105 +323,153 @@ object ServiceCatalogPolicies {
         "svc_el_fan_ceiling" to ceilingFanGroupPolicy,
         "svc_el_fan_smart" to ceilingFanGroupPolicy,
         "svc_el_fan_decorative" to ceilingFanGroupPolicy,
-        "svc_el_fan_wall" to ServiceScopePolicy(
-            title = "Wall Fan Replacement/Installation",
-            whatsIncluded = listOf(
-                "Drilling wall bracket screws, mounting wall fan, connecting nearby socket/point, and oscillation check.",
-            ),
-            whatsNotIncluded = listOf(
-                "Cost of wall fan, wall plugs, or adding a new extension socket point far from the bracket.",
-            ),
-        ),
-        "svc_el_fan_exhaust" to ServiceScopePolicy(
-            title = "Exhaust / Pedestal / Tower Fan Installation",
-            whatsIncluded = listOf(
-                "Mounting exhaust fan in prepared vent opening (or assembling pedestal/tower fan) and wiring connection.",
-                "Airflow & vibration check.",
-            ),
-            whatsNotIncluded = listOf(
-                "Cost of fan, wall/glass cutting for vent opening, or external louver frame.",
-            ),
-        ),
+        "svc_el_fan_wall" to ceilingFanGroupPolicy,
+        "svc_el_fan_exhaust" to ceilingFanGroupPolicy,
+        "svc_el_fan_repair" to ceilingFanGroupPolicy,
         "svc_el_fan_reg" to ServiceScopePolicy(
-            title = "Fan Regulator Replacement/Installation",
+            title = "Regulator",
             whatsIncluded = listOf(
-                "Replacing faulty rotary/step fan regulator inside existing switchboard and verifying smooth speed steps.",
+                "Replacement of existing fan regulators.",
+                "Installation at existing switchboards.",
+                "Basic speed-control testing.",
             ),
             whatsNotIncluded = listOf(
-                "Cost of step regulator module, fan capacitor, or fan motor repair.",
+                "Fan motor repair.",
+                "New switchboard installation.",
+                "New wiring.",
             ),
         ),
-        "svc_el_fan_repair" to ServiceScopePolicy(
-            title = "Fan Repair",
+        "svc_el_bulb_only" to ServiceScopePolicy(
+            title = "Bulb",
             whatsIncluded = listOf(
-                "Diagnosis of slow speed, humming, or non-starting fan, capacitor check, and internal terminal tightening.",
+                "Bulb replacement.",
+                "Installation in existing holders.",
+                "Basic lighting check.",
             ),
             whatsNotIncluded = listOf(
-                "Cost of spare capacitor/bearings or full stator coil rewinding (quoted upon inspection).",
-            ),
-        ),
-        "svc_el_light_tube" to ServiceScopePolicy(
-            title = "Tube Lights Replacement/Installation",
-            whatsIncluded = listOf(
-                "Removing old tube fixture/batten, fixing clips onto wall/ceiling, connecting wiring, and glow check.",
-            ),
-            whatsNotIncluded = listOf(
-                "Cost of LED batten/tube light, starter/choke, or concealed wiring extension.",
-            ),
-        ),
-        "svc_el_light_ceiling" to ServiceScopePolicy(
-            title = "Ceiling Lights Replacement/Installation",
-            whatsIncluded = listOf(
-                "Replacing/installing surface or recessed LED panel ceiling light in existing cut-out and testing illumination.",
-            ),
-            whatsNotIncluded = listOf(
-                "Cost of LED panel/driver, false-ceiling POP gypsum cutting, or new junction wiring.",
+                "Holder replacement.",
+                "New wiring or electrical points.",
+                "Fixture repairs.",
             ),
         ),
         "svc_el_light_bulb" to bulbAndHolderGroupPolicy,
-        "svc_el_bulb_only" to bulbAndHolderGroupPolicy,
+        "svc_el_light_tube" to ServiceScopePolicy(
+            title = "Tube Light",
+            whatsIncluded = listOf(
+                "Tube light installation or replacement at an existing point.",
+                "Basic connection checking.",
+                "Lighting test.",
+            ),
+            whatsNotIncluded = listOf(
+                "New wiring.",
+                "Fixture modifications.",
+                "Major electrical fault repairs.",
+            ),
+        ),
+        "svc_el_light_ceiling" to ServiceScopePolicy(
+            title = "Ceiling Light",
+            whatsIncluded = listOf(
+                "Installation or replacement of ceiling lights at existing points.",
+                "Basic wiring connection.",
+                "Lighting test.",
+            ),
+            whatsNotIncluded = listOf(
+                "False ceiling modifications.",
+                "New electrical point creation.",
+                "Major ceiling repairs.",
+            ),
+        ),
         "svc_el_light_hanging_single" to hangingLightGroupPolicy,
         "svc_el_light_hanging_cluster" to hangingLightGroupPolicy,
         "svc_el_light_hanging_large" to hangingLightGroupPolicy,
         "svc_el_chandelier_small" to chandelierGroupPolicy,
         "svc_el_chandelier_medium" to chandelierGroupPolicy,
         "svc_el_chandelier_large" to chandelierGroupPolicy,
-        "svc_el_wire_nocasing" to ServiceScopePolicy(
-            title = "New Wiring without Casing (per 5 m)",
+        "svc_el_festival" to ServiceScopePolicy(
+            title = "Festival Light",
             whatsIncluded = listOf(
-                "Running surface cable up to 5 metres with clips, neat routing, and end point connection.",
+                "Installation of decorative festival lights.",
+                "Basic connection to existing power points.",
+                "Arrangement and testing of lights in accessible areas.",
             ),
             whatsNotIncluded = listOf(
-                "Cost of copper wire/clips (unless provided), PVC casing, switches, or runs exceeding 5 metres (priced per 5 m).",
+                "Permanent outdoor wiring.",
+                "High-rise or unsafe-height installation.",
+                "Structural drilling or major modifications.",
+                "Festival light supply.",
+            ),
+        ),
+        "svc_el_wire_nocasing" to ServiceScopePolicy(
+            title = "New Wiring Without Casing",
+            whatsIncluded = listOf(
+                "Installation of exposed electrical wiring.",
+                "Wire routing along accessible surfaces.",
+                "Basic connection and testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "Casing and capping.",
+                "Concealed wiring.",
+                "Wall cutting and plastering.",
+                "Main electrical panel upgrades.",
             ),
         ),
         "svc_el_wire_casing" to ServiceScopePolicy(
-            title = "New Wiring with Casing (per 5 m)",
+            title = "New Wiring With Casing",
             whatsIncluded = listOf(
-                "Fixing PVC casing-capping channel up to 5 metres, laying wire inside, and end-point termination.",
+                "Installation of electrical wires with casing and capping.",
+                "Fixing along accessible wall surfaces.",
+                "Basic electrical connections and testing.",
             ),
             whatsNotIncluded = listOf(
-                "Cost of PVC casing channel/wire/screws or wall-chasing concealed civil work.",
+                "Concealed wiring.",
+                "Wall cutting and plastering.",
+                "Major electrical panel modifications.",
+                "Painting after installation.",
             ),
         ),
         "svc_el_wire_internal" to ServiceScopePolicy(
-            title = "New Internal Wiring (per 5 m)",
+            title = "New Internal Wiring",
             whatsIncluded = listOf(
-                "Pulling replacement/new wire through existing concealed PVC wall conduits (up to 5 m) and termination.",
+                "Installation of concealed electrical wiring.",
+                "Wire routing through existing conduits.",
+                "Basic connection and testing.",
             ),
             whatsNotIncluded = listOf(
-                "Cost of copper cable or wall chiseling/plastering if existing concealed conduit is blocked.",
+                "Wall chasing or major wall cutting unless separately quoted.",
+                "Plastering and painting.",
+                "Complete house rewiring unless specified.",
+                "Main electrical panel upgrades.",
             ),
         ),
         "svc_el_doorbell_reg" to doorbellGroupPolicy,
-        "svc_el_doorbell_video" to doorbellGroupPolicy,
+        "svc_el_doorbell_video" to ServiceScopePolicy(
+            title = "Video Doorbell – Replacement / Installation",
+            whatsIncluded = listOf(
+                "Installation or replacement of a video doorbell.",
+                "Basic power connection.",
+                "Basic device setup and testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "Wi-Fi router installation or repair.",
+                "New electrical wiring.",
+                "Mobile phone repair.",
+                "Advanced network troubleshooting.",
+            ),
+        ),
         "svc_el_cctv" to ServiceScopePolicy(
             title = "Wireless CCTV Installation",
             whatsIncluded = listOf(
-                "Wall/ceiling mounting of 1 wireless Wi-Fi CCTV camera, power adapter routing near point, and mobile app pairing test.",
+                "Installation of wireless CCTV cameras.",
+                "Basic mounting at accessible locations.",
+                "Power connection.",
+                "Basic camera setup and functionality testing.",
             ),
             whatsNotIncluded = listOf(
-                "Cost of camera unit, microSD card, power extension cable beyond 2 m, or NVR trenching.",
+                "Wired CCTV installation.",
+                "Network cabling.",
+                "Internet connection or router configuration beyond basic pairing.",
+                "High-rise installation requiring special equipment.",
+                "Camera and storage device supply.",
             ),
         ),
         "svc_el_mcb_79" to mcbFuseGroupPolicy,
@@ -373,54 +477,115 @@ object ServiceCatalogPolicies {
         "svc_el_mcb_119" to mcbFuseGroupPolicy,
         "svc_el_mcb_149" to mcbFuseGroupPolicy,
         "svc_el_mainboard" to ServiceScopePolicy(
-            title = "Mainboard Replacement/Installation",
+            title = "Mainboard Replacement / Installation",
             whatsIncluded = listOf(
-                "Mounting single/3-phase distribution mainboard enclosure, dressing incoming/outgoing circuit wires, and load check.",
+                "Replacement or installation of an electrical mainboard at an existing suitable location.",
+                "Basic connections.",
+                "Functional testing.",
             ),
             whatsNotIncluded = listOf(
-                "Cost of DB box, MCBs/RCCBs, isolator, or utility meter seal breaking.",
+                "Complete house rewiring.",
+                "Major wall modifications.",
+                "Meter or utility-side electrical work.",
+                "Additional circuit creation unless separately quoted.",
             ),
         ),
         "svc_el_submeter" to ServiceScopePolicy(
             title = "Submeter Installation",
             whatsIncluded = listOf(
-                "Mounting indoor submeter board and connecting single-phase input/output supply lines with reading test.",
+                "Installation of a submeter at an existing suitable location.",
+                "Basic electrical connections.",
+                "Meter functionality testing.",
             ),
             whatsNotIncluded = listOf(
-                "Cost of digital submeter unit, extra service cable, or government EB main meter work.",
+                "Electricity board approval or utility-side work.",
+                "New major wiring.",
+                "Main panel replacement.",
+                "Supply of submeter unless specified.",
             ),
         ),
         "svc_el_inv_install" to inverterGroupPolicy,
-        "svc_el_inv_repair" to inverterGroupPolicy,
-        "svc_el_inv_service" to inverterGroupPolicy,
-        "svc_el_stabiliser" to ServiceScopePolicy(
-            title = "Stabiliser Installation",
+        "svc_el_inv_repair" to ServiceScopePolicy(
+            title = "Inverter Repair – ₹179",
             whatsIncluded = listOf(
-                "Wall mounting or shelf placement of voltage stabiliser and input/output connection to appliance (AC/TV/Fridge).",
+                "Basic inspection of inverter operation.",
+                "Checking accessible connections.",
+                "Identifying common inverter issues.",
+                "Basic repair where possible.",
             ),
             whatsNotIncluded = listOf(
-                "Cost of voltage stabiliser, 16A power top/socket, or appliance internal repair.",
+                "Battery replacement.",
+                "Major circuit-board repairs unless separately quoted.",
+                "Spare parts and component costs.",
+                "New wiring installation.",
             ),
         ),
-        "svc_el_festival" to ServiceScopePolicy(
-            title = "Festival Lights Installation (Per String)",
+        "svc_el_inv_service" to ServiceScopePolicy(
+            title = "Inverter Checkup / Servicing – ₹119",
             whatsIncluded = listOf(
-                "Safe outdoor/balcony hanging, clipping, and plug connection per decorative LED string light.",
+                "Checking inverter operating condition.",
+                "Inspecting accessible battery connections.",
+                "Checking charging and output status.",
+                "Basic external cleaning.",
             ),
             whatsNotIncluded = listOf(
-                "Cost of fairy/pixel light strings, weatherproof extension boards, or unsafe high-rise exterior hanging.",
+                "Battery replacement.",
+                "Internal component repairs.",
+                "Battery water top-up unless specifically included.",
+                "Spare parts and major repairs.",
+            ),
+        ),
+        "svc_el_stabiliser" to ServiceScopePolicy(
+            title = "Stabiliser Installation – ₹99",
+            whatsIncluded = listOf(
+                "Installation of a stabiliser at an existing suitable power point.",
+                "Basic input and output connection.",
+                "Functional testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "Stabiliser repair.",
+                "New electrical point creation.",
+                "New wiring.",
+                "Stabiliser supply.",
+            ),
+        ),
+        "svc_el_motor_consult" to ServiceScopePolicy(
+            title = "Water Motor Consultation – Electrician",
+            whatsIncluded = listOf(
+                "Inspect the water motor and its electrical connections.",
+                "Check the power supply to the motor.",
+                "Check the starter, capacitor and wiring for visible issues.",
+                "Identify possible electrical faults.",
+                "Check whether the motor is receiving power and operating properly.",
+                "Explain the issue and recommend the required repair or replacement.",
+                "Provide an estimated repair cost before starting any additional work.",
+            ),
+            whatsNotIncluded = listOf(
+                "Actual motor repair or replacement.",
+                "Motor rewinding or internal mechanical repairs.",
+                "Replacement of capacitors, starters, wiring or other spare parts.",
+                "New electrical wiring or installation of a new power point.",
+                "Plumbing work, pipeline leakage repair or water tank work.",
+                "Dismantling or removing the motor for workshop inspection.",
+                "Any additional repair work not included in the consultation.",
             ),
         ),
 
-        // ==================== PLUMBERS ====================
+        // ==================== PLUMBERS (26-Page Document Pages 10-26) ====================
         "svc_pl_consult" to ServiceScopePolicy(
-            title = "Plumbing Consultation",
+            title = "Plumbing Consultation – ₹149",
             whatsIncluded = listOf(
-                "Thorough inspection of leaks, pressure loss, or fixture faults and itemized repair estimate.",
-                "₹149 consultation fee is adjusted in your final repair quote upon approval.",
+                "Inspection of the plumbing issue.",
+                "Identification of leakage, blockage or fitting problems.",
+                "Checking accessible pipes and connections.",
+                "Recommending suitable repair or replacement.",
+                "Providing an estimated repair quotation (Consultation fee will be adjusted in the final repair quote).",
             ),
             whatsNotIncluded = listOf(
-                "Major pipe replacement, bathroom fittings, or civil tile breaking.",
+                "Actual repair or installation work.",
+                "Spare parts and materials.",
+                "Concealed pipeline inspection requiring wall breaking.",
+                "Major plumbing work.",
             ),
         ),
         "svc_pl_drain_consult" to ServiceScopePolicy(
@@ -442,22 +607,158 @@ object ServiceCatalogPolicies {
             ),
         ),
         "svc_pl_seat_cover" to ServiceScopePolicy(
-            title = "Toilet Seat Cover Replacement",
+            title = "Toilet Seat Cover Replacement – ₹89",
             whatsIncluded = listOf(
-                "Removing old hinges/seat cover and fixing new toilet seat cover aligned to commode bowl.",
+                "Removal of the existing seat cover.",
+                "Installation of a compatible new seat cover.",
+                "Tightening and alignment.",
+                "Checking the fitting.",
             ),
             whatsNotIncluded = listOf(
-                "Cost of new toilet seat cover or rusted broken bolt extraction from inaccessible skirts.",
+                "Complete toilet replacement.",
+                "Toilet ceramic repair.",
+                "Seat cover supply unless specified.",
+                "Major modifications to mounting points.",
             ),
         ),
         "svc_pl_flush_tank" to flushTankGroupPolicy,
-        "svc_pl_flush_replace" to flushTankGroupPolicy,
-        "svc_pl_indian_toilet_repair" to toiletGroupPolicy,
-        "svc_pl_indian_toilet_install" to toiletGroupPolicy,
-        "svc_pl_western_toilet_repair" to toiletGroupPolicy,
-        "svc_pl_western_toilet_install" to toiletGroupPolicy,
+        "svc_pl_flush_install" to ServiceScopePolicy(
+            title = "Flush Tank Installation – ₹299",
+            whatsIncluded = listOf(
+                "Installation of a new flush tank at an existing suitable location.",
+                "Fixing and alignment.",
+                "Connecting existing water inlet and flush outlet.",
+                "Basic sealing and fitting.",
+                "Water filling and flushing test.",
+            ),
+            whatsNotIncluded = listOf(
+                "Removal of an existing flush tank.",
+                "New water pipeline installation.",
+                "Concealed plumbing modifications.",
+                "Wall breaking and tile reconstruction.",
+                "Flush tank and additional materials.",
+            ),
+        ),
+        "svc_pl_flush_replace" to ServiceScopePolicy(
+            title = "Flush Tank Replacement – ₹299",
+            whatsIncluded = listOf(
+                "Removal of the existing flush tank.",
+                "Installation of a new compatible flush tank.",
+                "Connecting existing water inlet and flush outlet.",
+                "Basic sealing and alignment.",
+                "Water filling and flushing test.",
+            ),
+            whatsNotIncluded = listOf(
+                "New water pipeline installation.",
+                "Concealed plumbing modifications.",
+                "Wall breaking and tile reconstruction.",
+                "Flush tank and additional materials.",
+            ),
+        ),
+        "svc_pl_indian_toilet_repair" to ServiceScopePolicy(
+            title = "Indian Toilet Repair – ₹500",
+            whatsIncluded = listOf(
+                "Inspection of the existing Indian toilet.",
+                "Repair of minor fitting issues.",
+                "Repair of minor leakage around accessible connections.",
+                "Fixing loose fittings.",
+                "Basic water-flow and drainage testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "Complete toilet replacement.",
+                "Major ceramic cracks or structural damage.",
+                "New drainage pipeline installation.",
+                "Floor breaking and tile reconstruction.",
+                "Waterproofing.",
+                "Spare parts and additional materials.",
+            ),
+        ),
+        "svc_pl_indian_toilet_install" to ServiceScopePolicy(
+            title = "Indian Toilet Installation – ₹1,500",
+            whatsIncluded = listOf(
+                "Installation of a new Indian toilet at an existing suitable location.",
+                "Connecting existing water and drainage connections.",
+                "Basic fixing and alignment.",
+                "Sealing around the toilet.",
+                "Water-flow and drainage testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "Removal of an existing toilet.",
+                "New drainage pipeline creation.",
+                "Floor breaking and reconstruction.",
+                "Waterproofing and tile finishing.",
+                "Toilet supply and additional materials.",
+            ),
+        ),
+        "svc_pl_indian_toilet_replace" to ServiceScopePolicy(
+            title = "Indian Toilet Replacement – ₹1,500",
+            whatsIncluded = listOf(
+                "Removal of the existing Indian toilet.",
+                "Installation of a new compatible Indian toilet.",
+                "Connecting existing water and drainage connections.",
+                "Basic sealing and alignment.",
+                "Water-flow and drainage testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "New drainage pipeline installation.",
+                "Major floor modifications.",
+                "Waterproofing and tile work.",
+                "Toilet supply and additional materials.",
+            ),
+        ),
+        "svc_pl_western_toilet_repair" to ServiceScopePolicy(
+            title = "Western Toilet Repair – ₹600",
+            whatsIncluded = listOf(
+                "Inspection of the existing Western toilet.",
+                "Repair of minor flushing-related issues.",
+                "Fixing loose fittings.",
+                "Repair of minor leakage around accessible connections.",
+                "Basic flushing and leakage testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "Complete toilet replacement.",
+                "Major ceramic cracks or structural damage.",
+                "New drainage pipeline installation.",
+                "Floor breaking or reconstruction.",
+                "Waterproofing.",
+                "Spare parts and additional materials.",
+            ),
+        ),
+        "svc_pl_western_toilet_install" to ServiceScopePolicy(
+            title = "Western Toilet Installation – ₹1,600",
+            whatsIncluded = listOf(
+                "Installation of a new Western toilet at an existing suitable location.",
+                "Connecting existing water inlet and drainage connections.",
+                "Basic fixing and alignment.",
+                "Sealing around the toilet.",
+                "Flush and leakage testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "Removal of an existing toilet.",
+                "New drainage pipeline creation.",
+                "Floor breaking and tile reconstruction.",
+                "Waterproofing.",
+                "Toilet supply and additional materials.",
+            ),
+        ),
+        "svc_pl_western_toilet_replace" to ServiceScopePolicy(
+            title = "Western Toilet Replacement – ₹1,600",
+            whatsIncluded = listOf(
+                "Removal of the existing Western toilet.",
+                "Installation of a new compatible Western toilet.",
+                "Connecting existing water and drainage connections.",
+                "Basic sealing and alignment.",
+                "Flush and leakage testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "New drainage pipeline installation.",
+                "Major floor or wall modifications.",
+                "Waterproofing and tile work.",
+                "Toilet supply and additional materials.",
+            ),
+        ),
         "svc_pl_jet_spray" to ServiceScopePolicy(
-            title = "Jet Spray Repair/Installation",
+            title = "Jet Spray Repair / Replacement – ₹49",
             whatsIncluded = listOf(
                 "Replacing leaking washers/hose or installing health faucet gun, braided hose, and wall holder.",
             ),
@@ -465,34 +766,241 @@ object ServiceCatalogPolicies {
                 "Cost of health faucet kit, 2-way angle cock, or concealed wall socket replacement.",
             ),
         ),
-        "svc_pl_tap_repair" to tapGroupPolicy,
-        "svc_pl_tap_replace" to tapGroupPolicy,
-        "svc_pl_shower_repair" to showerGroupPolicy,
-        "svc_pl_shower_replace" to showerGroupPolicy,
-        "svc_pl_mixer_repair" to mixerGroupPolicy,
-        "svc_pl_mixer_replace" to mixerGroupPolicy,
-        "svc_pl_hand_shower_repair" to handShowerGroupPolicy,
-        "svc_pl_hand_shower_replace" to handShowerGroupPolicy,
-        "svc_pl_bath_accessories" to ServiceScopePolicy(
-            title = "Soap Holder / Shelf / Towel Rack",
+        "svc_pl_tap_repair" to ServiceScopePolicy(
+            title = "Tap Repair – ₹99",
             whatsIncluded = listOf(
-                "Measuring, drilling wall plugs, and mounting soap dish, glass/SS bathroom shelf, or towel rack.",
+                "Repair of minor tap leakage.",
+                "Tightening loose connections.",
+                "Fixing minor water-flow issues.",
+                "Basic water-flow testing.",
             ),
             whatsNotIncluded = listOf(
-                "Cost of bathroom accessory hardware or granite/toughened-glass special core bits.",
+                "Complete tap replacement.",
+                "New pipeline installation.",
+                "Concealed pipe leakage repairs.",
+                "Wall or tile breaking.",
+                "Spare parts and additional materials.",
+            ),
+        ),
+        "svc_pl_tap_replace" to ServiceScopePolicy(
+            title = "Tap Replacement – ₹149",
+            whatsIncluded = listOf(
+                "Removal of the existing tap.",
+                "Installation of a compatible new tap.",
+                "Connecting existing water connections.",
+                "Basic sealing and tightening.",
+                "Water-flow and leakage testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "New water pipeline installation.",
+                "Concealed plumbing repairs.",
+                "Wall and tile modifications.",
+                "Tap supply and additional materials.",
+            ),
+        ),
+        "svc_pl_shower_repair" to ServiceScopePolicy(
+            title = "Shower Repair – ₹99",
+            whatsIncluded = listOf(
+                "Repair of minor shower leakage.",
+                "Tightening loose shower connections.",
+                "Cleaning accessible shower outlet blockages.",
+                "Basic water-flow testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "Complete shower replacement.",
+                "New pipeline installation.",
+                "Concealed plumbing repairs.",
+                "Wall or tile modifications.",
+                "Spare parts and additional materials.",
+            ),
+        ),
+        "svc_pl_shower_replace" to ServiceScopePolicy(
+            title = "Shower Replacement – ₹149",
+            whatsIncluded = listOf(
+                "Removal of the existing showerhead.",
+                "Installation of a compatible new showerhead.",
+                "Connecting existing shower fittings.",
+                "Basic sealing and water-flow testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "New shower pipeline installation.",
+                "Concealed plumbing repairs.",
+                "Wall or tile modifications.",
+                "Showerhead supply and additional materials.",
+            ),
+        ),
+        "svc_pl_mixer_repair" to ServiceScopePolicy(
+            title = "Hot & Cold Mixer Repair – ₹99",
+            whatsIncluded = listOf(
+                "Inspection of mixer operation.",
+                "Repair of minor leakage.",
+                "Tightening loose connections.",
+                "Basic checking of hot and cold water flow.",
+            ),
+            whatsNotIncluded = listOf(
+                "Complete mixer replacement.",
+                "New hot and cold water pipeline installation.",
+                "Concealed plumbing repairs.",
+                "Wall or tile breaking.",
+                "Spare parts and additional materials.",
+            ),
+        ),
+        "svc_pl_mixer_replace" to ServiceScopePolicy(
+            title = "Hot & Cold Mixer Replacement – ₹149",
+            whatsIncluded = listOf(
+                "Removal of the existing mixer.",
+                "Installation of a compatible new mixer.",
+                "Connecting existing hot and cold water connections.",
+                "Basic sealing and fitting.",
+                "Hot and cold water-flow testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "New pipeline installation.",
+                "Concealed plumbing modifications.",
+                "Wall and tile reconstruction.",
+                "Mixer supply and additional materials.",
+            ),
+        ),
+        "svc_pl_hand_shower_repair" to ServiceScopePolicy(
+            title = "Hand Shower Repair – ₹99",
+            whatsIncluded = listOf(
+                "Repair of minor leakage.",
+                "Checking hose and accessible connections.",
+                "Tightening loose fittings.",
+                "Basic water-flow testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "Complete hand shower replacement.",
+                "New pipeline installation.",
+                "Concealed plumbing repairs.",
+                "Spare parts and additional materials.",
+            ),
+        ),
+        "svc_pl_hand_shower_replace" to ServiceScopePolicy(
+            title = "Hand Shower Replacement – ₹149",
+            whatsIncluded = listOf(
+                "Removal of the existing hand shower.",
+                "Installation of a compatible hand shower.",
+                "Connecting the existing hose and fittings.",
+                "Basic leakage and water-flow testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "New water pipeline installation.",
+                "Concealed plumbing repairs.",
+                "Wall modifications.",
+                "Hand shower and additional materials.",
+            ),
+        ),
+        "svc_pl_bath_accessories" to ServiceScopePolicy(
+            title = "Soap Holder Replacement / Installation",
+            whatsIncluded = listOf(
+                "Removal of an existing soap holder, if replacing.",
+                "Installation of a new soap holder.",
+                "Basic drilling and mounting on a suitable wall.",
+                "Alignment and fixing.",
+            ),
+            whatsNotIncluded = listOf(
+                "Major tile replacement.",
+                "Wall reconstruction.",
+                "Waterproofing.",
+                "Soap holder supply unless specified.",
+            ),
+        ),
+        "svc_pl_shelf_install" to ServiceScopePolicy(
+            title = "Shelf Replacement / Installation",
+            whatsIncluded = listOf(
+                "Removal of an existing shelf, if replacing.",
+                "Installation of a new bathroom shelf.",
+                "Basic drilling and mounting.",
+                "Alignment and fixing.",
+            ),
+            whatsNotIncluded = listOf(
+                "Major wall modifications.",
+                "Tile replacement.",
+                "Structural wall repairs.",
+                "Shelf supply unless specified.",
+            ),
+        ),
+        "svc_pl_towel_rack_install" to ServiceScopePolicy(
+            title = "Towel Rack Replacement / Installation",
+            whatsIncluded = listOf(
+                "Removal of an existing towel rack, if replacing.",
+                "Installation of a new towel rack.",
+                "Basic drilling and mounting.",
+                "Alignment and fixing.",
+            ),
+            whatsNotIncluded = listOf(
+                "Major wall or tile reconstruction.",
+                "Structural wall repairs.",
+                "Towel rack supply unless specified.",
             ),
         ),
         "svc_pl_geyser_conn" to ServiceScopePolicy(
-            title = "Geyser Connection",
+            title = "Geyser Connection – ₹199",
             whatsIncluded = listOf(
-                "Connecting cold inlet & hot outlet flexible pipes, non-return safety valve, and leak testing.",
+                "Connecting the geyser to existing suitable water inlet and outlet points.",
+                "Fitting accessible water connectors.",
+                "Checking connections for leakage.",
+                "Basic water-flow testing.",
             ),
             whatsNotIncluded = listOf(
-                "Cost of geyser unit, braided pipes, angle valves, or 16A electrical power point wiring.",
+                "Electrical wiring and electrical connection.",
+                "New water pipeline installation.",
+                "Concealed plumbing work.",
+                "Major wall modifications.",
+                "Geyser and additional materials.",
             ),
         ),
-        "svc_pl_basin_repair" to basinGroupPolicy,
-        "svc_pl_basin_install" to basinGroupPolicy,
+        "svc_pl_basin_repair" to ServiceScopePolicy(
+            title = "Wash Basin Repair – ₹249",
+            whatsIncluded = listOf(
+                "Inspection of existing basin fittings.",
+                "Repair of minor leakage.",
+                "Tightening loose connections.",
+                "Minor drain connection adjustments.",
+                "Basic leakage testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "Complete basin replacement.",
+                "Major ceramic cracks.",
+                "New water or drainage pipeline installation.",
+                "Wall cutting and tile reconstruction.",
+                "Spare parts and additional materials.",
+            ),
+        ),
+        "svc_pl_basin_install" to ServiceScopePolicy(
+            title = "Wash Basin Installation – ₹399",
+            whatsIncluded = listOf(
+                "Installation of a new washbasin at an existing suitable location.",
+                "Connecting existing water inlet and drainage outlets.",
+                "Basic fixing and alignment.",
+                "Sealing and leakage testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "Removal of an existing basin.",
+                "New pipeline creation.",
+                "Countertop construction.",
+                "Wall cutting and tile finishing.",
+                "Washbasin and additional materials.",
+            ),
+        ),
+        "svc_pl_basin_replace" to ServiceScopePolicy(
+            title = "Wash Basin Replacement – ₹399",
+            whatsIncluded = listOf(
+                "Removal of the existing washbasin.",
+                "Installation of a compatible new washbasin.",
+                "Connecting existing water and drainage connections.",
+                "Basic fixing, sealing and alignment.",
+                "Leakage testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "New pipeline installation.",
+                "Countertop construction.",
+                "Major wall modifications.",
+                "Tile reconstruction.",
+                "Washbasin and additional materials.",
+            ),
+        ),
         "svc_pl_basin_leak" to basinGroupPolicy,
         "svc_pl_sink_install" to ServiceScopePolicy(
             title = "Sink Installation (Kitchen)",
@@ -512,46 +1020,149 @@ object ServiceCatalogPolicies {
                 "Cost of new coupling/trap parts or carpentry repair of water-damaged cabinets.",
             ),
         ),
-        "svc_pl_sink_coupling" to ServiceScopePolicy(
-            title = "Waste Coupling (Kitchen)",
-            whatsIncluded = listOf(
-                "Removing jammed/corroded sink strainer coupling and fitting new waste coupling & pipe.",
-            ),
-            whatsNotIncluded = listOf(
-                "Cost of SS waste coupling basket or flexible discharge pipe.",
-            ),
-        ),
         "svc_pl_waste_coupling" to ServiceScopePolicy(
             title = "Waste Coupling Replacement",
             whatsIncluded = listOf(
-                "Replacing leaking wash-basin pop-up or standard waste coupling with Teflon/putty sealing.",
+                "Removal of the existing waste coupling.",
+                "Installation of a compatible replacement.",
+                "Sealing and connection checking.",
+                "Basic leakage testing.",
             ),
             whatsNotIncluded = listOf(
-                "Cost of replacement coupling or bottle trap.",
+                "Complete sink or basin replacement.",
+                "Drainage pipeline replacement.",
+                "Major plumbing modifications.",
+                "Waste coupling supply unless specified.",
+            ),
+        ),
+        "svc_pl_sink_coupling" to ServiceScopePolicy(
+            title = "Kitchen Waste Coupling Replacement",
+            whatsIncluded = listOf(
+                "Removal of the existing kitchen sink waste coupling.",
+                "Installation of a compatible replacement coupling.",
+                "Sealing and fitting.",
+                "Basic leakage testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "Complete sink replacement.",
+                "Drainage pipeline replacement.",
+                "Sink cabinet modifications.",
+                "Waste coupling supply unless specified.",
             ),
         ),
         "svc_pl_drain_cover" to ServiceScopePolicy(
             title = "Drain Cover Installation",
             whatsIncluded = listOf(
-                "Removing broken floor jali cover and fitting/grouting new stainless-steel or cockroach-trap drain cover.",
+                "Removal of an existing drain cover, if required.",
+                "Installation of a compatible drain cover.",
+                "Proper fitting and alignment.",
+                "Basic drainage-flow checking.",
             ),
             whatsNotIncluded = listOf(
-                "Cost of new floor trap/cover, white cement, or floor tile breaking.",
+                "Drainage blockage removal.",
+                "Drainpipe replacement.",
+                "Floor tile cutting or reconstruction.",
+                "Drain cover supply unless specified.",
             ),
         ),
         "svc_pl_pvc_leak" to ServiceScopePolicy(
-            title = "External PVC Pipeline Leakage Repair",
+            title = "External PVC Pipeline Leakage Repair – ₹199",
             whatsIncluded = listOf(
-                "Cutting damaged external exposed PVC pipe section and solvent-cement joining new coupling/elbow with pressure check.",
+                "Inspection of accessible external PVC pipes.",
+                "Repair of minor leakage in exposed pipelines.",
+                "Replacement of minor pipe connectors, if required.",
+                "Basic water leakage testing.",
             ),
             whatsNotIncluded = listOf(
-                "Cost of PVC pipe, couplings, solvent cement, or high exterior scaffolding above 1st floor.",
+                "Concealed pipeline leakage repair.",
+                "Complete pipeline replacement.",
+                "Underground pipeline repairs.",
+                "Wall breaking and reconstruction.",
+                "Pipe and spare-part costs unless specified.",
             ),
         ),
-        "svc_pl_tank_install" to waterTankPlumbingGroupPolicy,
-        "svc_pl_tank_repair" to waterTankPlumbingGroupPolicy,
-        "svc_pl_motor_install" to waterMotorGroupPolicy,
-        "svc_pl_motor_replace" to waterMotorGroupPolicy,
+        "svc_pl_tank_repair" to ServiceScopePolicy(
+            title = "Overhead Water Tank Repair – ₹99",
+            whatsIncluded = listOf(
+                "Inspection of accessible tank connections.",
+                "Repair of minor leakage around accessible fittings.",
+                "Tightening loose pipe connections.",
+                "Basic leakage testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "Complete tank replacement.",
+                "Major tank body cracks or structural damage.",
+                "Waterproofing.",
+                "New pipeline installation.",
+                "Spare parts and additional materials.",
+            ),
+        ),
+        "svc_pl_tank_install" to ServiceScopePolicy(
+            title = "Overhead Water Tank Installation – ₹299",
+            whatsIncluded = listOf(
+                "Installation of a new water tank at an existing suitable location.",
+                "Connecting existing inlet and outlet pipelines.",
+                "Basic fitting and connection checking.",
+                "Water leakage testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "Removal of an existing tank.",
+                "Construction of a tank platform.",
+                "Structural support or roof modifications.",
+                "New pipeline creation.",
+                "Crane or heavy lifting equipment.",
+                "Water tank and additional materials.",
+            ),
+        ),
+        "svc_pl_tank_replace" to ServiceScopePolicy(
+            title = "Overhead Water Tank Replacement (Quote)",
+            whatsIncluded = listOf(
+                "Removal of the existing water tank.",
+                "Installation of a compatible new tank.",
+                "Reconnection of existing inlet and outlet pipelines.",
+                "Basic fitting and alignment.",
+                "Water leakage testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "New pipeline installation.",
+                "Construction or modification of tank platforms.",
+                "Structural roof modifications.",
+                "Crane or specialised lifting equipment.",
+                "Water tank and additional materials.",
+            ),
+        ),
+        "svc_pl_motor_install" to ServiceScopePolicy(
+            title = "Motor Installation – ₹199",
+            whatsIncluded = listOf(
+                "Installation of a new water motor at an existing suitable location.",
+                "Connection to existing water inlet and outlet pipelines.",
+                "Basic fitting and connection checking.",
+                "Testing motor operation and water flow.",
+            ),
+            whatsNotIncluded = listOf(
+                "Removal of an existing motor.",
+                "New electrical wiring.",
+                "New pipeline installation.",
+                "Borewell motor installation requiring extraction equipment.",
+                "Motor and additional materials.",
+            ),
+        ),
+        "svc_pl_motor_replace" to ServiceScopePolicy(
+            title = "Motor Replacement – ₹299",
+            whatsIncluded = listOf(
+                "Removal of the existing accessible water motor.",
+                "Installation of a compatible replacement motor.",
+                "Reconnecting existing water pipelines.",
+                "Basic leakage and operation testing.",
+            ),
+            whatsNotIncluded = listOf(
+                "Motor rewinding or internal repair.",
+                "New electrical wiring.",
+                "Major pipeline modifications.",
+                "Borewell motor extraction requiring special equipment.",
+                "New motor and additional materials.",
+            ),
+        ),
 
         // ==================== HOUSE CLEANING (Complete Verbatim from Document Pages 7-15) ====================
         "svc_hc_full_home" to ServiceScopePolicy(
