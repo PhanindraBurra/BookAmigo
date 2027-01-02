@@ -1,5 +1,6 @@
 package com.bookamigo.shared.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
@@ -31,8 +33,10 @@ import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -58,6 +62,8 @@ import com.bookamigo.shared.ui.components.*
 import com.bookamigo.shared.util.formatDurationLabel
 import com.bookamigo.shared.util.formatIstDateTime
 import com.bookamigo.shared.util.formatIstTime
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import bookamigo.shared.generated.resources.Res
@@ -341,7 +347,7 @@ fun BookAmigoAccountShortcut(
 }
 
 @Composable
-private fun AddAddressLocationCard(
+internal fun AddAddressLocationCard(
     apiClient: BookAmigoApiClient,
     onAddressCreated: (AddressDto) -> Unit,
     onCancel: (() -> Unit)? = null,
@@ -775,6 +781,26 @@ private fun ServiceCategoryPhoto(
     Image(painterResource(res), name, contentScale = ContentScale.Crop, modifier = modifier)
 }
 
+private fun serviceCategoryIcon(slug: String, name: String): ImageVector {
+    val s = "${slug.lowercase()} ${name.lowercase()}"
+    return when {
+        "electric" in s -> Icons.Default.ElectricalServices
+        "plumb" in s -> Icons.Default.Plumbing
+        "clean" in s -> Icons.Default.CleaningServices
+        else -> Icons.Default.Build
+    }
+}
+
+private fun customerHomeSortRank(slug: String, name: String): Int {
+    val s = "${slug.lowercase()} ${name.lowercase()}"
+    return when {
+        "electric" in s -> 0
+        "plumb" in s -> 1
+        "clean" in s -> 2
+        else -> 10
+    }
+}
+
 private fun categoryTagline(slug: String): String = when (slug.lowercase()) {
     "house-cleaning", "home-cleaning", "cleaning" -> "Regular, deep & full home cleaning"
     "home-cooks" -> "Daily meals & special occasion cooks"
@@ -801,6 +827,7 @@ private fun categoryTagline(slug: String): String = when (slug.lowercase()) {
 fun CustomerHomeScreen(
     userName: String?,
     apiClient: BookAmigoApiClient,
+    browseState: CustomerBrowseStateHolder = rememberCustomerBrowseState(),
     onSelectCategory: (ServiceCategoryDto) -> Unit,
     onOpenNotifications: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
@@ -808,15 +835,28 @@ fun CustomerHomeScreen(
     onBackHandlerChanged: ((() -> Boolean)?) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
-    var categories by remember { mutableStateOf<List<ServiceCategoryDto>>(emptyList()) }
-    var defaultAddress by remember { mutableStateOf<AddressDto?>(null) }
-    var unreadNotifications by remember { mutableStateOf(0) }
-    var loading by remember { mutableStateOf(true) }
+    var categories by remember { mutableStateOf(browseState.categories) }
+    var defaultAddress by remember { mutableStateOf(browseState.defaultAddress) }
+    var unreadNotifications by remember { mutableStateOf(browseState.unreadNotifications) }
+    var loading by remember { mutableStateOf(!browseState.homeLoadedOnce) }
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var selectedGroup by remember { mutableStateOf<String?>(null) }
     var showFilterChips by remember { mutableStateOf(false) }
     var searchFocused by remember { mutableStateOf(false) }
+    val (savedScrollIdx, savedScrollOffset) = remember { browseState.scrollPositionFor("CustomerHome") }
+    val homeListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = savedScrollIdx,
+        initialFirstVisibleItemScrollOffset = savedScrollOffset,
+    )
+    LaunchedEffect(homeListState) {
+        snapshotFlow { homeListState.firstVisibleItemIndex to homeListState.firstVisibleItemScrollOffset }
+            .collect { (idx, off) ->
+                if (browseState.homeLoadedOnce) {
+                    browseState.saveScrollPosition("CustomerHome", idx, off)
+                }
+            }
+    }
     val keyboardController = LocalSoftwareKeyboardController.current
     val currentBackHandler by rememberUpdatedState {
         when {
@@ -837,82 +877,119 @@ fun CustomerHomeScreen(
         onDispose { onBackHandlerChanged(null) }
     }
 
-    fun refresh() {
-        // Real catalogue data only; an empty response remains an intentional empty state.
+    fun refresh(showLoader: Boolean = !browseState.homeLoadedOnce) {
+        // Real catalogue data fetched in parallel; previously loaded data stays visible on return.
         scope.launch {
-        loading = true
-        error = null
-        when (val res = apiClient.getCategories()) {
-            is ApiResult.Success -> categories = res.data.categories
-            is ApiResult.Error -> error = customerError(res.message)
-        }
-        when (val addrRes = apiClient.getAddresses()) {
-            is ApiResult.Success -> defaultAddress = addrRes.data.addresses.firstOrNull { it.isDefault } ?: addrRes.data.addresses.firstOrNull()
-            is ApiResult.Error -> Unit
-        }
-        when (val notifRes = apiClient.getNotifications()) {
-            is ApiResult.Success -> unreadNotifications = notifRes.data.notifications.count { !it.isRead }
-            is ApiResult.Error -> Unit
-        }
-        loading = false
+            if (showLoader) loading = true
+            error = null
+            coroutineScope {
+                val catsDeferred = async { apiClient.getCategories() }
+                val addrDeferred = async { apiClient.getAddresses() }
+                val notifDeferred = async { apiClient.getNotifications() }
+
+                when (val res = catsDeferred.await()) {
+                    is ApiResult.Success -> {
+                        categories = res.data.categories
+                        browseState.categories = res.data.categories
+                        browseState.homeLoadedOnce = true
+                    }
+                    is ApiResult.Error -> if (!browseState.homeLoadedOnce) error = customerError(res.message)
+                }
+                when (val addrRes = addrDeferred.await()) {
+                    is ApiResult.Success -> {
+                        val resolved = addrRes.data.addresses.firstOrNull { it.isDefault } ?: addrRes.data.addresses.firstOrNull()
+                        defaultAddress = resolved
+                        browseState.defaultAddress = resolved
+                    }
+                    is ApiResult.Error -> Unit
+                }
+                when (val notifRes = notifDeferred.await()) {
+                    is ApiResult.Success -> {
+                        val cnt = notifRes.data.notifications.count { !it.isRead }
+                        unreadNotifications = cnt
+                        browseState.unreadNotifications = cnt
+                    }
+                    is ApiResult.Error -> Unit
+                }
+            }
+            loading = false
         }
     }
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(Unit) {
+        refresh(showLoader = !browseState.homeLoadedOnce)
+    }
 
     val availableGroups = remember(categories) {
         categories.mapNotNull { it.group?.trim()?.takeIf { g -> g.isNotEmpty() } }.distinct()
     }
-    val visibleCategories = categories.filter { category ->
-        val matchesGroup = selectedGroup == null || category.group.equals(selectedGroup, ignoreCase = true)
-        val matchesQuery = query.isBlank() ||
-            category.name.contains(query, ignoreCase = true) ||
-            category.group.orEmpty().contains(query, ignoreCase = true) ||
-            categoryTagline(category.slug).contains(query, ignoreCase = true)
-        matchesGroup && matchesQuery
+    val visibleCategories = remember(categories, selectedGroup, query) {
+        categories.filter { category ->
+            val matchesGroup = selectedGroup == null || category.group.equals(selectedGroup, ignoreCase = true)
+            val matchesQuery = query.isBlank() ||
+                category.name.contains(query, ignoreCase = true) ||
+                category.group.orEmpty().contains(query, ignoreCase = true) ||
+                categoryTagline(category.slug).contains(query, ignoreCase = true)
+            matchesGroup && matchesQuery
+        }.sortedBy { customerHomeSortRank(it.slug, it.name) }
     }
 
+    val displayName = userName?.trim()?.takeIf { it.isNotEmpty() } ?: "BookAmigo Guest"
+    val avatarInitial = displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "A"
+
     LazyColumn(
+        state = homeListState,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BookAmigoColors.WarmBeigeBackground),
         contentPadding = PaddingValues(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            val displayName = userName?.trim()?.takeIf { it.isNotEmpty() } ?: "BookAmigo Guest"
-            val avatarInitial = displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "B"
-            Surface(
-                shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
-                color = Color.Transparent,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Image(
+                    painter = painterResource(Res.drawable.rajahmundry_bridge_hero),
+                    contentDescription = "Rajahmundry Godavari Bridge",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to Color(0xC2DCE8F5),
+                                    0.28f to Color(0x45F6E9D8),
+                                    0.62f to Color(0x00FAF6EE),
+                                    1.0f to BookAmigoColors.WarmBeigeBackground,
+                                ),
+                            ),
+                        ),
+                )
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    Color(0xFFE7F0FA),
-                                    BookAmigoColors.WarmBeigeBackground,
-                                    Color(0xFFF9ECE7),
-                                )
-                            )
-                        )
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    // Top bar matching reference: [Initial Badge + Address] ... [Bell]
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(
-                            modifier = Modifier.weight(1f).clickable(onClick = onOpenProfile),
+                            modifier = Modifier.weight(1f).clickable(onClick = onOpenLocation),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Surface(
                                 color = BookAmigoColors.NightNavyPrimary,
-                                shape = androidx.compose.foundation.shape.CircleShape,
-                                border = androidx.compose.foundation.BorderStroke(2.dp, BookAmigoColors.GoldenYellowAccent),
-                                modifier = Modifier.size(46.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.2.dp, BookAmigoColors.GoldenYellowAccent.copy(alpha = 0.65f)),
+                                modifier = Modifier.size(38.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
@@ -923,48 +1000,62 @@ fun CustomerHomeScreen(
                                     )
                                 }
                             }
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = defaultAddress?.label?.takeIf { it.isNotBlank() } ?: "Danavaipeta",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = BookAmigoColors.NightNavyPrimary,
+                                        maxLines = 1,
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.ExpandMore,
+                                        contentDescription = "Change address",
+                                        tint = BookAmigoColors.NightNavyPrimary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                                 Text(
-                                    text = "Hello 👋",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = BookAmigoColors.NightNavySecondary,
-                                )
-                                Text(
-                                    text = displayName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = BookAmigoColors.NightNavyPrimary,
+                                    text = defaultAddress?.let { "${it.city} · ${it.line1.take(26)}" }
+                                        ?: "Rajahmundry · Choose address",
+                                    color = Color(0xFF172B45),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
-                        Box(modifier = Modifier.size(50.dp).clickable(onClick = onOpenNotifications)) {
-                            Surface(
-                                color = Color.White,
-                                shape = RoundedCornerShape(14.dp),
-                                shadowElevation = 2.dp,
-                                modifier = Modifier.size(44.dp).align(Alignment.BottomStart),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.NotificationsNone,
-                                        contentDescription = "Notifications",
-                                        tint = BookAmigoColors.NightNavyPrimary,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
+
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clickable(onClick = onOpenNotifications),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsNone,
+                                contentDescription = "Notifications",
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp),
+                            )
                             if (unreadNotifications > 0) {
                                 Surface(
-                                    color = Color(0xFF1E7BFF),
+                                    color = BookAmigoColors.GoldenYellowAccent,
                                     shape = androidx.compose.foundation.shape.CircleShape,
-                                    modifier = Modifier.size(20.dp).align(Alignment.TopEnd),
+                                    modifier = Modifier
+                                        .size(17.dp)
+                                        .align(Alignment.TopEnd),
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
                                             text = if (unreadNotifications > 9) "9+" else unreadNotifications.toString(),
-                                            color = Color.White,
-                                            fontSize = 10.sp,
+                                            color = BookAmigoColors.NightNavyPrimary,
+                                            fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold,
                                         )
                                     }
@@ -973,57 +1064,86 @@ fun CustomerHomeScreen(
                         }
                     }
 
+                    // Greeting text
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Good day, $displayName",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = BookAmigoColors.NightNavyPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "What can we help you with today?",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF172B45),
+                        )
+                    }
+
+                    // Frosted translucent pill search bar
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         OutlinedTextField(
                             value = query,
                             onValueChange = { query = it },
                             placeholder = {
                                 Text(
-                                    "Search for any service...",
-                                    color = BookAmigoColors.NightNavySecondary.copy(alpha = 0.72f),
+                                    "Search for a service",
+                                    color = Color(0xFF334155),
                                     maxLines = 1,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.Search,
+                                    contentDescription = "Search",
+                                    tint = BookAmigoColors.NightNavyPrimary,
                                 )
                             },
                             trailingIcon = {
                                 if (query.isNotBlank()) {
                                     IconButton(onClick = { query = "" }) {
-                                        Icon(Icons.Default.Close, contentDescription = "Clear search", tint = BookAmigoColors.NightNavySecondary)
+                                        Icon(
+                                            Icons.Default.Close,
+                                            contentDescription = "Clear search",
+                                            tint = BookAmigoColors.NightNavyPrimary,
+                                        )
                                     }
-                                } else {
-                                    Icon(Icons.Default.Search, contentDescription = "Search", tint = BookAmigoColors.NightNavyPrimary)
                                 }
                             },
                             singleLine = true,
-                            shape = RoundedCornerShape(24.dp),
+                            shape = RoundedCornerShape(28.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 50.dp)
                                 .onFocusChanged { searchFocused = it.isFocused },
                             colors = OutlinedTextFieldDefaults.colors(
-                                unfocusedContainerColor = Color.White,
-                                focusedContainerColor = Color.White,
-                                unfocusedBorderColor = Color.White,
+                                unfocusedContainerColor = Color.White.copy(alpha = 0.80f),
+                                focusedContainerColor = Color.White.copy(alpha = 0.94f),
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.88f),
                                 focusedBorderColor = BookAmigoColors.GoldenYellowAccent,
                             ),
                         )
-                        Surface(
-                            onClick = { showFilterChips = !showFilterChips },
-                            color = if (showFilterChips || selectedGroup != null) BookAmigoColors.NightNavyPrimary else Color.White,
-                            shape = RoundedCornerShape(14.dp),
-                            shadowElevation = 2.dp,
-                            modifier = Modifier.size(50.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Tune,
-                                    contentDescription = "Filter categories",
-                                    tint = if (showFilterChips || selectedGroup != null) BookAmigoColors.GoldenYellowAccent else BookAmigoColors.NightNavyPrimary,
-                                    modifier = Modifier.size(22.dp),
-                                )
+                        if (availableGroups.size > 1) {
+                            Surface(
+                                onClick = { showFilterChips = !showFilterChips },
+                                color = if (showFilterChips || selectedGroup != null) BookAmigoColors.NightNavyPrimary else Color.White.copy(alpha = 0.82f),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.size(48.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Tune,
+                                        contentDescription = "Filter categories",
+                                        tint = if (showFilterChips || selectedGroup != null) BookAmigoColors.GoldenYellowAccent else BookAmigoColors.NightNavyPrimary,
+                                        modifier = Modifier.size(21.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -1055,72 +1175,146 @@ fun CustomerHomeScreen(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.clickable(onClick = onOpenLocation),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.LocationOn,
-                            contentDescription = "Selected address",
-                            tint = BookAmigoColors.NightNavyPrimary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = defaultAddress?.let { "${it.label}: ${it.line1.take(26)} · ${it.city}" } ?: "Rajahmundry • Choose service address",
-                            color = BookAmigoColors.NightNavySecondary,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                        )
-                        Icon(
-                            imageVector = Icons.Default.ExpandMore,
-                            contentDescription = "Change address",
-                            tint = BookAmigoColors.NightNavySecondary,
-                            modifier = Modifier.size(16.dp),
-                        )
+                    if (!searchFocused && query.isBlank()) {
+                        Spacer(Modifier.height(22.dp))
+                        // Translucent Navy Hero Overlay Card with Gold bottom strip
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = Color.Transparent,
+                            border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.28f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                Color(0xE00B1739),
+                                                Color(0xCC132352),
+                                            ),
+                                        ),
+                                    ),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = "Rajahmundry's own",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = BookAmigoColors.GoldenYellowAccent,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = "Home services, made personal.",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                    )
+                                    Text(
+                                        text = "Trusted local professionals, right at your doorstep.",
+                                        color = Color(0xFFE6EBF3),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .background(BookAmigoColors.GoldenYellowAccent),
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
-        if (!searchFocused && query.isBlank()) item {
-            Box(Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 180.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))) {
-                Image(painterResource(Res.drawable.rajahmundry_bridge_hero), "Rajahmundry Godavari Bridge at golden hour", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(BookAmigoColors.NightNavyPrimary.copy(alpha = .92f), BookAmigoColors.NightNavyPrimary.copy(alpha = .42f)))))
-                Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("Rajahmundry's own", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.GoldenYellowHighlight, fontWeight = FontWeight.Bold)
-                    Text("Home services, made personal.", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BookAmigoColors.OnDark)
-                    Text("Trusted local professionals, right at your doorstep.", color = BookAmigoColors.WarmBeigeSurface, style = MaterialTheme.typography.bodySmall)
+
+        if (!searchFocused && query.isBlank()) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "Browse services",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = BookAmigoColors.NightNavyPrimary,
+                    )
+                    Text(
+                        text = "Trusted professionals for your home",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF172B45),
+                    )
                 }
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(10.dp).background(BookAmigoColors.GoldenYellowAccent, androidx.compose.foundation.shape.RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp)))
             }
         }
-        if (!searchFocused && query.isBlank()) item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Browse services", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Trusted professionals for your home", style = MaterialTheme.typography.bodySmall)
-                }
-                Text("${categories.size} categories", style = MaterialTheme.typography.labelMedium, color = BookAmigoColors.NightNavySecondary)
-            }
-        }
+
         if (searchFocused || query.isNotBlank()) {
-            item { Text("Search results", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary) }
-            if (loading) item { BookAmigoSkeletonCard() }
-            else if (error != null) item { BookAmigoErrorBanner(error!!); BookAmigoSecondaryButton(text = "Try again", onClick = { refresh() }) }
-            else if (visibleCategories.isEmpty()) item { BookAmigoEmptyState("No matching services", "Try electrician, plumbing, cleaning, cooks, drivers or makeup.") }
+            item {
+                Text(
+                    text = "Search results",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = BookAmigoColors.NightNavyPrimary,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+            if (loading) item {
+                Box(Modifier.padding(horizontal = 16.dp)) { BookAmigoSkeletonCard() }
+            }
+            else if (error != null) item {
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BookAmigoErrorBanner(error!!)
+                    BookAmigoSecondaryButton(text = "Try again", onClick = { refresh() })
+                }
+            }
+            else if (visibleCategories.isEmpty()) item {
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    BookAmigoEmptyState("No matching services", "Try electrician, plumbing, or house cleaning.")
+                }
+            }
             else item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     visibleCategories.forEach { cat ->
-                        Surface(color = BookAmigoColors.WarmBeigeSurface, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable { onSelectCategory(cat) }) {
-                            Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Box(Modifier.size(64.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(BookAmigoColors.NightNavyPrimary), contentAlignment = Alignment.Center) {
+                        Surface(
+                            color = Color.White,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, Color(0xFFE6DEC8)),
+                            modifier = Modifier.fillMaxWidth().clickable { onSelectCategory(cat) },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(BookAmigoColors.NightNavyPrimary),
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     ServiceCategoryPhoto(cat.slug, cat.name, Modifier.fillMaxSize())
                                 }
-                                Column(Modifier.weight(1f)) {
-                                    Text(cat.name, color = BookAmigoColors.NightNavyPrimary, fontWeight = FontWeight.SemiBold)
-                                    Text(categoryTagline(cat.slug), color = BookAmigoColors.NightNavySecondary, style = MaterialTheme.typography.bodySmall)
-                                }
+                                Icon(
+                                    imageVector = serviceCategoryIcon(cat.slug, cat.name),
+                                    contentDescription = cat.name,
+                                    tint = BookAmigoColors.GoldenYellowAccent,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Text(
+                                    text = cat.name,
+                                    color = BookAmigoColors.NightNavyPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
                                 Text("›", color = BookAmigoColors.NightNavyPrimary, style = MaterialTheme.typography.headlineSmall)
                             }
                         }
@@ -1128,43 +1322,72 @@ fun CustomerHomeScreen(
                 }
             }
         } else if (loading) {
-            item { BookAmigoSkeletonCard() }
-            item { BookAmigoSkeletonCard() }
+            item { Box(Modifier.padding(horizontal = 16.dp)) { BookAmigoSkeletonCard() } }
+            item { Box(Modifier.padding(horizontal = 16.dp)) { BookAmigoSkeletonCard() } }
         } else if (error != null) {
-            item { BookAmigoErrorBanner(error!!); BookAmigoSecondaryButton(text = "Try again", onClick = { refresh() }) }
+            item {
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BookAmigoErrorBanner(error!!)
+                    BookAmigoSecondaryButton(text = "Try again", onClick = { refresh() })
+                }
+            }
         } else if (categories.isEmpty()) {
-            item { BookAmigoEmptyState("No Service Categories", "Categories will appear once configured in BookAmigo-Dev.") }
+            item {
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    BookAmigoEmptyState("No Service Categories", "Categories will appear once configured in BookAmigo-Dev.")
+                }
+            }
         } else {
-            items(visibleCategories.chunked(2)) { pair ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    pair.forEach { cat ->
+            items(visibleCategories.chunked(3)) { rowCats ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    rowCats.forEach { cat ->
                         Surface(
                             color = BookAmigoColors.NightNavyPrimary,
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                            modifier = Modifier.weight(1f).fillMaxHeight().clickable { onSelectCategory(cat) },
+                            shape = RoundedCornerShape(16.dp),
+                            shadowElevation = 3.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clickable { onSelectCategory(cat) },
                         ) {
-                            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.fillMaxWidth().aspectRatio(1.18f).clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1.06f)
+                                        .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
+                                ) {
                                     ServiceCategoryPhoto(cat.slug, cat.name, Modifier.fillMaxSize())
                                 }
                                 Column(
-                                    Modifier.fillMaxWidth().heightIn(min = 78.dp).padding(horizontal = 10.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 72.dp)
+                                        .padding(horizontal = 6.dp, vertical = 10.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    Text(
-                                        text = cat.name,
-                                        color = BookAmigoColors.OnDark,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
+                                    Icon(
+                                        imageVector = serviceCategoryIcon(cat.slug, cat.name),
+                                        contentDescription = cat.name,
+                                        tint = BookAmigoColors.GoldenYellowAccent,
+                                        modifier = Modifier.size(24.dp),
                                     )
                                     Text(
-                                        text = categoryTagline(cat.slug),
-                                        color = BookAmigoColors.WarmBeigeSurface.copy(alpha = 0.85f),
-                                        fontSize = 11.sp,
+                                        text = cat.name,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        lineHeight = 16.sp,
                                         textAlign = TextAlign.Center,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
@@ -1173,10 +1396,18 @@ fun CustomerHomeScreen(
                             }
                         }
                     }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    repeat(3 - rowCats.size) {
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
             }
-            if (visibleCategories.isEmpty()) item { BookAmigoEmptyState("No Matching Categories", "Try a different service or browse all services.") }
+            if (visibleCategories.isEmpty()) {
+                item {
+                    Box(Modifier.padding(horizontal = 16.dp)) {
+                        BookAmigoEmptyState("No Matching Categories", "Try a different service or browse all services.")
+                    }
+                }
+            }
         }
     }
 }
@@ -1237,25 +1468,52 @@ fun CustomerServicesScreen(
     categoryId: String,
     categoryName: String,
     apiClient: BookAmigoApiClient,
+    browseState: CustomerBrowseStateHolder = rememberCustomerBrowseState(),
+    addingBucketServiceId: String? = null,
     onBack: () -> Unit,
     onSelectAddress: () -> Unit,
     onSelectService: (ServiceDto, Int) -> Unit,
+    onAddToBucket: (
+        service: ServiceDto,
+        subcategoryKey: String,
+        subcategoryLabel: String,
+        quantity: Int,
+        spec: BookingServiceSpec,
+    ) -> Unit = { svc, _, _, qty, _ -> onSelectService(svc, qty) },
     onChooseBestAgent: () -> Unit = {},
 ) {
-    var services by remember(categoryId) { mutableStateOf<List<ServiceDto>>(emptyList()) }
-    var loading by remember(categoryId) { mutableStateOf(true) }
+    val cachedServices = browseState.servicesByCategory[categoryId]
+    var services by remember(categoryId) { mutableStateOf(cachedServices ?: emptyList()) }
+    var loading by remember(categoryId) { mutableStateOf(cachedServices == null) }
     var error by remember(categoryId) { mutableStateOf<String?>(null) }
-    var query by remember(categoryId) { mutableStateOf("") }
-    var sortByPrice by remember(categoryId) { mutableStateOf(false) }
-    var selectedCluster by remember(categoryId) { mutableStateOf<String?>(null) }
-    var serviceQuantities by remember(categoryId) { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var query by remember(categoryId) { mutableStateOf(browseState.categoryQueries[categoryId] ?: "") }
+    var sortByPrice by remember(categoryId) { mutableStateOf(browseState.categorySortByPrice[categoryId] ?: false) }
+    var selectedCluster by remember(categoryId) { mutableStateOf(browseState.selectedClusterByCategory[categoryId]) }
+
+    val scrollKey = "CustomerServices:$categoryId"
+    val (savedIdx, savedOffset) = remember(categoryId) { browseState.scrollPositionFor(scrollKey) }
+    val servicesListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = savedIdx,
+        initialFirstVisibleItemScrollOffset = savedOffset,
+    )
+    LaunchedEffect(servicesListState, categoryId) {
+        snapshotFlow { servicesListState.firstVisibleItemIndex to servicesListState.firstVisibleItemScrollOffset }
+            .collect { (idx, off) ->
+                if (!loading && services.isNotEmpty()) {
+                    browseState.saveScrollPosition(scrollKey, idx, off)
+                }
+            }
+    }
 
     LaunchedEffect(categoryId) {
-        loading = true
+        if (browseState.servicesByCategory[categoryId] == null) loading = true
         error = null
         when (val res = apiClient.getServices(categoryId)) {
-            is ApiResult.Success -> services = res.data.services
-            is ApiResult.Error -> error = customerError(res.message)
+            is ApiResult.Success -> {
+                services = res.data.services
+                browseState.servicesByCategory[categoryId] = res.data.services
+            }
+            is ApiResult.Error -> if (services.isEmpty()) error = customerError(res.message)
         }
         loading = false
     }
@@ -1327,8 +1585,10 @@ fun CustomerServicesScreen(
             else -> emptyList()
         }
     }
-    val groupedServices = remember(visibleServices, clusterOrder) {
-        visibleServices
+    val allServicesById = remember(services) { services.associateBy { it.id } }
+    val (consolidatedVisibleServices, _) = remember(visibleServices) { groupExpandableServices(visibleServices) }
+    val groupedServices = remember(consolidatedVisibleServices, clusterOrder) {
+        consolidatedVisibleServices
             .groupBy { it.cluster?.takeIf { c -> c.isNotBlank() } ?: "Services" }
             .entries
             .sortedBy { (clusterName, _) ->
@@ -1360,7 +1620,8 @@ fun CustomerServicesScreen(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(bottom = 24.dp),
+        state = servicesListState,
+        contentPadding = PaddingValues(bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -1392,7 +1653,16 @@ fun CustomerServicesScreen(
                 }
             }
         }
-        item { BookAmigoTextField(value = query, onValueChange = { query = it }, label = "Search ${categoryName.lowercase()} services") }
+        item {
+            BookAmigoTextField(
+                value = query,
+                onValueChange = {
+                    query = it
+                    browseState.categoryQueries[categoryId] = it
+                },
+                label = "Search ${categoryName.lowercase()} services",
+            )
+        }
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1400,7 +1670,16 @@ fun CustomerServicesScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("${visibleServices.size} services", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                if (hasConfiguredPrices) FilterChip(selected = sortByPrice, onClick = { sortByPrice = !sortByPrice }, label = { Text(if (sortByPrice) "Lowest price" else "Sort by price") })
+                if (hasConfiguredPrices) {
+                    FilterChip(
+                        selected = sortByPrice,
+                        onClick = {
+                            sortByPrice = !sortByPrice
+                            browseState.categorySortByPrice[categoryId] = sortByPrice
+                        },
+                        label = { Text(if (sortByPrice) "Lowest price" else "Sort by price") },
+                    )
+                }
             }
         }
         item {
@@ -1527,7 +1806,10 @@ fun CustomerServicesScreen(
                                 }
                                 if (selectedCluster != null) {
                                     TextButton(
-                                        onClick = { selectedCluster = null },
+                                        onClick = {
+                                            selectedCluster = null
+                                            browseState.selectedClusterByCategory[categoryId] = null
+                                        },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                     ) {
                                         Text("Show all (${services.size})", fontWeight = FontWeight.Bold)
@@ -1546,7 +1828,9 @@ fun CustomerServicesScreen(
                                                 .weight(1f)
                                                 .fillMaxHeight()
                                                 .clickable {
-                                                    selectedCluster = if (isSelected) null else clusterName
+                                                    val next = if (isSelected) null else clusterName
+                                                    selectedCluster = next
+                                                    browseState.selectedClusterByCategory[categoryId] = next
                                                 },
                                             shape = RoundedCornerShape(12.dp),
                                             color = if (isSelected) Color(0xFFFFF4D6) else Color(0xFFFDFBF4),
@@ -1615,46 +1899,407 @@ fun CustomerServicesScreen(
                     }
                 }
                 items(clusterItems, key = { it.id }) { svc ->
-                    val isSwitchboard = svc.id == "svc_el_switchboard"
-                    val quoteRequired = !isSwitchboard && (svc.isPricePending || svc.basePrice <= 0)
-                    val qty = serviceQuantities[svc.id] ?: 1
-                    val linePricePaise = if (isSwitchboard) 4900 else svc.basePrice * qty
-                    BookAmigoServiceCard(
-                        name = svc.name,
-                        priceLabel = when {
-                            isSwitchboard -> "₹49–₹99 / item"
-                            quoteRequired -> "Consultation Quote"
-                            qty > 1 -> "₹${linePricePaise / 100} ($qty×)"
-                            else -> "₹${svc.basePrice / 100}"
-                        },
-                        supportingText = svc.description?.takeIf { it.isNotBlank() }
-                            ?: if (quoteRequired) "Final quote shared after inspection." else "Fixed service price",
-                        thumbnailDrawable = serviceSubCategoryDrawable(svc.cluster, categorySlug, svc.id),
-                        badgeLabel = when {
-                            isSwitchboard -> "Configure Switches & Sockets"
-                            svc.id in HOUSE_BHK_SERVICE_IDS -> "1–5 BHK"
-                            svc.id in TANK_SURCHARGE_SERVICE_IDS -> "+₹100 / +1000L"
-                            else -> null
-                        },
-                        trailingControl = if (!quoteRequired && !isSwitchboard) {
-                            {
-                                BookAmigoQuantityStepper(
-                                    value = qty,
-                                    minValue = 1,
-                                    maxValue = 20,
-                                    compact = true,
-                                    onDecrement = {
-                                        if (qty > 1) serviceQuantities = serviceQuantities + (svc.id to (qty - 1))
-                                    },
-                                    onIncrement = {
-                                        if (qty < 20) serviceQuantities = serviceQuantities + (svc.id to (qty + 1))
-                                    },
+                    val parentSpec = UNIVERSAL_PARENT_GROUP_SPECS[svc.id]
+                    val groupOptions = if (parentSpec != null) {
+                        parentSpec.children.mapNotNull { meta ->
+                            allServicesById[meta.serviceId]?.let { childSvc ->
+                                ExpandableVariantOption(
+                                    service = childSvc,
+                                    subcategoryKey = meta.subcategoryKey,
+                                    displayTitle = meta.displayTitle,
+                                    subtitle = meta.subtitle,
                                 )
                             }
-                        } else null,
-                        actionHint = if (isSwitchboard) "Configure board & book  ›" else "Continue to book  ›",
-                        onClick = { onSelectService(svc, qty) },
-                    )
+                        }
+                    } else {
+                        emptyList()
+                    }
+                    if (parentSpec != null && groupOptions.size >= 2) {
+                        val expanded = browseState.expandedGroupKeyByCategory[categoryId] == parentSpec.groupKey
+                        val defaultOptKey = groupOptions.first().subcategoryKey
+                        val selectedOpt = browseState.selectedSubcategoryByGroup[parentSpec.groupKey] ?: defaultOptKey
+                        val activeChild = groupOptions.firstOrNull { it.subcategoryKey == selectedOpt } ?: groupOptions.first()
+                        val minPricePaise = groupOptions.filter { !it.service.isPricePending && it.service.basePrice > 0 }
+                            .minOfOrNull { it.service.basePrice }
+                        val startingRupees = parentSpec.startingPriceRupeesOverride
+                            ?: minPricePaise?.div(100)
+                        val activePolicy = ServiceCatalogPolicies.policyForService(activeChild.service.id, activeChild.service.cluster)
+                            ?: parentSpec.policy
+
+                        ExpandableServiceVariantGroupCard(
+                            title = parentSpec.title,
+                            description = parentSpec.description,
+                            startingPriceRupees = startingRupees,
+                            headerServiceId = parentSpec.headerServiceId,
+                            categorySlug = categorySlug,
+                            options = groupOptions,
+                            policy = activePolicy,
+                            expanded = expanded,
+                            selectedOptionKey = selectedOpt,
+                            browseState = browseState,
+                            addingServiceId = addingBucketServiceId,
+                            onToggleExpand = {
+                                browseState.expandedGroupKeyByCategory[categoryId] = if (expanded) null else parentSpec.groupKey
+                            },
+                            onSelectOption = { key -> browseState.selectedSubcategoryByGroup[parentSpec.groupKey] = key },
+                            onAddOptionToBucket = { opt, q ->
+                                val switchVar = if (parentSpec.groupKey == "SWITCH_INSTALLATION") opt.subcategoryKey else "NORMAL"
+                                onAddToBucket(
+                                    opt.service,
+                                    opt.subcategoryKey,
+                                    "${parentSpec.title} · ${opt.displayTitle}",
+                                    q,
+                                    BookingServiceSpec(
+                                        quantity = q,
+                                        switchVariant = switchVar,
+                                        summaryNote = "${opt.displayTitle} × $q",
+                                    ),
+                                )
+                            },
+                            onConsultOption = { childSvc -> onSelectService(childSvc, 1) },
+                        )
+                    } else {
+                            val isSwitchboard = svc.id == "svc_el_switchboard"
+                            val isBhkService = svc.id in HOUSE_BHK_SERVICE_IDS
+                            val isTankService = svc.id in TANK_SURCHARGE_SERVICE_IDS
+                            val quoteRequired = !isSwitchboard && (svc.isPricePending || svc.basePrice <= 0)
+                            val qty = if (isBhkService || isTankService) 1 else browseState.quantityFor(svc.id, 1)
+                            val selectedBhk = browseState.bhkFor(svc.id, 1)
+                            val tankExtra = browseState.tankExtraFor(svc.id, 0)
+                            val selectedLitres = tankCapacityLitres(svc.id, tankExtra)
+                            val baseLitres = tankBaseLitres(svc.id)
+                            val linePricePaise = when {
+                                isSwitchboard -> 4900
+                                isTankService -> computeBucketLineSubtotalPaise(svc.basePrice, 1, extraUnits = tankExtra)
+                                isBhkService -> maxOf(0, svc.basePrice)
+                                else -> svc.basePrice * qty
+                            }
+                            val scopePolicy = ServiceCatalogPolicies.policyForService(svc.id, svc.cluster)
+                            val policyExpanded = browseState.expandedPolicyServiceIds[svc.id] ?: svc.id.startsWith("svc_hc_")
+                            val isAdding = addingBucketServiceId == svc.id
+
+                            BookAmigoCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                when {
+                                                    quoteRequired || isSwitchboard -> onSelectService(svc, qty)
+                                                    isBhkService -> onAddToBucket(
+                                                        svc,
+                                                        "${selectedBhk}BHK",
+                                                        "${svc.name} · $selectedBhk BHK",
+                                                        1,
+                                                        BookingServiceSpec(
+                                                            quantity = 1,
+                                                            houseSizeBhk = selectedBhk,
+                                                            summaryNote = "House size: $selectedBhk BHK · Est. ${bhkEstimatedDurationLabel(svc.id, selectedBhk)}",
+                                                        ),
+                                                    )
+                                                    isTankService -> onAddToBucket(
+                                                        svc,
+                                                        "${selectedLitres}L",
+                                                        "${svc.name} · ${formatLitresLabel(selectedLitres)}",
+                                                        1,
+                                                        BookingServiceSpec(
+                                                            quantity = 1,
+                                                            extraUnits = tankExtra,
+                                                            summaryNote = "Capacity: ${formatLitresLabel(selectedLitres)} (Base ${formatLitresLabel(baseLitres)} + $tankExtra × ₹100)",
+                                                        ),
+                                                    )
+                                                    else -> onAddToBucket(
+                                                        svc,
+                                                        "",
+                                                        svc.name,
+                                                        qty,
+                                                        BookingServiceSpec(quantity = qty),
+                                                    )
+                                                }
+                                            },
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        ServiceVisualThumbnail(
+                                            drawable = serviceSubCategoryDrawable(svc.cluster, categorySlug, svc.id),
+                                            contentDescription = svc.name,
+                                            size = 64.dp,
+                                            cornerRadius = 14.dp,
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Text(
+                                                text = svc.name,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = BookAmigoColors.NightNavyPrimary,
+                                            )
+                                            svc.description?.takeIf { it.isNotBlank() }?.let { desc ->
+                                                Text(
+                                                    text = desc,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = BookAmigoColors.NightNavySecondary,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Text(
+                                                    text = when {
+                                                        isSwitchboard -> "Starting at ₹49 / switch"
+                                                        quoteRequired -> "Consultation Quote"
+                                                        isTankService -> "₹${linePricePaise / 100} · ${formatLitresLabel(selectedLitres)}"
+                                                        isBhkService -> "₹${linePricePaise / 100} · $selectedBhk BHK"
+                                                        qty > 1 -> "₹${linePricePaise / 100} ($qty×)"
+                                                        else -> "₹${svc.basePrice / 100}"
+                                                    },
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = BookAmigoColors.NightNavyPrimary,
+                                                )
+                                                when {
+                                                    isSwitchboard -> Text("· Configure Board", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
+                                                    isBhkService -> Text("· Est. ${bhkEstimatedDurationLabel(svc.id, selectedBhk)}", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
+                                                    isTankService -> Text("· +₹100 / +1,000 L", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (isBhkService) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(
+                                                text = "Size of house (BHK)",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = BookAmigoColors.NightNavyPrimary,
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                (1..5).forEach { bhk ->
+                                                    SelectableOptionChip(
+                                                        label = "$bhk BHK",
+                                                        selected = selectedBhk == bhk,
+                                                        onClick = { browseState.setBhk(svc.id, bhk) },
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = "Selected: $selectedBhk BHK · Est. ${bhkEstimatedDurationLabel(svc.id, selectedBhk)} · Single base rate ₹${svc.basePrice / 100} (BHK-specific rate tiers pending approval)",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = BookAmigoColors.NightNavySecondary,
+                                            )
+                                        }
+                                    }
+
+                                    if (isTankService) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(
+                                                text = "Select Tank Capacity",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = BookAmigoColors.NightNavyPrimary,
+                                            )
+                                            LazyRow(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                val maxExtra = if (svc.id == "svc_hc_sump_5000") 5 else 4
+                                                items((0..maxExtra).toList(), key = { it }) { extra ->
+                                                    val capLitres = baseLitres + (extra * 1000)
+                                                    val capPriceRupees = (svc.basePrice + extra * 10000) / 100
+                                                    SelectableOptionChip(
+                                                        label = "${formatLitresLabel(capLitres)} (₹$capPriceRupees)",
+                                                        selected = tankExtra == extra,
+                                                        onClick = { browseState.setTankExtra(svc.id, extra) },
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = if (tankExtra == 0) {
+                                                    "Base ${formatLitresLabel(baseLitres)} · ₹${svc.basePrice / 100}"
+                                                } else {
+                                                    "Base ${formatLitresLabel(baseLitres)} ₹${svc.basePrice / 100} + $tankExtra × ₹100 = ₹${linePricePaise / 100}"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = BookAmigoColors.NightNavySecondary,
+                                            )
+                                        }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        if (!quoteRequired && !isSwitchboard && !isBhkService && !isTankService) {
+                                            BookAmigoQuantityStepper(
+                                                value = qty,
+                                                minValue = 1,
+                                                maxValue = 20,
+                                                compact = true,
+                                                onDecrement = { if (qty > 1) browseState.setQuantity(svc.id, qty - 1) },
+                                                onIncrement = { if (qty < 20) browseState.setQuantity(svc.id, qty + 1) },
+                                            )
+                                        } else {
+                                            Spacer(Modifier.width(4.dp))
+                                        }
+
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            if (scopePolicy != null) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = Color(0xFFF3F6FB),
+                                                    border = BorderStroke(1.dp, BookAmigoBrandColors.BorderSubtle),
+                                                    modifier = Modifier.clickable {
+                                                        browseState.expandedPolicyServiceIds[svc.id] = !policyExpanded
+                                                    },
+                                                ) {
+                                                    Text(
+                                                        text = if (policyExpanded) "Hide Inclusions" else "What's Included",
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = BookAmigoColors.NightNavyPrimary,
+                                                    )
+                                                }
+                                            }
+
+                                            when {
+                                                quoteRequired -> {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = Color(0xFFFFF8E6),
+                                                        border = BorderStroke(1.dp, BookAmigoColors.GoldenYellowAccent),
+                                                        modifier = Modifier.clickable { onSelectService(svc, qty) },
+                                                    ) {
+                                                        Text(
+                                                            text = "Consultation Details",
+                                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = BookAmigoColors.NightNavyPrimary,
+                                                        )
+                                                    }
+                                                }
+                                                isSwitchboard -> {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = BookAmigoColors.NightNavyPrimary,
+                                                        modifier = Modifier.clickable { onSelectService(svc, qty) },
+                                                    ) {
+                                                        Text(
+                                                            text = "Configure Board",
+                                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = BookAmigoColors.GoldenYellowAccent,
+                                                        )
+                                                    }
+                                                }
+                                                isBhkService -> {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = BookAmigoColors.NightNavyPrimary,
+                                                        modifier = Modifier.clickable(enabled = !isAdding) {
+                                                            onAddToBucket(
+                                                                svc,
+                                                                "${selectedBhk}BHK",
+                                                                "${svc.name} · $selectedBhk BHK",
+                                                                1,
+                                                                BookingServiceSpec(
+                                                                    quantity = 1,
+                                                                    houseSizeBhk = selectedBhk,
+                                                                    summaryNote = "House size: $selectedBhk BHK · Est. ${bhkEstimatedDurationLabel(svc.id, selectedBhk)}",
+                                                                ),
+                                                            )
+                                                        },
+                                                    ) {
+                                                        Text(
+                                                            text = if (isAdding) "Adding…" else "Add $selectedBhk BHK · ₹${linePricePaise / 100}",
+                                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = BookAmigoColors.GoldenYellowAccent,
+                                                        )
+                                                    }
+                                                }
+                                                isTankService -> {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = BookAmigoColors.NightNavyPrimary,
+                                                        modifier = Modifier.clickable(enabled = !isAdding) {
+                                                            onAddToBucket(
+                                                                svc,
+                                                                "${selectedLitres}L",
+                                                                "${svc.name} · ${formatLitresLabel(selectedLitres)}",
+                                                                1,
+                                                                BookingServiceSpec(
+                                                                    quantity = 1,
+                                                                    extraUnits = tankExtra,
+                                                                    summaryNote = "Capacity: ${formatLitresLabel(selectedLitres)} (Base ${formatLitresLabel(baseLitres)} + $tankExtra × ₹100)",
+                                                                ),
+                                                            )
+                                                        },
+                                                    ) {
+                                                        Text(
+                                                            text = if (isAdding) "Adding…" else "Add to Bucket · ₹${linePricePaise / 100}",
+                                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = BookAmigoColors.GoldenYellowAccent,
+                                                        )
+                                                    }
+                                                }
+                                                else -> {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = BookAmigoColors.NightNavyPrimary,
+                                                        modifier = Modifier.clickable(enabled = !isAdding) {
+                                                            onAddToBucket(
+                                                                svc,
+                                                                "",
+                                                                svc.name,
+                                                                qty,
+                                                                BookingServiceSpec(quantity = qty),
+                                                            )
+                                                        },
+                                                    ) {
+                                                        Text(
+                                                            text = if (isAdding) "Adding…" else "Add to Bucket · ₹${linePricePaise / 100}",
+                                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = BookAmigoColors.GoldenYellowAccent,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    AnimatedVisibility(visible = scopePolicy != null && policyExpanded) {
+                                        if (scopePolicy != null) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                HorizontalDivider(color = BookAmigoBrandColors.BorderSubtle.copy(alpha = 0.6f))
+                                                ServiceScopeBulletsSection(policy = scopePolicy)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                    }
                 }
             }
         }
@@ -1740,9 +2385,9 @@ private fun computeLocalSpecSubtotalPaise(service: ServiceDto, spec: BookingServ
         val sockRate = 5900
         return ((spec.switchCount * swRate) + (spec.socketCount * sockRate)) * spec.boardCount.coerceAtLeast(1)
     }
-    val base = maxOf(0, service.basePrice) * spec.quantity.coerceAtLeast(1)
     val extra = if (service.id in TANK_SURCHARGE_SERVICE_IDS) spec.extraUnits.coerceAtLeast(0) * 10000 else 0
-    return base + extra
+    val qty = if (service.id in HOUSE_BHK_SERVICE_IDS) 1 else spec.quantity.coerceAtLeast(1)
+    return (maxOf(0, service.basePrice) + extra) * qty
 }
 
 @Composable
@@ -1751,6 +2396,7 @@ fun CustomerBookScreen(
     apiClient: BookAmigoApiClient,
     initialAgentId: String? = null,
     initialSpec: BookingServiceSpec = BookingServiceSpec(),
+    onAddToBucket: ((ServiceDto, String, String, Int, BookingServiceSpec) -> Unit)? = null,
     onNextAddress: (durationMins: Int, couponCode: String?, discountPaise: Int, spec: BookingServiceSpec) -> Unit,
     onBack: () -> Unit = {},
 ) {
@@ -1760,8 +2406,8 @@ fun CustomerBookScreen(
     val isTankService = service.id in TANK_SURCHARGE_SERVICE_IDS
     val isQuoteOnly = !isSwitchboard && (service.isPricePending || service.basePrice <= 0)
 
-    var quantity by remember(service.id) { mutableStateOf(initialSpec.quantity.coerceIn(1, 20)) }
-    var houseSizeBhk by remember(service.id) { mutableStateOf(initialSpec.houseSizeBhk ?: 2) }
+    var quantity by remember(service.id) { mutableStateOf(if (isBhkHomeService) 1 else initialSpec.quantity.coerceIn(1, 20)) }
+    var houseSizeBhk by remember(service.id) { mutableStateOf(initialSpec.houseSizeBhk ?: 1) }
     var extraTankUnits by remember(service.id) { mutableStateOf(initialSpec.extraUnits.coerceIn(0, 20)) }
     var switchCount by remember(service.id) { mutableStateOf(if (initialSpec.switchCount > 0) initialSpec.switchCount else 1) }
     var socketCount by remember(service.id) { mutableStateOf(if (initialSpec.socketCount > 0) initialSpec.socketCount else 1) }
@@ -1777,16 +2423,20 @@ fun CustomerBookScreen(
             }
             "Switchboard: $switchCount $variantLabel switch(es), $socketCount socket(s) × $boardCount board(s)"
         }
-        isBhkHomeService -> "House size: $houseSizeBhk BHK · Quantity: $quantity"
-        isTankService -> buildString {
-            append("Tank/Sump Qty: $quantity")
-            if (extraTankUnits > 0) append(" · Extra +${extraTankUnits * 1000}L")
+        isBhkHomeService -> "House size: $houseSizeBhk BHK · Est. ${bhkEstimatedDurationLabel(service.id, houseSizeBhk)}"
+        isTankService -> {
+            val litres = tankCapacityLitres(service.id, extraTankUnits)
+            buildString {
+                append("Capacity: ${formatLitresLabel(litres)}")
+                if (quantity > 1) append(" · $quantity tanks")
+            }
         }
         quantity > 1 -> "Quantity: $quantity unit(s)"
         else -> null
     }
+    val effectiveQty = if (isBhkHomeService) 1 else quantity
     val currentSpec = BookingServiceSpec(
-        quantity = quantity,
+        quantity = effectiveQty,
         houseSizeBhk = if (isBhkHomeService) houseSizeBhk else null,
         extraUnits = if (isTankService) extraTankUnits else 0,
         switchCount = if (isSwitchboard) switchCount else 0,
@@ -2024,27 +2674,38 @@ fun CustomerBookScreen(
                                     )
                                 }
                             }
-                            HorizontalDivider(color = BookAmigoBrandColors.BorderSubtle.copy(alpha = 0.55f))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Quantity", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
-                                    Text("₹${service.basePrice / 100} per booking unit", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
-                                }
-                                BookAmigoQuantityStepper(
-                                    value = quantity,
-                                    minValue = 1,
-                                    maxValue = 20,
-                                    onDecrement = { if (quantity > 1) quantity -= 1 },
-                                    onIncrement = { if (quantity < 20) quantity += 1 },
-                                )
-                            }
+                            Text(
+                                text = "Selected: $houseSizeBhk BHK · Est. ${bhkEstimatedDurationLabel(service.id, houseSizeBhk)} · Single base price ₹${service.basePrice / 100} (BHK-specific rate tiers pending approval)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = BookAmigoColors.NightNavySecondary,
+                            )
                         }
                         isTankService -> {
-                            Text("Tank / Sump Size & Quantity", fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                            val baseLitres = tankBaseLitres(service.id)
+                            val selectedLitres = tankCapacityLitres(service.id, extraTankUnits)
+                            val perTankPaise = service.basePrice + (extraTankUnits * 10000)
+                            Text("Tank / Sump Capacity", fontWeight = FontWeight.Bold, color = BookAmigoColors.NightNavyPrimary)
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                val maxExtra = if (service.id == "svc_hc_sump_5000") 5 else 4
+                                items((0..maxExtra).toList(), key = { it }) { extra ->
+                                    val litres = baseLitres + (extra * 1000)
+                                    val priceRupees = (service.basePrice + (extra * 10000)) / 100
+                                    SelectableOptionChip(
+                                        label = "${formatLitresLabel(litres)} · ₹$priceRupees",
+                                        selected = extraTankUnits == extra,
+                                        onClick = { extraTankUnits = extra },
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Selected Capacity: ${formatLitresLabel(selectedLitres)} (Base ${formatLitresLabel(baseLitres)} ₹${service.basePrice / 100} + $extraTankUnits × ₹100 = ₹${perTankPaise / 100})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BookAmigoColors.NightNavySecondary,
+                            )
+                            HorizontalDivider(color = BookAmigoBrandColors.BorderSubtle.copy(alpha = 0.55f))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2052,7 +2713,7 @@ fun CustomerBookScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("Number of tanks", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
-                                    Text("Base ₹${service.basePrice / 100} per tank", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
+                                    Text("₹${perTankPaise / 100} per ${formatLitresLabel(selectedLitres)} tank", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
                                 }
                                 BookAmigoQuantityStepper(
                                     value = quantity,
@@ -2060,24 +2721,6 @@ fun CustomerBookScreen(
                                     maxValue = 20,
                                     onDecrement = { if (quantity > 1) quantity -= 1 },
                                     onIncrement = { if (quantity < 20) quantity += 1 },
-                                )
-                            }
-                            HorizontalDivider(color = BookAmigoBrandColors.BorderSubtle.copy(alpha = 0.55f))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Extra capacity (+1000L)", fontWeight = FontWeight.SemiBold, color = BookAmigoColors.NightNavyPrimary)
-                                    Text("+₹100 for every additional 1000 litres", style = MaterialTheme.typography.labelSmall, color = BookAmigoColors.NightNavySecondary)
-                                }
-                                BookAmigoQuantityStepper(
-                                    value = extraTankUnits,
-                                    minValue = 0,
-                                    maxValue = 20,
-                                    onDecrement = { if (extraTankUnits > 0) extraTankUnits -= 1 },
-                                    onIncrement = { if (extraTankUnits < 20) extraTankUnits += 1 },
                                 )
                             }
                         }
@@ -2134,11 +2777,30 @@ fun CustomerBookScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = BookAmigoColors.NightNavySecondary,
                     )
-                    BookAmigoPrimaryButton(
-                        text = "Next: Address & Location →",
-                        enabled = canProceed,
-                        onClick = { onNextAddress(fixedSlotMins, null, 0, currentSpec) },
-                    )
+                    ServiceCatalogPolicies.policyForService(service.id, service.cluster)?.let { policy ->
+                        ServiceScopeBulletsSection(policy = policy)
+                    }
+                    if (onAddToBucket != null && initialAgentId == null) {
+                        BookAmigoPrimaryButton(
+                            text = "Add to Bucket · ₹${serviceSubtotalPaise / 100}",
+                            enabled = canProceed,
+                            onClick = {
+                                onAddToBucket(
+                                    service,
+                                    if (isSwitchboard) currentSpec.switchVariant else "",
+                                    service.name,
+                                    currentSpec.quantity,
+                                    currentSpec,
+                                )
+                            },
+                        )
+                    } else {
+                        BookAmigoPrimaryButton(
+                            text = "Select Address & Slot →",
+                            enabled = canProceed,
+                            onClick = { onNextAddress(fixedSlotMins, null, 0, currentSpec) },
+                        )
+                    }
                 }
             }
         }
@@ -2257,7 +2919,7 @@ fun CustomerBookAddressScreen(
 }
 
 @Composable
-private fun SelectableOptionChip(
+internal fun SelectableOptionChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,

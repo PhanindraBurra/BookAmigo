@@ -1657,3 +1657,84 @@ data class ChooseBestAgentsResponse(
     val noOnlineAgentsMessage: String? = null,
     val fallbackHint: String? = null,
 )
+
+@Serializable
+data class BucketItemDto(
+    val id: String = "",
+    val serviceId: String = "",
+    val subcategoryKey: String = "",
+    val subcategoryLabel: String? = null,
+    val quantity: Int = 1,
+    val unitPricePaise: Int = 0,
+    val lineSubtotalPaise: Int = 0,
+    val spec: BookingServiceSpec = BookingServiceSpec(),
+    val serviceName: String = "",
+    val serviceSlug: String = "",
+    val cluster: String? = null,
+    val categoryId: String? = null,
+    val categoryName: String? = null,
+    val categorySlug: String? = null,
+)
+
+@Serializable
+data class BucketStateDto(
+    val items: List<BucketItemDto> = emptyList(),
+    val itemCount: Int = 0,
+    val totalQuantity: Int = 0,
+    val serviceSubtotalPaise: Int = 0,
+    val platformFeePaise: Int = 0,
+    val totalPayablePaise: Int = 0,
+)
+
+@Serializable
+data class AddBucketItemRequest(
+    val serviceId: String,
+    val subcategoryKey: String = "",
+    val subcategoryLabel: String? = null,
+    val quantity: Int = 1,
+    val replaceQuantity: Boolean = false,
+    val spec: BookingServiceSpec = BookingServiceSpec(),
+)
+
+@Serializable
+data class UpdateBucketItemRequest(
+    val quantity: Int,
+)
+
+@Serializable
+data class BucketCheckoutRequest(
+    val addressId: String,
+    val scheduledAt: String,
+    val durationMins: Int = 60,
+    val agentId: String? = null,
+    val notes: String? = null,
+    val idempotencyKey: String? = null,
+)
+
+@Serializable
+data class BucketCheckoutResponse(
+    val bookingIds: List<String> = emptyList(),
+    val primaryBookingId: String = "",
+    val keyId: String = "",
+    val orderId: String = "",
+    val amount: Int = 0,
+    val currency: String = "INR",
+    val serviceSubtotalPaise: Int = 0,
+    val platformFeePaise: Int = 0,
+    val totalPayablePaise: Int = 0,
+)
+
+@Serializable
+data class BucketCheckoutVerifyRequest(
+    val bookingIds: List<String>,
+    val orderId: String,
+    val paymentId: String,
+    val signature: String,
+)
+
+@Serializable
+data class BucketCheckoutVerifyResponse(
+    val verified: Boolean = false,
+    val bookingIds: List<String> = emptyList(),
+    val clearedBucket: Boolean = false,
+)

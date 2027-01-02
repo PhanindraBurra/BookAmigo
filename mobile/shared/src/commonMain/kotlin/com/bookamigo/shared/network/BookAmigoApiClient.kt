@@ -6,6 +6,7 @@ import com.bookamigo.shared.platform.SecureTokenStorage
 import com.bookamigo.shared.platform.percentEncodeQueryValue
 import io.ktor.client.*
 import io.ktor.client.call.*
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
 import io.ktor.http.*
@@ -34,6 +35,11 @@ class BookAmigoApiClient(
     private val refreshMutex = Mutex()
     private val client = HttpClient {
         install(WebSockets)
+        install(HttpTimeout) {
+            requestTimeoutMillis = 15_000
+            connectTimeoutMillis = 8_000
+            socketTimeoutMillis = 15_000
+        }
         install(ContentNegotiation) {
             json(
                 Json {
@@ -665,26 +671,43 @@ class BookAmigoApiClient(
         return getFrom(config.apiBaseUrl, path)
     }
 
-    private suspend inline fun <reified Res> getMarketplace(path: String): ApiResult<Res> {
-        return getFrom(config.marketplaceBaseUrl ?: config.apiBaseUrl, path)
+    private suspend inline fun <reified Res> getMarketplace(
+        path: String,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): ApiResult<Res> {
+        return getFrom(config.marketplaceBaseUrl ?: config.apiBaseUrl, path, extraHeaders = extraHeaders)
     }
 
-    private suspend inline fun <reified Res> getFrom(baseUrl: String, path: String, allowAuthRecovery: Boolean = true): ApiResult<Res> {
-        val result = getFromOnce<Res>(baseUrl, path)
+    private suspend inline fun <reified Res> getFrom(
+        baseUrl: String,
+        path: String,
+        allowAuthRecovery: Boolean = true,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): ApiResult<Res> {
+        var result = getFromOnce<Res>(baseUrl, path, extraHeaders)
+        if (result is ApiResult.Error && result.code in setOf("NETWORK_ERROR", "HTTP_502", "HTTP_503", "HTTP_504")) {
+            delay(350)
+            result = getFromOnce<Res>(baseUrl, path, extraHeaders)
+        }
         if (!allowAuthRecovery || result !is ApiResult.Error || result.code !in setOf("HTTP_401", "UNAUTHORIZED", "SESSION_REVOKED")) return result
         return when (refreshSession()) {
-            is ApiResult.Success -> getFromOnce(baseUrl, path)
+            is ApiResult.Success -> getFromOnce(baseUrl, path, extraHeaders)
             is ApiResult.Error -> ApiResult.Error("SESSION_EXPIRED", "Your session has expired. Please sign in again.")
         }
     }
 
-    private suspend inline fun <reified Res> getFromOnce(baseUrl: String, path: String): ApiResult<Res> {
+    private suspend inline fun <reified Res> getFromOnce(
+        baseUrl: String,
+        path: String,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): ApiResult<Res> {
         return try {
             val token = tokenStorage.getToken()
             val response = client.get("$baseUrl$path") {
                 if (!token.isNullOrBlank()) {
                     header(HttpHeaders.Authorization, "Bearer $token")
                 }
+                extraHeaders.forEach { (k, v) -> header(k, v) }
             }
             val envelope = response.body<ApiEnvelope<Res>>()
             if (envelope.ok && envelope.data != null) {
@@ -728,6 +751,14 @@ class BookAmigoApiClient(
             if (envelope.ok && envelope.data != null) ApiResult.Success(envelope.data)
             else ApiResult.Error(envelope.error?.code ?: "HTTP_${response.status.value}", envelope.error?.message ?: "Request failed.")
         } catch (e: Exception) { ApiResult.Error("NETWORK_ERROR", e.message ?: "Network error.") }
+    }
+
+    private suspend inline fun <reified Req, reified Res> patchMarketplace(
+        path: String,
+        body: Req,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): ApiResult<Res> {
+        return sendTo(HttpMethod.Patch, config.marketplaceBaseUrl ?: config.apiBaseUrl, path, body, extraHeaders = extraHeaders)
     }
 
     private suspend inline fun <reified Req, reified Res> postMarketplace(
@@ -1038,6 +1069,103 @@ class BookAmigoApiClient(
         limit: Int = 25,
     ): ApiResult<AgentReviewsResponse> =
         getMarketplace("/agent/reviews?page=$page&limit=$limit")
+
+    // Global Shopping Bucket (Blinkit/Flipkart style)
+    suspend fun getCustomerBucket(guestBucketId: String? = null): ApiResult<BucketStateDto> {
+        val headers = if (!guestBucketId.isNullOrBlank()) mapOf("X-Guest-Bucket-Id" to guestBucketId) else emptyMap()
+        return getMarketplace("/customer/bucket", extraHeaders = headers)
+    }
+
+    suspend fun addToCustomerBucket(
+        request: AddBucketItemRequest,
+        guestBucketId: String? = null,
+    ): ApiResult<BucketStateDto> {
+        val headers = if (!guestBucketId.isNullOrBlank()) mapOf("X-Guest-Bucket-Id" to guestBucketId) else emptyMap()
+        return postMarketplace("/customer/bucket", request, extraHeaders = headers)
+    }
+
+    suspend fun updateBucketItemQuantity(
+        itemId: String,
+        quantity: Int,
+        guestBucketId: String? = null,
+    ): ApiResult<BucketStateDto> {
+        val headers = if (!guestBucketId.isNullOrBlank()) mapOf("X-Guest-Bucket-Id" to guestBucketId) else emptyMap()
+        return patchMarketplace("/customer/bucket/$itemId", UpdateBucketItemRequest(quantity), extraHeaders = headers)
+    }
+
+    suspend fun removeBucketItem(itemId: String, guestBucketId: String? = null): ApiResult<BucketStateDto> {
+        val urlBase = config.marketplaceBaseUrl ?: config.apiBaseUrl
+        return try {
+            val token = tokenStorage.getToken()
+            val response = client.delete("$urlBase/customer/bucket/$itemId") {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+                if (!guestBucketId.isNullOrBlank()) header("X-Guest-Bucket-Id", guestBucketId)
+            }
+            val envelope = response.body<ApiEnvelope<BucketStateDto>>()
+            if (envelope.ok && envelope.data != null) ApiResult.Success(envelope.data)
+            else ApiResult.Error(envelope.error?.code ?: "HTTP_${response.status.value}", envelope.error?.message ?: "Failed to remove item.")
+        } catch (e: Exception) {
+            ApiResult.Error("NETWORK_ERROR", e.message ?: "Network error.")
+        }
+    }
+
+    suspend fun clearCustomerBucket(guestBucketId: String? = null): ApiResult<BucketStateDto> {
+        val urlBase = config.marketplaceBaseUrl ?: config.apiBaseUrl
+        return try {
+            val token = tokenStorage.getToken()
+            val response = client.delete("$urlBase/customer/bucket") {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+                if (!guestBucketId.isNullOrBlank()) header("X-Guest-Bucket-Id", guestBucketId)
+            }
+            val envelope = response.body<ApiEnvelope<BucketStateDto>>()
+            if (envelope.ok && envelope.data != null) ApiResult.Success(envelope.data)
+            else ApiResult.Error(envelope.error?.code ?: "HTTP_${response.status.value}", envelope.error?.message ?: "Failed to clear bucket.")
+        } catch (e: Exception) {
+            ApiResult.Error("NETWORK_ERROR", e.message ?: "Network error.")
+        }
+    }
+
+    suspend fun createBucketCheckout(
+        addressId: String,
+        scheduledAt: String,
+        durationMins: Int = 60,
+        agentId: String? = null,
+        notes: String? = null,
+        idempotencyKey: String = "bkt_${kotlin.random.Random.nextLong(100_000_000L, 999_999_999L)}",
+        guestBucketId: String? = null,
+    ): ApiResult<BucketCheckoutResponse> {
+        val headers = buildMap {
+            put("Idempotency-Key", idempotencyKey)
+            if (!guestBucketId.isNullOrBlank()) put("X-Guest-Bucket-Id", guestBucketId)
+        }
+        return postMarketplace(
+            "/customer/bucket/checkout",
+            BucketCheckoutRequest(
+                addressId = addressId,
+                scheduledAt = scheduledAt,
+                durationMins = durationMins,
+                agentId = agentId,
+                notes = notes,
+                idempotencyKey = idempotencyKey,
+            ),
+            extraHeaders = headers,
+        )
+    }
+
+    suspend fun verifyBucketCheckout(
+        bookingIds: List<String>,
+        orderId: String,
+        paymentId: String,
+        signature: String,
+        guestBucketId: String? = null,
+    ): ApiResult<BucketCheckoutVerifyResponse> {
+        val headers = if (!guestBucketId.isNullOrBlank()) mapOf("X-Guest-Bucket-Id" to guestBucketId) else emptyMap()
+        return postMarketplace(
+            "/customer/bucket/checkout/verify",
+            BucketCheckoutVerifyRequest(bookingIds, orderId, paymentId, signature),
+            extraHeaders = headers,
+        )
+    }
 
     suspend fun getBookingCustomerReview(
         bookingId: String,

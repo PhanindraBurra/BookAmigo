@@ -52,10 +52,18 @@ import {
   getAgentWorkTypeStateHandler,
   requestAgentWorkTypeChangeHandler,
 } from "../_shared/fourFeatures.ts";
+import {
+  bucketAddOrUpdateHandler,
+  bucketCheckoutCreateHandler,
+  bucketCheckoutVerifyHandler,
+  bucketDeleteItemHandler,
+  bucketGetHandler,
+  bucketPatchItemHandler,
+} from "../_shared/customerBucket.ts";
 import { reverseCustomerPlace, searchCustomerPlaces } from "../_shared/places.ts";
 import { importPKCS8, SignJWT } from "https://esm.sh/jose@6.2.4";
 
-export const MARKETPLACE_BUILD_ID = "marketplace-security-v24-voice-bio-and-clusters";
+export const MARKETPLACE_BUILD_ID = "marketplace-security-v25-bucket-and-catalog";
 const CURRENT_LEGAL_VERSION = "2027-01-01";
 const CUSTOMER_PLATFORM_FEE_RATE = 0.15;
 
@@ -729,8 +737,10 @@ async function categories() {
 }
 
 async function services(request: Request) {
-  const { page, limit, offset } = pagination(request.url);
   const params = new URL(request.url).searchParams;
+  const page = Math.max(1, Number(params.get("page") ?? "1") || 1);
+  const limit = Math.min(200, Math.max(1, Number(params.get("limit") ?? "150") || 150));
+  const offset = (page - 1) * limit;
   const baseFilters = [
     "isActive=eq.true",
     "category.isActive=eq.true",
@@ -2058,6 +2068,45 @@ export async function handleRequest(request: Request) {
       if (claims.role !== "CUSTOMER") return errorResponse("FORBIDDEN", "Customer access is required.", 403);
       const data = request.method === "GET" ? await addresses(request, claims) : await createAddress(request, claims);
       return data instanceof Response ? data : json(withMeta({ ok: true, data }), request.method === "POST" ? 201 : 200);
+    }
+    if (path === "customer/bucket" && (request.method === "GET" || request.method === "POST" || request.method === "DELETE")) {
+      const hasAuthHeader = Boolean(request.headers.get("authorization")?.trim());
+      const claims = hasAuthHeader ? await verifyBookAmigoJwt(request).catch(() => null) : null;
+      if (hasAuthHeader && !claims) return errorResponse("UNAUTHORIZED", "Authentication is required.", 401);
+      const data = request.method === "GET"
+        ? await bucketGetHandler(request, claims)
+        : request.method === "POST"
+          ? await bucketAddOrUpdateHandler(request, claims)
+          : await bucketDeleteItemHandler(request, claims);
+      return data instanceof Response ? data : json(withMeta({ ok: true, data }), request.method === "POST" ? 201 : 200);
+    }
+    if (path === "customer/bucket/checkout" && request.method === "POST") {
+      const claims = await verifyBookAmigoJwt(request);
+      const data = await bucketCheckoutCreateHandler(request, claims, rzpKeyId, rzpKeySecret, logStatusEvent);
+      return data instanceof Response ? data : json(withMeta({ ok: true, data }), 201);
+    }
+    if (path === "customer/bucket/checkout/verify" && request.method === "POST") {
+      const claims = await verifyBookAmigoJwt(request);
+      const data = await bucketCheckoutVerifyHandler(
+        request,
+        claims,
+        verifyHmacSha256Hex,
+        rzpKeySecret,
+        logStatusEvent,
+        dispatchOffersForBooking,
+        sendFcmToUser,
+      );
+      return data instanceof Response ? data : json(withMeta({ ok: true, data }));
+    }
+    const bucketItemMatch = path.match(/^customer\/bucket\/([^/]+)$/);
+    if (bucketItemMatch && (request.method === "PATCH" || request.method === "DELETE")) {
+      const hasAuthHeader = Boolean(request.headers.get("authorization")?.trim());
+      const claims = hasAuthHeader ? await verifyBookAmigoJwt(request).catch(() => null) : null;
+      if (hasAuthHeader && !claims) return errorResponse("UNAUTHORIZED", "Authentication is required.", 401);
+      const data = request.method === "PATCH"
+        ? await bucketPatchItemHandler(request, claims, bucketItemMatch[1])
+        : await bucketDeleteItemHandler(request, claims, bucketItemMatch[1]);
+      return data instanceof Response ? data : json(withMeta({ ok: true, data }));
     }
     if (path === "customer/bookings" && (request.method === "GET" || request.method === "POST")) { const claims = await verifyBookAmigoJwt(request); if (claims.role !== "CUSTOMER") return errorResponse("FORBIDDEN", "Customer access is required.", 403); const data = request.method === "GET" ? await bookings(claims, request) : await createBooking(request, claims); return data instanceof Response ? data : json(withMeta({ ok: true, data }), request.method === "POST" ? 201 : 200); }
     if (path === "customer/wallet" && request.method === "GET") { const claims = await verifyBookAmigoJwt(request); if (claims.role !== "CUSTOMER") return errorResponse("FORBIDDEN", "Customer access is required.", 403); return json(withMeta({ ok: true, data: await wallet(claims) })); }

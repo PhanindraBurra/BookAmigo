@@ -96,6 +96,8 @@ sealed class Screen {
     ) : Screen()
     data object CustomerBookings : Screen()
     data class CustomerTracking(val bookingId: String) : Screen()
+    data object CustomerBucket : Screen()
+    data object CustomerBucketCheckout : Screen()
     data object AgentDashboard : Screen()
     data object AgentJobs : Screen()
     data class AgentJobDetails(val bookingId: String) : Screen()
@@ -199,6 +201,61 @@ fun BookAmigoApp(
         var errorMessage by remember { mutableStateOf<String?>(null) }
         var sessionReady by remember { mutableStateOf(false) }
         var pendingCustomerConsent by remember { mutableStateOf<Pair<String, String>?>(null) }
+        val customerBrowseState = rememberCustomerBrowseState()
+        var bucketState by remember { mutableStateOf(BucketStateDto()) }
+        var bucketLoading by remember { mutableStateOf(false) }
+        var bucketError by remember { mutableStateOf<String?>(null) }
+        var addingBucketServiceId by remember { mutableStateOf<String?>(null) }
+        var addedBucketPopupLabel by remember { mutableStateOf<String?>(null) }
+
+        fun refreshBucket() {
+            scope.launch {
+                bucketLoading = true
+                when (val res = apiClient.getCustomerBucket()) {
+                    is ApiResult.Success -> {
+                        bucketState = res.data
+                        bucketError = null
+                    }
+                    is ApiResult.Error -> bucketError = res.message
+                }
+                bucketLoading = false
+            }
+        }
+
+        fun addServiceToBucket(
+            service: ServiceDto,
+            subcategoryKey: String,
+            subcategoryLabel: String,
+            quantity: Int,
+            spec: BookingServiceSpec,
+        ) {
+            if (addingBucketServiceId != null) return
+            scope.launch {
+                addingBucketServiceId = service.id
+                bucketError = null
+                when (
+                    val res = apiClient.addToCustomerBucket(
+                        AddBucketItemRequest(
+                            serviceId = service.id,
+                            subcategoryKey = subcategoryKey,
+                            subcategoryLabel = subcategoryLabel,
+                            quantity = quantity.coerceIn(1, 20),
+                            spec = spec,
+                        ),
+                    )
+                ) {
+                    is ApiResult.Success -> {
+                        bucketState = res.data
+                        val label = if (quantity > 1) "$subcategoryLabel ($quantity×)" else subcategoryLabel
+                        addedBucketPopupLabel = label
+                    }
+                    is ApiResult.Error -> {
+                        bucketError = res.message
+                    }
+                }
+                addingBucketServiceId = null
+            }
+        }
 
         fun openAgentRequests(tab: String = "NEW", focusBookingId: String? = null) {
             selectedRequestsTab = tab
@@ -212,12 +269,19 @@ fun BookAmigoApp(
                 currentUser = null
                 agentOnboardingState = null
                 agentDashboardCounts = AgentDashboardCountsDto()
+                customerBrowseState.clearSessionCaches()
+                bucketState = BucketStateDto()
                 replaceRoot(Screen.Login)
             }
         }
 
         LaunchedEffect(currentUser?.id, currentUser?.role) {
-            currentUser ?: return@LaunchedEffect
+            val user = currentUser ?: return@LaunchedEffect
+            if (user.role == UserRole.CUSTOMER) {
+                refreshBucket()
+            } else {
+                bucketState = BucketStateDto()
+            }
             runCatching {
                 val push = createPushNotificationAdapter()
                 if (push.isConfigured()) {
@@ -372,13 +436,20 @@ fun BookAmigoApp(
                     val isAgent = currentUser?.role == UserRole.AGENT
                     if (!isAgent) NavigationBar(
                         containerColor = BookAmigoColors.NightNavyPrimary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).height(72.dp).clip(RoundedCornerShape(24.dp)),
+                        windowInsets = WindowInsets(0),
+                        modifier = Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp).height(64.dp).clip(RoundedCornerShape(26.dp)),
                     ) {
-                        val customerNavColors = NavigationBarItemDefaults.colors(selectedIconColor = BookAmigoColors.GoldenYellowAccent, selectedTextColor = BookAmigoColors.GoldenYellowAccent, unselectedIconColor = BookAmigoColors.WarmBeigeSurface, unselectedTextColor = BookAmigoColors.WarmBeigeSurface, indicatorColor = BookAmigoColors.NightNavyPrimary)
-                        NavigationBarItem(selected = screen == Screen.CustomerHome, onClick = { replaceRoot(Screen.CustomerHome) }, label = { Text("Home") }, icon = { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Default.Home, contentDescription = "Home"); if (screen == Screen.CustomerHome) Box(Modifier.width(16.dp).height(2.dp).background(BookAmigoColors.GoldenYellowAccent)) } }, colors = customerNavColors)
-                        NavigationBarItem(selected = screen == Screen.CustomerBookings, onClick = { navigateTo(Screen.CustomerBookings) }, label = { Text("Bookings") }, icon = { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Default.CalendarMonth, contentDescription = "Bookings"); if (screen == Screen.CustomerBookings) Box(Modifier.width(16.dp).height(2.dp).background(BookAmigoColors.GoldenYellowAccent)) } }, colors = customerNavColors)
-                        NavigationBarItem(selected = screen == Screen.Notifications, onClick = { navigateTo(Screen.Notifications) }, label = { Text("Alerts") }, icon = { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Default.NotificationsNone, contentDescription = "Alerts"); if (screen == Screen.Notifications) Box(Modifier.width(16.dp).height(2.dp).background(BookAmigoColors.GoldenYellowAccent)) } }, colors = customerNavColors)
-                        NavigationBarItem(selected = screen == Screen.Profile, onClick = { navigateTo(Screen.Profile) }, label = { Text("Profile") }, icon = { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Default.Person, contentDescription = "Profile"); if (screen == Screen.Profile) Box(Modifier.width(16.dp).height(2.dp).background(BookAmigoColors.GoldenYellowAccent)) } }, colors = customerNavColors)
+                        val customerNavColors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = BookAmigoColors.GoldenYellowAccent,
+                            selectedTextColor = BookAmigoColors.GoldenYellowAccent,
+                            unselectedIconColor = androidx.compose.ui.graphics.Color.White,
+                            unselectedTextColor = androidx.compose.ui.graphics.Color.White,
+                            indicatorColor = BookAmigoColors.NightNavyPrimary,
+                        )
+                        NavigationBarItem(selected = screen == Screen.CustomerHome, onClick = { replaceRoot(Screen.CustomerHome) }, label = { Text("Home", fontWeight = if (screen == Screen.CustomerHome) FontWeight.Bold else FontWeight.Medium) }, icon = { Icon(Icons.Default.Home, contentDescription = "Home") }, colors = customerNavColors)
+                        NavigationBarItem(selected = screen == Screen.CustomerBookings, onClick = { navigateTo(Screen.CustomerBookings) }, label = { Text("Bookings", fontWeight = if (screen == Screen.CustomerBookings) FontWeight.Bold else FontWeight.Medium) }, icon = { Icon(Icons.Default.CalendarMonth, contentDescription = "Bookings") }, colors = customerNavColors)
+                        NavigationBarItem(selected = screen == Screen.Notifications, onClick = { navigateTo(Screen.Notifications) }, label = { Text("Alerts", fontWeight = if (screen == Screen.Notifications) FontWeight.Bold else FontWeight.Medium) }, icon = { Icon(Icons.Default.NotificationsNone, contentDescription = "Alerts") }, colors = customerNavColors)
+                        NavigationBarItem(selected = screen == Screen.Profile, onClick = { navigateTo(Screen.Profile) }, label = { Text("Profile", fontWeight = if (screen == Screen.Profile) FontWeight.Bold else FontWeight.Medium) }, icon = { Icon(Icons.Default.Person, contentDescription = "Profile") }, colors = customerNavColors)
                     } else NavigationBar(
                         containerColor = BookAmigoBrandColors.PrimaryNavy,
                         tonalElevation = 4.dp,
@@ -447,7 +518,9 @@ fun BookAmigoApp(
             // Auth screens own their safe-area and scroll viewport. Applying the authenticated
             // shell padding here was reserving a second top/bottom region and clipping auth content.
             val contentModifier = if (isAuthenticated) {
-                if (screen == Screen.AgentDashboard ||
+                if (screen == Screen.CustomerHome) {
+                    Modifier.fillMaxSize().padding(bottom = innerPadding.calculateBottomPadding())
+                } else if (screen == Screen.AgentDashboard ||
                     screen == Screen.AgentJobs ||
                     screen is Screen.AgentJobDetails ||
                     screen is Screen.AgentActiveJob ||
@@ -699,6 +772,7 @@ fun BookAmigoApp(
                     Screen.CustomerHome -> CustomerHomeScreen(
                         userName = currentUser?.name,
                         apiClient = apiClient,
+                        browseState = customerBrowseState,
                         onSelectCategory = { cat -> navigateTo(Screen.CustomerServices(cat.id, cat.name)) },
                         onOpenNotifications = { navigateTo(Screen.Notifications) },
                         onOpenProfile = { navigateTo(Screen.Profile) },
@@ -712,6 +786,8 @@ fun BookAmigoApp(
                         categoryId = active.categoryId,
                         categoryName = active.categoryName,
                         apiClient = apiClient,
+                        browseState = customerBrowseState,
+                        addingBucketServiceId = addingBucketServiceId,
                         onBack = { navigateBack() },
                         onSelectAddress = { navigateTo(Screen.CustomerAddresses) },
                         onSelectService = { svc, qty ->
@@ -721,6 +797,9 @@ fun BookAmigoApp(
                                     initialSpec = BookingServiceSpec(quantity = qty.coerceAtLeast(1)),
                                 ),
                             )
+                        },
+                        onAddToBucket = { svc, subKey, subLabel, qty, spec ->
+                            addServiceToBucket(svc, subKey, subLabel, qty, spec)
                         },
                         onChooseBestAgent = {
                             navigateTo(Screen.CustomerChooseBestAgent(active.categoryId, active.categoryName))
@@ -758,6 +837,9 @@ fun BookAmigoApp(
                         apiClient = apiClient,
                         initialAgentId = active.agentId,
                         initialSpec = active.initialSpec,
+                        onAddToBucket = if (active.agentId == null) { svc, subKey, subLabel, qty, spec ->
+                            addServiceToBucket(svc, subKey, subLabel, qty, spec)
+                        } else null,
                         onNextAddress = { durationMins, couponCode, discountPaise, spec ->
                             navigateTo(
                                 Screen.CustomerBookAddress(
@@ -827,6 +909,72 @@ fun BookAmigoApp(
                         apiClient = apiClient,
                         currentUser = currentUser,
                         onOpenChat = { id -> navigateTo(Screen.BookingChat(id)) },
+                    )
+
+                    Screen.CustomerBucket -> CustomerBucketScreen(
+                        bucket = bucketState,
+                        loading = bucketLoading,
+                        error = bucketError,
+                        onBack = { navigateBack() },
+                        onRefresh = { refreshBucket() },
+                        onUpdateQuantity = { itemId, nextQty ->
+                            scope.launch {
+                                bucketLoading = true
+                                when (val res = apiClient.updateBucketItemQuantity(itemId, nextQty)) {
+                                    is ApiResult.Success -> {
+                                        bucketState = res.data
+                                        bucketError = null
+                                    }
+                                    is ApiResult.Error -> bucketError = res.message
+                                }
+                                bucketLoading = false
+                            }
+                        },
+                        onRemoveItem = { itemId ->
+                            scope.launch {
+                                bucketLoading = true
+                                when (val res = apiClient.removeBucketItem(itemId)) {
+                                    is ApiResult.Success -> {
+                                        bucketState = res.data
+                                        bucketError = null
+                                    }
+                                    is ApiResult.Error -> bucketError = res.message
+                                }
+                                bucketLoading = false
+                            }
+                        },
+                        onClearBucket = {
+                            scope.launch {
+                                bucketLoading = true
+                                when (val res = apiClient.clearCustomerBucket()) {
+                                    is ApiResult.Success -> {
+                                        bucketState = res.data
+                                        bucketError = null
+                                    }
+                                    is ApiResult.Error -> bucketError = res.message
+                                }
+                                bucketLoading = false
+                            }
+                        },
+                        onProceedToAddressCheckout = { navigateTo(Screen.CustomerBucketCheckout) },
+                        onExploreServices = { replaceRoot(Screen.CustomerHome) },
+                    )
+
+                    Screen.CustomerBucketCheckout -> CustomerBucketCheckoutScreen(
+                        bucket = bucketState,
+                        apiClient = apiClient,
+                        currentUser = currentUser,
+                        onBack = { navigateBack() },
+                        onCheckoutSuccess = { primaryBookingId, totalBooked ->
+                            bucketState = BucketStateDto()
+                            backStack.clear()
+                            backStack.add(Screen.CustomerHome)
+                            if (totalBooked <= 1 && primaryBookingId.isNotBlank()) {
+                                backStack.add(Screen.CustomerTracking(primaryBookingId))
+                            } else {
+                                backStack.add(Screen.CustomerBookings)
+                            }
+                        },
                     )
 
                     Screen.AgentDashboard -> AgentDashboardScreen(
@@ -1014,7 +1162,12 @@ fun BookAmigoApp(
                             onOpenWallet = { navigateTo(Screen.Wallet) },
                             onOpenSupport = { navigateTo(Screen.Support) },
                             onUserUpdated = { updated -> currentUser = updated },
-                            onLogout = { currentUser = null; replaceRoot(Screen.Login) },
+                            onLogout = {
+                                currentUser = null
+                                customerBrowseState.clearSessionCaches()
+                                bucketState = BucketStateDto()
+                                replaceRoot(Screen.Login)
+                            },
                         )
                     }
 
@@ -1278,6 +1431,33 @@ fun BookAmigoApp(
                         onSessionExpired = { signOutAgentToLogin() },
                     )
                     Screen.Support -> SupportScreen(apiClient)
+                }
+
+                if (isAuthenticated &&
+                    currentUser?.role == UserRole.CUSTOMER &&
+                    bucketState.itemCount > 0 &&
+                    screen != Screen.CustomerBucket &&
+                    screen != Screen.CustomerBucketCheckout &&
+                    screen !is Screen.BookingChat
+                ) {
+                    FloatingBucketButton(
+                        bucket = bucketState,
+                        onClick = { navigateTo(Screen.CustomerBucket) },
+                        modifier = Modifier
+                            .align(androidx.compose.ui.Alignment.BottomEnd)
+                            .padding(end = 12.dp, bottom = 14.dp),
+                    )
+                }
+
+                addedBucketPopupLabel?.let { addedLabel ->
+                    BucketItemAddedDialog(
+                        serviceLabel = addedLabel,
+                        onContinueExploring = { addedBucketPopupLabel = null },
+                        onVisitBucket = {
+                            addedBucketPopupLabel = null
+                            navigateTo(Screen.CustomerBucket)
+                        },
+                    )
                 }
             }
         }
