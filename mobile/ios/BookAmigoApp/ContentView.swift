@@ -24,6 +24,7 @@ final class IntroPlayerUIView: UIView {
         super.init(frame: .zero)
         backgroundColor = UIColor(red: 11.0 / 255.0, green: 23.0 / 255.0, blue: 57.0 / 255.0, alpha: 1.0)
         let player = AVPlayer(url: url)
+        player.automaticallyWaitsToMinimizeStalling = false
         player.actionAtItemEnd = .pause
         playerLayer.player = player
         playerLayer.videoGravity = .resizeAspect
@@ -126,9 +127,10 @@ struct ContentView: View {
                     .padding(.top, 54)
                     .padding(.trailing, 16)
                 }
+                .transition(.opacity)
                 .onAppear {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 8.5) {
-                        withAnimation(.easeOut(duration: 0.25)) {
+                        withAnimation(.easeOut(duration: 0.3)) {
                             showIntroVideo = false
                         }
                     }

@@ -1,6 +1,7 @@
 package com.bookamigo.shared.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -539,7 +540,12 @@ fun BookAmigoApp(
                 Modifier.fillMaxSize()
             }
             Box(modifier = contentModifier) {
-                when (val active = screen) {
+                Crossfade(
+                    targetState = screen,
+                    animationSpec = tween(durationMillis = 160),
+                    label = "screen_crossfade",
+                ) { active ->
+                when (active) {
                     Screen.Welcome -> WelcomeScreen(
                         onSelectCustomer = { navigateTo(Screen.PhoneOtp("CUSTOMER")) },
                         onSelectAgent = { navigateTo(Screen.PhoneOtp("AGENT")) },
@@ -1451,6 +1457,7 @@ fun BookAmigoApp(
                         onSessionExpired = { signOutAgentToLogin() },
                     )
                     Screen.Support -> SupportScreen(apiClient)
+                }
                 }
 
                 if (isAuthenticated &&
